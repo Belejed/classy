@@ -14,9 +14,15 @@ import {
   User,
   LogOut,
   Settings,
-  Phone
+  Phone,
+  Sparkles,
+  Dices,
+  Network,
+  ListTodo
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+
+import { canAccessSubmissionsManager, canAccessMemberTasks } from '../utils/permissions';
 
 export default function ClassNavbar({
   currentClass,
@@ -53,14 +59,22 @@ export default function ClassNavbar({
     setTimeout(() => setCopiedCode(false), 2000);
   };
 
+  const role = currentClass?.userRole || 'student';
+  const isOwner = currentClass?.ownerId === currentUser?.uid;
+  const showSubmissions = canAccessSubmissionsManager(role, isOwner);
+  const showMemberTasks = canAccessMemberTasks(role, isOwner, currentClass, currentUser);
+
   const navTabs = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'schedule', label: 'Schedule', icon: Calendar },
     { id: 'tasks', label: 'Tasks', icon: CheckSquare },
     { id: 'files', label: 'Files', icon: Folder },
     { id: 'announcements', label: 'Announcements', icon: Megaphone },
-    { id: 'forum', label: 'Forum', icon: MessageSquare },
-    { id: 'contacts', label: 'Kontak Dosen', icon: Phone }
+    { id: 'forum', label: 'Tools Kelas', icon: Dices },
+    { id: 'structure', label: 'Struktur Kelas', icon: Network },
+    { id: 'contacts', label: 'Kontak Dosen', icon: Phone },
+    ...(showMemberTasks ? [{ id: 'member-tasks', label: 'Cek Tugas Member', icon: ListTodo }] : []),
+    ...(showSubmissions ? [{ id: 'submissions', label: 'Rapikan Tugas', icon: Sparkles }] : [])
   ];
 
   return (

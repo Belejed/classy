@@ -11,9 +11,13 @@ import {
   History, 
   Copy, 
   Check, 
-  MessageCircle
+  MessageCircle,
+  Sparkles,
+  Network,
+  Flame
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { getRoleDisplayName } from '../utils/permissions';
 
 export default function ClassTopHeader({
   currentClass,
@@ -31,8 +35,11 @@ export default function ClassTopHeader({
     files: { label: 'Berkas & Drive', icon: Folder },
     announcements: { label: 'Pengumuman', icon: Megaphone },
     forum: { label: 'Forum Diskusi', icon: MessageSquare },
+    structure: { label: 'Struktur Organisasi Kelas', icon: Network },
     contacts: { label: 'Kontak Dosen', icon: Phone },
     members: { label: 'Anggota Kelas', icon: Users },
+    uts: { label: 'Zona Minggu UTS', icon: Flame },
+    submissions: { label: 'Rapikan Tugas & Kelompok', icon: Sparkles },
     logs: { label: 'Log Aktivitas', icon: History }
   };
 
@@ -56,12 +63,12 @@ export default function ClassTopHeader({
   };
 
   const role = currentClass?.userRole || 'student';
-  const roleLabel = role === 'komti' || role === 'coordinator' ? '👑 Komti' : role === 'lecturer' || role === 'dosen' ? '🎓 Dosen' : '👤 Mahasiswa';
+  const roleLabel = getRoleDisplayName(role);
 
   const userInitial = currentUser?.displayName ? currentUser.displayName[0].toUpperCase() : 'U';
 
   return (
-    <header className="sticky top-0 z-20 w-full bg-white/90 backdrop-blur-md border-b border-slate-200/80 transition-colors">
+    <header className="sticky top-0 z-20 w-full bg-[#F6EDE5]/90 backdrop-blur-md border-b border-[#317873]/15 transition-colors">
       <div className="max-w-[1600px] mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3">
         
         {/* Left Side: Breadcrumb Context */}

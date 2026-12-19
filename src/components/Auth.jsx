@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { authService } from '../utils/db';
-import { supabase } from '../supabase';
+import { authService, getFriendlyAuthErrorMessage } from '../utils/db';
+import { resetActivityEpoch } from '../utils/sessionTimeout';
 import toast from 'react-hot-toast';
 import { 
   ArrowRight, 
@@ -12,7 +12,9 @@ import {
   User, 
   CheckCircle2, 
   KeyRound,
-  RotateCcw
+  RotateCcw,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 
 export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
@@ -26,6 +28,7 @@ export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
   }); // 'login' | 'register' | 'forgot' | 'reset_sent' | 'update_password'
 
   const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   // Form Fields
   const [fullName, setFullName] = useState('');
@@ -51,27 +54,23 @@ export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
     }
   }, [location.pathname]);
 
-  // Detect recovery event or URL hash on load
+  // Detect recovery event or URL hash / query on load
   useEffect(() => {
     const hash = window.location.hash || '';
     const search = window.location.search || '';
-    if (hash.includes('type=recovery') || hash.includes('reset') || search.includes('type=recovery')) {
+    if (
+      hash.includes('type=recovery') || 
+      hash.includes('reset') || 
+      hash.includes('oobCode') ||
+      search.includes('type=recovery') || 
+      search.includes('mode=resetPassword') ||
+      search.includes('oobCode')
+    ) {
       setMode('update_password');
       if (location.pathname !== '/reset-password') {
-        navigate('/reset-password' + hash, { replace: true });
+        navigate('/reset-password' + search + hash, { replace: true });
       }
     }
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'PASSWORD_RECOVERY') {
-        setMode('update_password');
-        if (location.pathname !== '/reset-password') {
-          navigate('/reset-password', { replace: true });
-        }
-      }
-    });
-
-    return () => subscription?.unsubscribe?.();
   }, [location.pathname]);
 
   const handlePhoneChange = (e) => {
@@ -84,19 +83,20 @@ export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
 
   const handleSendResetEmail = async (e) => {
     if (e) e.preventDefault();
-    if (!email.trim()) {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail) {
       toast.error('Masukkan alamat email terdaftar');
       return;
     }
 
     setLoading(true);
     try {
-      await authService.resetPassword(email.trim());
+      await authService.resetPassword(cleanEmail);
       toast.success('Tautan reset password berhasil dikirim!');
       setMode('reset_sent');
     } catch (err) {
       console.error('Reset password error:', err);
-      toast.error(err.message || 'Gagal mengirim email reset password');
+      toast.error(getFriendlyAuthErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -115,20 +115,38 @@ export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
 
     setLoading(true);
     try {
-      await authService.updatePassword(newPassword);
-      toast.success('Password berhasil diperbarui!');
-      
-      const currentUser = await authService.getCurrentUser();
-      if (currentUser && onAuthSuccess) {
-        onAuthSuccess(currentUser);
-      } else {
+      // Check if URL contains Firebase oobCode (from email reset link)
+      const searchParams = new URLSearchParams(window.location.search);
+      const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, '?'));
+      const oobCode = searchParams.get('oobCode') || hashParams.get('oobCode') || searchParams.get('code') || hashParams.get('code');
+
+      if (oobCode) {
+        await authService.confirmPasswordReset(oobCode, newPassword);
+        toast.success('Password berhasil diperbarui! Silakan login dengan password baru.');
+        setMode('login');
         navigate('/login');
+        return;
       }
+
+      // If user is already authenticated in session
+      const currentUser = await authService.getCurrentUser();
+      if (currentUser) {
+        await authService.updatePassword(newPassword);
+        toast.success('Password berhasil diperbarui!');
+        if (onAuthSuccess) {
+          onAuthSuccess(currentUser);
+        } else {
+          navigate('/lobby');
+        }
+        return;
+      }
+
+      toast.error('Tautan reset password tidak valid atau kedaluwarsa. Silakan minta tautan baru.');
     } catch (err) {
       console.error('Update password error:', err);
       const msg = err.message || '';
-      if (msg.toLowerCase().includes('session') || msg.toLowerCase().includes('token') || msg.toLowerCase().includes('missing')) {
-        toast.error('Sesi pemulihan tidak ditemukan atau kedaluwarsa. Silakan minta tautan baru di Lupa Password.');
+      if (msg.toLowerCase().includes('session') || msg.toLowerCase().includes('token') || msg.toLowerCase().includes('code') || msg.toLowerCase().includes('expired')) {
+        toast.error('Tautan pemulihan tidak valid atau kedaluwarsa. Silakan minta tautan baru di Lupa Password.');
       } else {
         toast.error(msg || 'Gagal memperbarui password');
       }
@@ -169,22 +187,64 @@ export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
           phoneNumber: phoneNumber.trim()
         });
 
+        try {
+          localStorage.setItem('classy_last_login_epoch', Date.now().toString());
+          localStorage.removeItem('classy_must_change_temp_password');
+          sessionStorage.removeItem('classy_must_change_temp_password');
+          resetActivityEpoch();
+        } catch {}
+
         toast.success('Akun Classy berhasil dibuat!');
         if (onAuthSuccess) onAuthSuccess(user);
       } else if (mode === 'login') {
-        if (!email.trim() || !password) {
+        const cleanEmail = email.trim().toLowerCase();
+        const cleanPass = password.trim();
+
+        if (!cleanEmail || !cleanPass) {
           toast.error('Email dan password wajib diisi');
           setLoading(false);
           return;
         }
 
-        const user = await authService.login(email.trim(), password);
+        if (!cleanEmail.includes('@')) {
+          toast.error('Silakan masukkan format email lengkap (contoh: nama@email.com)');
+          setLoading(false);
+          return;
+        }
+
+        const nowEpoch = Date.now().toString();
+        try {
+          localStorage.setItem('classy_last_login_epoch', nowEpoch);
+          sessionStorage.setItem('classy_last_login_epoch', nowEpoch);
+          resetActivityEpoch();
+          if (cleanPass === '123456') {
+            localStorage.setItem('classy_must_change_temp_password', 'true');
+            sessionStorage.setItem('classy_must_change_temp_password', 'true');
+          } else {
+            localStorage.removeItem('classy_must_change_temp_password');
+            sessionStorage.removeItem('classy_must_change_temp_password');
+          }
+        } catch {}
+
+        let user;
+        try {
+          user = await authService.login(cleanEmail, cleanPass);
+        } catch (loginErr) {
+          try {
+            localStorage.removeItem('classy_last_login_epoch');
+            sessionStorage.removeItem('classy_last_login_epoch');
+            localStorage.removeItem('classy_must_change_temp_password');
+            sessionStorage.removeItem('classy_must_change_temp_password');
+          } catch {}
+          throw loginErr;
+        }
+
         toast.success(`Selamat datang kembali!`);
         if (onAuthSuccess) onAuthSuccess(user);
       }
     } catch (err) {
       console.error('Auth error:', err);
-      toast.error(err.message || 'Terjadi kesalahan autentikasi');
+      toast.error(getFriendlyAuthErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -262,14 +322,18 @@ export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
                   </>
                 )}
 
-                {/* Email */}
+                {/* Email Field */}
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-[#334155] block">Email</label>
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-semibold text-[#334155] block">
+                      Email
+                    </label>
+                  </div>
                   <div className="relative">
                     <Mail size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#94A3B8]" />
                     <input
                       type="email"
-                      placeholder="name@university.ac.id"
+                      placeholder={mode === 'login' ? 'nama@email.com' : 'name@university.ac.id'}
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       required
@@ -278,7 +342,7 @@ export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
                   </div>
                 </div>
 
-                {/* Password */}
+                {/* Password Field */}
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-semibold text-[#334155]">Password</label>
@@ -298,13 +362,21 @@ export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
                   <div className="relative">
                     <Lock size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#94A3B8]" />
                     <input
-                      type="password"
+                      type={showPassword ? 'text' : 'password'}
                       placeholder="••••••••"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       required
-                      className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#CBD5E1] text-sm text-[#0F172A] placeholder-[#94A3B8] focus:outline-none focus:border-[#0F172A] transition-colors"
+                      className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-[#CBD5E1] text-sm text-[#0F172A] placeholder-[#94A3B8] focus:outline-none focus:border-[#0F172A] transition-colors"
                     />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-[#0F172A] transition-colors cursor-pointer p-0.5"
+                      title={showPassword ? 'Sembunyikan password' : 'Lihat password'}
+                    >
+                      {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
                   </div>
                 </div>
 
@@ -337,20 +409,22 @@ export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
                 </button>
               </form>
 
-              {/* Toggle Login / Register */}
-              <div className="pt-2 border-t border-[#F1F5F9] text-center">
+              {/* Registration is restricted to pre-registered class accounts */}
+              <div className="pt-3 border-t border-[#F1F5F9] text-center space-y-1">
+                <p className="text-[11px] text-[#64748B]">
+                  Akun mahasiswa telah didaftarkan langsung oleh Komti kelas.
+                </p>
                 <p className="text-xs text-[#64748B]">
-                  {mode === 'register' ? 'Already have an account?' : "Don't have an account?"}{' '}
+                  Lupa password atau akun bermasalah?{' '}
                   <button
                     type="button"
                     onClick={() => {
-                      setMode(mode === 'register' ? 'login' : 'register');
-                      setPassword('');
-                      setConfirmPassword('');
+                      setMode('forgot');
+                      navigate('/forgot-password');
                     }}
                     className="font-bold text-[#0F172A] hover:underline cursor-pointer"
                   >
-                    {mode === 'register' ? 'Log in' : 'Create an account'}
+                    Reset Password
                   </button>
                 </p>
               </div>
@@ -384,6 +458,9 @@ export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
                       onChange={(e) => setEmail(e.target.value)}
                       required
                       autoFocus
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck="false"
                       className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#CBD5E1] text-sm text-[#0F172A] placeholder-[#94A3B8] focus:outline-none focus:border-[#0F172A] transition-colors"
                     />
                   </div>
@@ -417,7 +494,7 @@ export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
 
           {/* VIEW 4: RESET LINK SENT CONFIRMATION */}
           {mode === 'reset_sent' && (
-            <div className="space-y-5 text-center">
+            <div className="space-y-4 text-center">
               <div className="w-14 h-14 rounded-3xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mx-auto shadow-2xs">
                 <CheckCircle2 size={28} />
               </div>
@@ -427,15 +504,27 @@ export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
                   Tautan Telah Dikirim!
                 </h2>
                 <p className="text-xs text-[#64748B] leading-relaxed max-w-sm mx-auto">
-                  Instruksi reset password telah dikirim ke <strong className="text-[#0F172A] font-mono">{email}</strong>. Silakan periksa kotak masuk (inbox) atau folder Spam Anda.
+                  Instruksi reset password telah dikirim ke <strong className="text-[#0F172A] font-mono">{email}</strong>.
                 </p>
               </div>
 
-              <div className="p-3.5 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] text-[11px] text-[#475569] text-left space-y-1">
-                <p className="font-semibold text-[#0F172A]">Petunjuk:</p>
-                <p>1. Buka email dari Classy / Supabase Auth.</p>
-                <p>2. Klik tombol tautan <strong>Reset Password</strong> di dalam email.</p>
-                <p>3. Anda akan diarahkan ke halaman pembuatan password baru.</p>
+              <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200/80 text-[11px] text-amber-900 text-left space-y-1.5">
+                <p className="font-bold flex items-center gap-1.5 text-amber-800">
+                  <span>⚠️</span> Wajib Cek Folder SPAM / JUNK / PROMOSI:
+                </p>
+                <p className="leading-relaxed">
+                  Email dikirim oleh sistem Google dengan pengirim <strong>noreply@noted-7deda.firebaseapp.com</strong>.
+                </p>
+                <p className="leading-relaxed">
+                  Jika tidak ada di Inbox utama, buka folder <strong>Spam / Junk</strong> atau ketik <code className="bg-amber-100 px-1 py-0.5 rounded font-mono text-[10px]">in:spam noted-7deda</code> di pencarian Gmail Anda.
+                </p>
+              </div>
+
+              <div className="p-3 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] text-[11px] text-[#475569] text-left space-y-1">
+                <p className="font-semibold text-[#0F172A]">Langkah Selanjutnya:</p>
+                <p>1. Buka email dari <strong>noreply@noted-7deda.firebaseapp.com</strong>.</p>
+                <p>2. Klik link reset password di dalam email tersebut.</p>
+                <p>3. Buat password baru Anda dan login kembali.</p>
               </div>
 
               <div className="space-y-2 pt-2">
@@ -544,7 +633,7 @@ export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
 
       {/* Minimal Footer */}
       <div className="w-full max-w-5xl mx-auto py-4 text-center text-xs text-[#94A3B8]">
-        Classy · Modern College Class Portal · WhatsApp-connected
+        Classy · Modern College Class Portal
       </div>
     </div>
   );

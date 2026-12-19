@@ -4,7 +4,9 @@ import handler from './api/upload-drive.js'
 
 import checkHandler from './api/check-drive-file.js'
 import trashHandler from './api/trash-drive-file.js'
+import sendEmailHandler from './api/send-email.js'
 
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -20,14 +22,31 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       {
+        name: 'generate-version-json',
+        buildStart() {
+          try {
+            const versionInfo = {
+              version: Date.now(),
+              builtAt: new Date().toISOString()
+            };
+            const versionPath = path.resolve(__dirname, 'public/version.json');
+            fs.writeFileSync(versionPath, JSON.stringify(versionInfo, null, 2));
+            console.log('[Vite] Generated fresh public/version.json with timestamp:', versionInfo.version);
+          } catch (err) {
+            console.warn('[Vite] Could not write public/version.json:', err);
+          }
+        }
+      },
+      {
         name: 'api-dev-routes',
         configureServer(server) {
           server.middlewares.use(async (req, res, next) => {
             const isUpload = req.url.startsWith('/api/upload-drive');
             const isCheck = req.url.startsWith('/api/check-drive-file');
             const isTrash = req.url.startsWith('/api/trash-drive-file');
+            const isEmail = req.url.startsWith('/api/send-email');
 
-            if (isUpload || isCheck || isTrash) {
+            if (isUpload || isCheck || isTrash || isEmail) {
               if (req.method === 'POST') {
                 let bodyStr = '';
                 req.on('data', chunk => { bodyStr += chunk; });
@@ -53,6 +72,7 @@ export default defineConfig(({ mode }) => {
                     if (isUpload) await handler(req, fakeRes);
                     else if (isCheck) await checkHandler(req, fakeRes);
                     else if (isTrash) await trashHandler(req, fakeRes);
+                    else if (isEmail) await sendEmailHandler(req, fakeRes);
                   } catch (e) {
                     res.statusCode = 500;
                     res.end(JSON.stringify({ error: e.message }));
@@ -71,5 +91,23 @@ export default defineConfig(({ mode }) => {
         }
       }
     ],
+    build: {
+      chunkSizeWarningLimit: 1000,
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('node_modules/firebase')) {
+              return 'vendor-firebase';
+            }
+            if (id.includes('node_modules/lucide-react')) {
+              return 'vendor-icons';
+            }
+            if (id.includes('node_modules/react') || id.includes('node_modules/react-dom') || id.includes('node_modules/react-router-dom')) {
+              return 'vendor-react';
+            }
+          }
+        }
+      }
+    }
   };
 });

@@ -22,6 +22,8 @@ import toast from 'react-hot-toast';
 import ModalPortal from './ModalPortal';
 import ConfirmModal from './ConfirmModal';
 import EmptyState from './EmptyState';
+import { isClassBlocked } from '../utils/db';
+import { canManageAnnouncements, canDeleteAnything } from '../utils/permissions';
 
 export default function ClassAnnouncements({
   currentClass,
@@ -45,7 +47,7 @@ export default function ClassAnnouncements({
   const [type, setType] = useState('general'); // 'general' | 'assignment' | 'schedule' | 'important'
   const [selectedPhoto, setSelectedPhoto] = useState(null);
   const [photoPreview, setPhotoPreview] = useState(null);
-  const [sendEmailNotification, setSendEmailNotification] = useState(false);
+  const [sendEmailNotification, setSendEmailNotification] = useState(true);
   const [isPublishing, setIsPublishing] = useState(false);
   const [isSendingEmail, setIsSendingEmail] = useState(false);
   const fileInputRef = useRef(null);
@@ -63,7 +65,9 @@ export default function ClassAnnouncements({
   }, [fullscreenPhoto]);
 
   const role = currentClass?.userRole;
-  const isManager = ['komti', 'coordinator', 'lecturer', 'dosen'].includes(role) || currentClass?.ownerId === currentUser?.uid;
+  const isOwner = currentClass?.ownerId === currentUser?.uid;
+  const isManager = canManageAnnouncements(role, isOwner);
+  const canDeleteAnnouncement = canDeleteAnything(role, isOwner);
 
   const handlePhotoSelect = (e) => {
     const file = e.target.files?.[0];
@@ -125,6 +129,10 @@ export default function ClassAnnouncements({
 
   const handleSendEmailBroadcast = async (announcement) => {
     if (!announcement) return;
+    if (isClassBlocked(currentClass)) {
+      toast.error('Pengiriman email notifikasi di-pause karena kelas ini sedang terblokir.', { duration: 4000 });
+      return;
+    }
     setIsSendingEmail(true);
     const toastId = toast.loading('Mengirim email notifikasi via Resend...');
     try {
@@ -136,6 +144,7 @@ export default function ClassAnnouncements({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          classId: currentClass?.id,
           recipients,
           sendIndividual: true,
           subject: `[${announcement.type.toUpperCase()}] ${announcement.title} - ${currentClass?.name || 'Classy'}`,
@@ -157,6 +166,11 @@ export default function ClassAnnouncements({
       const data = await res.json();
       if (!res.ok && !data.success) {
         throw new Error(data.error || 'Gagal mengirim email');
+      }
+
+      if (data.paused) {
+        toast.info(data.message || 'Pengiriman email di-pause karena kelas terblokir.', { id: toastId, duration: 4000 });
+        return;
       }
 
       if (data.mode === 'resend_sandbox_delivered_to_owner') {
@@ -201,7 +215,8 @@ export default function ClassAnnouncements({
               fileName: selectedPhoto?.name || 'announcement_photo.jpg',
               mimeType: selectedPhoto?.type || 'image/jpeg',
               fileData: photoPreview,
-              folderName: 'Lampiran Pengumuman'
+              folderName: 'Lampiran Pengumuman',
+              workspaceName: currentClass?.name || 'M.Log B'
             })
           });
           if (driveRes.ok) {
@@ -227,34 +242,39 @@ export default function ClassAnnouncements({
 
       // If sendEmailNotification is true, trigger email dispatch to members (+ CC exars.012@gmail.com)
       if (sendEmailNotification) {
-        try {
-          const memberEmails = (currentClass?.members || [])
-            .filter(m => (m.status || 'approved') === 'approved' && m.email)
-            .map(m => m.email);
+        if (isClassBlocked(currentClass)) {
+          toast.success('Pengumuman dipublikasikan (Pengiriman email di-pause karena kelas terblokir).');
+        } else {
+          try {
+            const memberEmails = (currentClass?.members || [])
+              .filter(m => (m.status || 'approved') === 'approved' && m.email)
+              .map(m => m.email);
 
-          fetch('/api/send-email', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              recipients: memberEmails,
-              sendIndividual: true,
-              subject: `[PENGUMUMAN KELAS: ${currentClass?.name || 'Classy'}] ${title.trim()}`,
-              type: type === 'important' ? 'important' : 'announcement',
-              title: title.trim(),
-              subtitle: `Pengumuman Kelas ${currentClass?.name || 'Classy'}`,
-              message: message.trim(),
-              photoUrl: attachment?.url || null,
-              attachmentName: attachment?.name || 'lampiran_pengumuman.jpg',
-              metaRows: [
-                ['Kategori', type.toUpperCase()],
-                ['Pengirim', currentUser?.displayName || 'Koordinator Kelas'],
-                ['Ruang Kelas', currentClass?.name || 'Classy']
-              ]
-            })
-          }).catch(emailErr => console.warn('Email broadcast error:', emailErr));
-          
-          toast.success('Pengumuman dipublikasikan & email notifikasi dikirim!');
-        } catch {}
+            fetch('/api/send-email', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                classId: currentClass?.id,
+                recipients: memberEmails,
+                sendIndividual: true,
+                subject: `[PENGUMUMAN KELAS: ${currentClass?.name || 'Classy'}] ${title.trim()}`,
+                type: type === 'important' ? 'important' : 'announcement',
+                title: title.trim(),
+                subtitle: `Pengumuman Kelas ${currentClass?.name || 'Classy'}`,
+                message: message.trim(),
+                photoUrl: attachment?.url || null,
+                attachmentName: attachment?.name || 'lampiran_pengumuman.jpg',
+                metaRows: [
+                  ['Kategori', type.toUpperCase()],
+                  ['Pengirim', currentUser?.displayName || 'Koordinator Kelas'],
+                  ['Ruang Kelas', currentClass?.name || 'Classy']
+                ]
+              })
+            }).catch(emailErr => console.warn('Email broadcast error:', emailErr));
+            
+            toast.success('Pengumuman dipublikasikan & email notifikasi dikirim!');
+          } catch {}
+        }
       } else {
         toast.success('Pengumuman berhasil dipublikasikan!');
       }
@@ -275,6 +295,11 @@ export default function ClassAnnouncements({
 
   const handleConfirmDeleteAnnouncement = async () => {
     if (!announcementToDelete) return;
+    if (!canDeleteAnnouncement) {
+      toast.error('Hanya Komti atau Dosen yang dapat menghapus pengumuman.');
+      setAnnouncementToDelete(null);
+      return;
+    }
     setIsDeletingAnnouncement(true);
     try {
       await onDeleteAnnouncement(announcementToDelete.id);
@@ -557,7 +582,7 @@ export default function ClassAnnouncements({
                   <span>{isSendingEmail ? 'Mengirim...' : 'Tes / Kirim Email'}</span>
                 </button>
 
-                {isManager && (
+                {canDeleteAnnouncement && (
                   <button
                     type="button"
                     onClick={() => setAnnouncementToDelete(selectedAnnouncement)}
@@ -691,10 +716,10 @@ export default function ClassAnnouncements({
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 font-bold text-[#0F172A]">
                       <Mail size={13} className="text-indigo-600 shrink-0" />
-                      <span>Kirim email seketika sekarang (Khusus Pengumuman Mendesak)</span>
+                      <span>Kirim email notifikasi ke seluruh anggota kelas</span>
                     </div>
                     <p className="text-[11px] text-[#64748B] font-normal mt-0.5 leading-snug">
-                      Pengumuman ini otomatis masuk ke email ringkasan pagi (pk 06:00 WIB) bersama jadwal & tugas. Centang jika butuh broadcast darurat sekarang.
+                      Email pemberitahuan pengumuman ini akan langsung dikirimkan ke email seluruh mahasiswa anggota kelas.
                     </p>
                   </div>
                 </label>

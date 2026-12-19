@@ -1,6 +1,23 @@
+import { initializeApp, getApps } from 'firebase/app';
+import { getFirestore, doc, getDoc } from 'firebase/firestore';
+
+const firebaseConfig = {
+  apiKey: process.env.VITE_FIREBASE_API_KEY || "AIzaSyAmTz5EH4Iy-CubYMuKcCwhhnltxbEmDs0",
+  authDomain: process.env.VITE_FIREBASE_AUTH_DOMAIN || "noted-7deda.firebaseapp.com",
+  projectId: process.env.VITE_FIREBASE_PROJECT_ID || "noted-7deda",
+  storageBucket: process.env.VITE_FIREBASE_STORAGE_BUCKET || "noted-7deda.firebasestorage.app",
+  messagingSenderId: process.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "697162701405",
+  appId: process.env.VITE_FIREBASE_APP_ID || "1:697162701405:web:d8977c319e8a6399684bb4"
+};
+
+const getDb = () => {
+  const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
+  return getFirestore(app);
+};
+
 const RESEND_API_URL = 'https://api.resend.com/emails';
 const RESEND_BATCH_URL = 'https://api.resend.com/emails/batch';
-const DEFAULT_RESEND_KEY = process.env.RESEND_API_KEY || 're_49d3iMFv_QCsHWiJpaJ8GnGtcQ5y2c8NN';
+const RESEND_API_KEY = process.env.RESEND_API_KEY || '';
 const DEFAULT_FROM = process.env.RESEND_FROM_EMAIL || 'Classy Academic Hub <notifikasi@classy.exars.my.id>';
 const DEFAULT_CC = process.env.RESEND_CC_EMAIL || 'exars.012@gmail.com';
 const PORTAL_URL = 'https://classy.exars.my.id';
@@ -11,14 +28,17 @@ const PORTAL_URL = 'https://classy.exars.my.id';
 function buildHtmlTemplate({ type, title, subtitle, contentHtml, metaRows = [], ctaLabel = 'Buka Portal Kelas', ctaUrl = PORTAL_URL, photoUrl = null }) {
   const badgeStyle = 
     type === 'important' || type === 'reminder_1h' || type === 'task_deadline' 
-      ? { bg: '#FFF1F2', color: '#E11D48', border: '#FECDD3' } :
+      ? { bg: '#E11D48', color: '#FFFFFF', border: '#BE123C' } :
     type === 'task_new' 
-      ? { bg: '#F0F9FF', color: '#0284C7', border: '#BAE6FD' } :
+      ? { bg: '#0284C7', color: '#FFFFFF', border: '#0369A1' } :
+    type === 'class_approval_request'
+      ? { bg: '#6366F1', color: '#FFFFFF', border: '#4F46E5' } :
     type === 'reminder_2h' 
-      ? { bg: '#FFFBEB', color: '#D97706', border: '#FDE68A' } :
-      { bg: '#F8FAFC', color: '#334155', border: '#CBD5E1' };
+      ? { bg: '#D97706', color: '#FFFFFF', border: '#B45309' } :
+      { bg: '#0F172A', color: '#FFFFFF', border: '#000000' };
 
   const badgeText = 
+    type === 'class_approval_request' ? 'PERSETUJUAN KELAS BARU' :
     type === 'announcement' ? 'PENGUMUMAN KELAS' :
     type === 'important' ? 'PENGUMUMAN PENTING' :
     type === 'reminder_2h' ? 'PENGINGAT KELAS (2 JAM LAGI)' :
@@ -61,39 +81,43 @@ function buildHtmlTemplate({ type, title, subtitle, contentHtml, metaRows = [], 
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta name="supported-color-schemes" content="light dark">
   <title>${title}</title>
 </head>
 <body style="margin: 0; padding: 0; background-color: #FDFBF7; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; color: #0F172A;">
-  <table role="presentation" border="0" cellpadding="0" cellspacing="0" style="width: 100%; background-color: #FDFBF7; padding: 32px 16px;">
+  <table role="presentation" border="0" cellpadding="0" cellspacing="0" style="width: 100%; background-color: #FDFBF7; padding: 24px 12px;">
     <tr>
       <td align="center">
         <!-- Main Card Container (Classy Light Theme) -->
         <table role="presentation" border="0" cellpadding="0" cellspacing="0" style="max-width: 580px; width: 100%; background-color: #FFFFFF; border-radius: 20px; overflow: hidden; box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.05); border: 1px solid #E2E8F0;">
           
-          <!-- Top Light Header (Matches Classy Web Navbar) -->
+          <!-- Top Light Header (Clean mobile-proof header) -->
           <tr>
-            <td style="background-color: #FFFFFF; border-bottom: 1px solid #E2E8F0; padding: 20px 26px;">
+            <td style="background-color: #FFFFFF; border-bottom: 1px solid #E2E8F0; padding: 20px 22px;">
               <table role="presentation" border="0" cellpadding="0" cellspacing="0" style="width: 100%;">
                 <tr>
-                  <td style="width: 44px; vertical-align: middle; padding-right: 12px;">
+                  <td style="width: 44px; vertical-align: top; padding-right: 12px;">
                     <img src="${PORTAL_URL}/classy-logo.png" alt="Classy Logo" width="40" height="40" style="width: 40px; height: 40px; border-radius: 10px; display: block; border: 1px solid #E2E8F0;" />
                   </td>
-                  <td style="vertical-align: middle;">
-                    <div style="font-size: 17px; font-weight: 800; color: #0F172A; letter-spacing: -0.4px; line-height: 1.2;">
-                      Classy
-                      <span style="font-size: 10px; font-weight: 700; color: #64748B; background-color: #F1F5F9; border: 1px solid #E2E8F0; padding: 2px 7px; border-radius: 8px; vertical-align: middle; margin-left: 6px; letter-spacing: 0.5px; text-transform: uppercase;">Portal Kelas</span>
+                  <td style="vertical-align: top;">
+                    <div style="line-height: 1.3;">
+                      <span style="font-size: 18px; font-weight: 800; color: #0F172A; letter-spacing: -0.4px; vertical-align: middle;">Classy</span>
+                      <span style="display: inline-block; font-size: 9px; font-weight: 800; color: #475569; background-color: #F1F5F9; border: 1px solid #CBD5E1; padding: 2px 7px; border-radius: 6px; vertical-align: middle; margin-left: 6px; letter-spacing: 0.5px; text-transform: uppercase;">PORTAL KELAS</span>
                     </div>
-                    <div style="font-size: 12px; color: #64748B; font-weight: 600; margin-top: 3px;">
+                    <div style="font-size: 12px; color: #64748B; font-weight: 600; margin-top: 4px;">
                       ${subtitle || 'Notifikasi Akademik'}
                     </div>
                   </td>
-                  <td align="right" style="vertical-align: middle;">
-                    <span style="background-color: ${badgeStyle.bg}; color: ${badgeStyle.color}; border: 1px solid ${badgeStyle.border}; font-size: 10px; font-weight: 800; text-transform: uppercase; padding: 5px 11px; border-radius: 20px; letter-spacing: 0.5px; display: inline-block;">
-                      ${badgeText}
-                    </span>
-                  </td>
                 </tr>
               </table>
+
+              <!-- Badge Bar (High-contrast, dark-mode proof) -->
+              <div style="margin-top: 14px; padding-top: 12px; border-top: 1px solid #F1F5F9;">
+                <span style="display: inline-block; background-color: ${badgeStyle.bg}; color: ${badgeStyle.color}; border: 1px solid ${badgeStyle.border}; font-size: 10px; font-weight: 800; text-transform: uppercase; padding: 4px 10px; border-radius: 20px; letter-spacing: 0.5px;">
+                  ${badgeText}
+                </span>
+              </div>
             </td>
           </tr>
 
@@ -141,8 +165,26 @@ function buildHtmlTemplate({ type, title, subtitle, contentHtml, metaRows = [], 
 
 export default async function handler(req, res) {
   // CORS Headers
-  res.setHeader('Access-Control-Allow-Credentials', true);
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  const origin = req.headers?.origin;
+  const allowedOrigins = [
+    'https://classy.exars.my.id',
+    'https://noted-by-blazed.vercel.app'
+  ];
+  const isAllowed = !origin || allowedOrigins.includes(origin) || origin.endsWith('.vercel.app') || origin.startsWith('http://localhost:');
+
+  if (origin && !isAllowed) {
+    return res.status(403).json({ error: 'Origin not allowed' });
+  }
+
+  if (typeof res.setHeader === 'function') {
+    if (isAllowed && origin) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+    } else if (!origin) {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+    }
+  }
+
   res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,POST');
   res.setHeader(
     'Access-Control-Allow-Headers',
@@ -159,7 +201,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const apiKey = process.env.RESEND_API_KEY || DEFAULT_RESEND_KEY;
+    const apiKey = process.env.RESEND_API_KEY || RESEND_API_KEY;
     if (!apiKey) {
       return res.status(500).json({ error: 'RESEND_API_KEY is not configured' });
     }
@@ -179,11 +221,39 @@ export default async function handler(req, res) {
       attachmentName,
       attachments = [],
       ccEmails = [],
-      sendIndividual = true
+      sendIndividual = true,
+      classId
     } = req.body || {};
 
     if (!subject) {
       return res.status(400).json({ error: 'subject is required' });
+    }
+
+    // Check if class is blocked / paused (except for Superadmin approval requests)
+    if (classId && type !== 'class_approval_request') {
+      try {
+        const db = getDb();
+        const snap = await getDoc(doc(db, 'workspaces', classId));
+        if (snap.exists()) {
+          const ws = snap.data();
+          let meta = {};
+          try {
+            meta = typeof ws.description === 'string' && ws.description.startsWith('{') ? JSON.parse(ws.description) : {};
+          } catch {}
+          const isMlogB = (ws.name || '').toLowerCase().includes('log') && (ws.name || '').toLowerCase().includes('b');
+          const isBlocked = meta.isBlocked !== undefined ? Boolean(meta.isBlocked) : (!isMlogB);
+          if (isBlocked) {
+            console.log(`[send-email] Pengiriman email di-pause karena kelas terblokir: ${ws.name} (${classId})`);
+            return res.status(200).json({
+              success: false,
+              paused: true,
+              message: 'Pengiriman email notifikasi di-pause karena kelas sedang dalam status terblokir.'
+            });
+          }
+        }
+      } catch (checkErr) {
+        console.warn('[send-email] Gagal mengecek status blokir kelas:', checkErr);
+      }
     }
 
     // Process recipient list (clean and deduplicate)

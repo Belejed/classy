@@ -19,9 +19,15 @@ import {
   Shield,
   BookOpen,
   Phone,
-  History
+  History,
+  Sparkles,
+  Dices,
+  Network,
+  ListTodo,
+  Flame
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { isClassManager, canAccessSubmissionsManager, canAccessMemberTasks, normalizeRole } from '../utils/permissions';
 
 export default function ClassSidebar({
   currentClass,
@@ -135,31 +141,61 @@ export default function ClassSidebar({
   };
 
   const role = currentClass?.userRole || 'student';
-  const isManager = ['komti', 'coordinator', 'lecturer', 'dosen'].includes(role) || currentClass?.ownerId === currentUser?.uid;
+  const isOwner = currentClass?.ownerId === currentUser?.uid;
+  const isManager = isClassManager(role, isOwner);
+  const canAccessSubmissions = canAccessSubmissionsManager(role, isOwner);
+  const canAccessMemberProgress = canAccessMemberTasks(role, isOwner, currentClass, currentUser);
+  const isUtsActive = Boolean(currentClass?.uts?.enabled);
 
   const navTabs = [
+    ...(isUtsActive ? [
+      { id: 'uts', label: 'UTS', icon: Flame, isSpecial: true, isUts: true }
+    ] : []),
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'schedule', label: 'Schedule', icon: Calendar },
     { id: 'tasks', label: 'Tasks', icon: CheckSquare },
     { id: 'files', label: 'Files', icon: Folder },
     { id: 'announcements', label: 'Announcements', icon: Megaphone },
-    { id: 'forum', label: 'Forum', icon: MessageSquare },
+    { id: 'forum', label: 'Tools Kelas', icon: Dices },
+    { id: 'structure', label: 'Struktur Kelas', icon: Network },
     { id: 'contacts', label: 'Kontak Dosen', icon: Phone },
-    { id: 'members', label: 'Members (Komti)', icon: Users, isSpecial: true },
-    ...(isManager ? [{ id: 'logs', label: 'Log Aktivitas', icon: History, isSpecial: true }] : [])
+    { id: 'members', label: role === 'superadmin' ? 'Members' : 'Members (Komti)', icon: Users, isSpecial: true },
+    ...(canAccessMemberProgress ? [
+      { id: 'member-tasks', label: 'Cek Tugas Member', icon: ListTodo, isSpecial: true }
+    ] : []),
+    ...(canAccessSubmissions ? [
+      { id: 'submissions', label: 'Rapikan Tugas', icon: Sparkles, isSpecial: true }
+    ] : []),
+    ...(isManager ? [
+      { id: 'logs', label: 'Log Aktivitas', icon: History, isSpecial: true }
+    ] : [])
   ];
 
   const getRoleLabel = () => {
-    if (role === 'komti' || role === 'coordinator') return 'Komti';
-    if (role === 'lecturer' || role === 'dosen') return 'Dosen';
+    const r = normalizeRole(role);
+    if (r === 'superadmin') return '⚡ Superadmin';
+    if (r === 'komti') return 'Komti';
+    if (r === 'vice_komti') return 'Wakil Komti';
+    if (r === 'division_head') return 'Kepala Divisi';
+    if (r === 'lecturer') return 'Dosen';
     return 'Mahasiswa';
   };
 
   const getRoleBadgeStyle = () => {
-    if (role === 'komti' || role === 'coordinator') {
+    const r = normalizeRole(role);
+    if (r === 'superadmin') {
+      return 'bg-slate-900 text-white border-slate-900';
+    }
+    if (r === 'komti') {
       return 'bg-amber-50 text-amber-800 border-amber-200';
     }
-    if (role === 'lecturer' || role === 'dosen') {
+    if (r === 'vice_komti') {
+      return 'bg-indigo-50 text-indigo-800 border-indigo-200';
+    }
+    if (r === 'division_head') {
+      return 'bg-violet-50 text-violet-800 border-violet-200';
+    }
+    if (r === 'lecturer') {
       return 'bg-emerald-50 text-emerald-800 border-emerald-200';
     }
     return 'bg-slate-100 text-slate-700 border-slate-200';
@@ -302,6 +338,7 @@ export default function ClassSidebar({
           {navTabs.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
+            const isUtsTab = tab.id === 'uts';
             return (
               <button
                 key={tab.id}
@@ -310,20 +347,45 @@ export default function ClassSidebar({
                   handleCloseMobileMenu();
                 }}
                 className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-all ${
-                  isActive
-                    ? 'bg-[#0F172A] dark:bg-indigo-600 text-white shadow-2xs font-bold'
-                    : 'text-[#64748B] dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-white hover:bg-[#F1F5F9] dark:hover:bg-slate-800/60'
+                  isUtsTab
+                    ? isActive
+                      ? 'bg-gradient-to-r from-red-600 via-rose-600 to-orange-500 text-white shadow-md shadow-rose-500/30 font-bold border border-rose-500'
+                      : 'bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/40 text-rose-700 dark:text-rose-300 font-bold border border-rose-200 dark:border-rose-800 uts-glow-tab'
+                    : isActive
+                      ? 'bg-[#0F172A] dark:bg-indigo-600 text-white shadow-2xs font-bold'
+                      : 'text-[#64748B] dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-white hover:bg-[#F1F5F9] dark:hover:bg-slate-800/60'
                 }`}
               >
                 <div className="flex items-center gap-2.5">
-                  <Icon size={16} className={isActive ? 'text-white' : 'text-[#64748B] dark:text-slate-400'} />
+                  <Icon size={16} className={isUtsTab ? (isActive ? 'text-white' : 'text-rose-600 dark:text-rose-400 animate-pulse') : (isActive ? 'text-white' : 'text-[#64748B] dark:text-slate-400')} />
                   <span>{tab.label}</span>
                 </div>
+                {isUtsTab && (
+                  <span className={`text-[9px] px-1.5 py-0.5 rounded-full uppercase font-black tracking-wider ${
+                    isActive ? 'bg-white text-rose-600' : 'bg-rose-600 text-white animate-pulse'
+                  }`}>
+                    HOT 🔥
+                  </span>
+                )}
                 {tab.id === 'members' && isManager && (
                   <span className={`text-[9px] px-1.5 py-0.2 rounded-md uppercase font-bold tracking-wider ${
                     isActive ? 'bg-white/20 text-white' : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
                   }`}>
                     Manage
+                  </span>
+                )}
+                {tab.id === 'member-tasks' && (
+                  <span className={`text-[9px] px-1.5 py-0.2 rounded-md uppercase font-bold tracking-wider ${
+                    isActive ? 'bg-white/20 text-white' : 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300'
+                  }`}>
+                    PJ/Komti
+                  </span>
+                )}
+                {tab.id === 'submissions' && (
+                  <span className={`text-[9px] px-1.5 py-0.2 rounded-md uppercase font-bold tracking-wider ${
+                    isActive ? 'bg-white/20 text-white' : 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300'
+                  }`}>
+                    PIN
                   </span>
                 )}
                 {tab.id === 'logs' && (
@@ -335,9 +397,9 @@ export default function ClassSidebar({
                 )}
                 {tab.id === 'forum' && (
                   <span className={`text-[9px] px-1.5 py-0.2 rounded-md font-bold uppercase tracking-wider ${
-                    isActive ? 'bg-white/20 text-white' : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
+                    isActive ? 'bg-white/20 text-white' : 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
                   }`}>
-                    Maintenance
+                    Live
                   </span>
                 )}
               </button>
@@ -412,7 +474,7 @@ export default function ClassSidebar({
 
         {/* 5th Tab: Menu Drawer Button (Files, Anggota, Kontak, Forum, Switch Class, Profile) */}
         {(() => {
-          const isOtherTabActive = ['files', 'forum', 'contacts', 'members', 'logs'].includes(activeTab) || mobileMenuOpen;
+          const isOtherTabActive = ['files', 'forum', 'structure', 'contacts', 'members', 'logs', 'submissions', 'member-tasks'].includes(activeTab) || mobileMenuOpen;
           return (
             <button
               onClick={() => setMobileMenuOpen(true)}
@@ -561,6 +623,37 @@ export default function ClassSidebar({
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-1">
                   Fitur Lainnya
                 </span>
+
+                {/* UTS Mode Mobile Quick Access Card */}
+                {isUtsActive && (
+                  <button
+                    onClick={() => {
+                      onSelectTab('uts');
+                      handleCloseMobileMenu();
+                    }}
+                    className={`w-full flex items-center justify-between p-3.5 rounded-2xl transition-all text-left cursor-pointer active:scale-[0.98] border shadow-sm mb-1 ${
+                      activeTab === 'uts'
+                        ? 'bg-gradient-to-r from-red-600 via-rose-600 to-orange-500 text-white border-red-500 shadow-rose-500/30'
+                        : 'bg-gradient-to-r from-rose-500 to-red-600 text-white border-rose-400 uts-glow-tab'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-xl bg-white/20 backdrop-blur-xs flex items-center justify-center shrink-0 text-white">
+                        <Flame size={22} className="animate-bounce" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <p className="font-black text-xs tracking-tight text-white">🔥 ZONA MINGGU UTS</p>
+                          <span className="text-[9px] bg-white text-rose-700 font-black px-1.5 py-0.2 rounded-full uppercase">HOT</span>
+                        </div>
+                        <p className="text-[10px] text-white/90 truncate">
+                          Ringkasan, materi ujian, flashcard & quiz
+                        </p>
+                      </div>
+                    </div>
+                  </button>
+                )}
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {/* 1. Anggota Kelas */}
                   <button
@@ -650,6 +743,33 @@ export default function ClassSidebar({
                     </div>
                   </button>
 
+                  {/* 4. Struktur Kelas */}
+                  <button
+                    onClick={() => {
+                      onSelectTab('structure');
+                      handleCloseMobileMenu();
+                    }}
+                    className={`flex items-center justify-between p-3 rounded-2xl border transition-all text-left cursor-pointer animate-sheet-item-4 active:scale-[0.98] ${
+                      activeTab === 'structure'
+                        ? 'bg-[#0F172A] text-white border-[#0F172A] shadow-xs'
+                        : 'bg-white border-[#E2E8F0] hover:bg-[#F8FAFC] text-[#0F172A]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                        activeTab === 'structure' ? 'bg-white/20 text-white' : 'bg-amber-50 text-amber-700'
+                      }`}>
+                        <Network size={18} />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="font-bold text-xs truncate">Struktur Kelas</p>
+                        <p className={`text-[10px] truncate ${activeTab === 'structure' ? 'text-white/80' : 'text-[#64748B]'}`}>
+                          Komti, Wakil, Bendahara & PJ
+                        </p>
+                      </div>
+                    </div>
+                  </button>
+
                   {/* 4. Forum Diskusi */}
                   <button
                     onClick={() => {
@@ -666,23 +786,91 @@ export default function ClassSidebar({
                       <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
                         activeTab === 'forum' ? 'bg-white/20 text-white' : 'bg-amber-50 text-amber-700'
                       }`}>
-                        <MessageSquare size={18} />
+                        <Dices size={18} />
                       </div>
                       <div className="min-w-0">
-                        <p className="font-bold text-xs truncate">Forum Diskusi</p>
+                        <p className="font-bold text-xs truncate">Tools Kelas</p>
                         <p className={`text-[10px] truncate ${activeTab === 'forum' ? 'text-white/80' : 'text-[#64748B]'}`}>
-                          Grup obrolan kelas
+                          Acak kelompok, materi & voice
                         </p>
                       </div>
                     </div>
                     <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded-md uppercase tracking-wider shrink-0 ml-1 ${
-                      activeTab === 'forum' ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800'
+                      activeTab === 'forum' ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-800'
                     }`}>
-                      Info
+                      Live
                     </span>
                   </button>
 
-                  {/* 5. Log Aktivitas (Managers Only) */}
+                  {/* 5. Rapikan Tugas (Managers Only) */}
+                  {isManager && (
+                    <button
+                      onClick={() => {
+                        onSelectTab('submissions');
+                        handleCloseMobileMenu();
+                      }}
+                      className={`flex items-center justify-between p-3 rounded-2xl border transition-all text-left cursor-pointer animate-sheet-item-5 active:scale-[0.98] ${
+                        activeTab === 'submissions'
+                          ? 'bg-[#0F172A] text-white border-[#0F172A] shadow-xs'
+                          : 'bg-white border-[#E2E8F0] hover:bg-[#F8FAFC] text-[#0F172A]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                          activeTab === 'submissions' ? 'bg-white/20 text-white' : 'bg-indigo-50 text-indigo-700'
+                        }`}>
+                          <Sparkles size={18} />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="font-bold text-xs truncate">Rapikan Tugas</p>
+                          <p className={`text-[10px] truncate ${activeTab === 'submissions' ? 'text-white/80' : 'text-[#64748B]'}`}>
+                            Kelola anggota kelompok
+                          </p>
+                        </div>
+                      </div>
+                      <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full shrink-0 ml-1 ${
+                        activeTab === 'submissions' ? 'bg-white/20 text-white' : 'bg-indigo-100 text-indigo-800'
+                      }`}>
+                        PIN
+                      </span>
+                    </button>
+                  )}
+
+                  {/* Cek Tugas Member (Komti, Wakil, PJ Only) */}
+                  {canAccessMemberProgress && (
+                    <button
+                      onClick={() => {
+                        onSelectTab('member-tasks');
+                        handleCloseMobileMenu();
+                      }}
+                      className={`flex items-center justify-between p-3 rounded-2xl border transition-all text-left cursor-pointer animate-sheet-item-5 active:scale-[0.98] ${
+                        activeTab === 'member-tasks'
+                          ? 'bg-[#0F172A] text-white border-[#0F172A] shadow-xs'
+                          : 'bg-white border-[#E2E8F0] hover:bg-[#F8FAFC] text-[#0F172A]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                          activeTab === 'member-tasks' ? 'bg-white/20 text-white' : 'bg-rose-50 text-rose-700'
+                        }`}>
+                          <ListTodo size={18} />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="font-bold text-xs truncate">Cek Tugas Member</p>
+                          <p className={`text-[10px] truncate ${activeTab === 'member-tasks' ? 'text-white/80' : 'text-[#64748B]'}`}>
+                            Tugas belum selesai per orang
+                          </p>
+                        </div>
+                      </div>
+                      <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full shrink-0 ml-1 ${
+                        activeTab === 'member-tasks' ? 'bg-white/20 text-white' : 'bg-rose-100 text-rose-800'
+                      }`}>
+                        PJ/Komti
+                      </span>
+                    </button>
+                  )}
+
+                  {/* 6. Log Aktivitas (Managers Only) */}
                   {isManager && (
                     <button
                       onClick={() => {
@@ -757,7 +945,7 @@ export default function ClassSidebar({
       )}
 
       {/* Desktop Fixed Left Sidebar (Does not scroll with the main content) */}
-      <aside className="hidden md:flex flex-col w-64 shrink-0 bg-white dark:bg-[#0D111C] border-r border-[#E2E8F0] dark:border-slate-800 fixed top-0 left-0 bottom-0 z-30 h-screen overflow-y-auto transition-colors">
+      <aside className="hidden md:flex flex-col w-64 shrink-0 bg-[#F1E1D2] dark:bg-[#0D111C] border-r border-[#317873]/20 dark:border-slate-800 fixed top-0 left-0 bottom-0 z-30 h-screen overflow-y-auto transition-colors">
         <NavContent />
       </aside>
       {/* Spacer to keep flex layout width intact on desktop */}

@@ -6,18 +6,18 @@
 
 :root {
   color-scheme: light;
-  --bg-canvas: #FDFBF7;
-  --bg-app: #FDFBF7;
-  --bg-sidebar: #FFFFFF;
-  --bg-card: #FFFFFF;
-  --text-main: #0F172A;
-  --text-muted: #64748B;
-  --text-active: #0F172A;
-  --accent-color: #0F172A;
-  --accent-glow: rgba(15, 23, 42, 0.05);
-  --border-color: #E2E8F0;
-  --border-strong: #0F172A;
-  --card-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05);
+  --bg-canvas: #F6EDE5;
+  --bg-app: #F6EDE5;
+  --bg-sidebar: #F1E1D2;
+  --bg-card: #FFFCF8;
+  --text-main: #17383A;
+  --text-muted: #5F7473;
+  --text-active: #17383A;
+  --accent-color: #317873;
+  --accent-glow: rgba(49, 120, 115, 0.12);
+  --border-color: rgba(49, 120, 115, 0.16);
+  --border-strong: #317873;
+  --card-shadow: 0 8px 24px rgba(49, 120, 115, 0.08);
   --font-main: 'Plus Jakarta Sans', sans-serif;
   --font-display: 'Plus Jakarta Sans', sans-serif;
 }
@@ -44,8 +44,8 @@
   }
 
   body {
-    background-color: #FDFBF7;
-    color: #0F172A;
+    background-color: #F6EDE5;
+    color: #17383A;
     font-family: var(--font-main);
     @apply antialiased min-h-screen w-full;
     margin: 0;
@@ -316,6 +316,42 @@
 .animate-classy-drawer-out {
   animation: classySlideOutLeft 0.18s cubic-bezier(0.4, 0, 1, 1) forwards;
   will-change: transform, opacity;
+}
+
+/* Continuous Smooth Marquee Banner for UTS Mode */
+@keyframes classyContinuousMarquee {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-classy-marquee {
+  display: flex;
+  width: max-content;
+  animation: classyContinuousMarquee 26s linear infinite;
+}
+
+.animate-classy-marquee:hover {
+  animation-play-state: paused;
+}
+
+/* Pulsing Glowing UTS Tab */
+@keyframes utsGlowPulse {
+  0%, 100% {
+    box-shadow: 0 0 10px rgba(239, 68, 68, 0.4), 0 0 2px rgba(249, 115, 22, 0.3);
+    border-color: rgba(248, 113, 113, 0.8);
+  }
+  50% {
+    box-shadow: 0 0 22px rgba(239, 68, 68, 0.75), 0 0 6px rgba(249, 115, 22, 0.6);
+    border-color: rgba(239, 68, 68, 1);
+  }
+}
+
+.uts-glow-tab {
+  animation: utsGlowPulse 2.2s infinite ease-in-out;
 }
 
 /* Breathing Logo Animation for Clean Loading */
