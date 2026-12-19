@@ -1634,8 +1634,8 @@ function ClassWorkspace({
   const isUtsActive = Boolean(currentClass?.uts?.enabled);
 
   return (
-    <div className={`min-h-screen w-full text-[#1E293B] flex flex-col md:flex-row font-sans overflow-x-hidden transition-colors duration-300 ${
-      isUtsActive ? 'bg-[#FFF7F5] selection:bg-rose-500 selection:text-white' : 'bg-[#FDFBF7]'
+    <div className={`classy-dashboard min-h-screen w-full text-[#17383A] flex flex-col md:flex-row font-sans overflow-x-hidden transition-colors duration-300 ${
+      isUtsActive ? 'bg-[#F6EDE5] selection:bg-[#317873] selection:text-white' : 'bg-[#F6EDE5]'
     }`}>
       {/* Left Navigation Sidebar */}
       <ClassSidebar
@@ -1658,7 +1658,7 @@ function ClassWorkspace({
 
       {/* Main Workspace Content Column */}
       <div className={`flex-1 min-w-0 min-h-screen flex flex-col transition-colors duration-300 ${
-        isUtsActive ? 'bg-[#FFF7F5]' : 'bg-[#FDFBF7]'
+        isUtsActive ? 'bg-[#F6EDE5]' : 'bg-[#F6EDE5]'
       }`}>
         {/* Sticky Superadmin Block/Unblock Control Banner */}
         {isSuperAdmin(user) && (

@@ -235,7 +235,7 @@ export default function ClassDashboard({
         >
           {/* Subtle Ambient Background Highlights */}
           <div className={`absolute -right-10 -top-10 w-44 h-44 rounded-full blur-2xl pointer-events-none ${
-            isImportant ? 'bg-rose-500/10 animate-pulse' : 'bg-indigo-500/5'
+            isImportant ? 'bg-rose-500/10 animate-pulse' : 'bg-[#317873]/10'
           }`} />
           <div className="absolute -left-10 -bottom-10 w-44 h-44 bg-amber-500/5 rounded-full blur-2xl pointer-events-none" />
 
@@ -267,7 +267,7 @@ export default function ClassDashboard({
                 <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider ${
                   currentAnnouncement.type === 'assignment'
                     ? 'bg-amber-100 text-amber-800 border border-amber-200'
-                    : 'bg-indigo-100/70 text-indigo-800 border border-indigo-200/60'
+                    : 'bg-[#317873]/10 text-indigo-800 border border-indigo-200/60'
                 }`}>
                   {currentAnnouncement.type || 'General'}
                 </span>
@@ -355,7 +355,7 @@ export default function ClassDashboard({
       ) : (
         <div 
           onClick={() => onNavigateTab('announcements')}
-          className="bg-white dark:bg-[#151D2F] border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl p-4 sm:p-6 text-center cursor-pointer hover:border-slate-400 dark:hover:border-slate-600 transition-colors shadow-2xs"
+          className="bg-[#FFFCF8] dark:bg-[#151D2F] border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl p-4 sm:p-6 text-center cursor-pointer hover:border-slate-400 dark:hover:border-slate-600 transition-colors shadow-2xs"
         >
           <EmptyState
             variant="announcements"
@@ -373,13 +373,13 @@ export default function ClassDashboard({
         {/* Card 1: Tasks Today */}
         <div 
           onClick={() => onNavigateTab('tasks')}
-          className="bg-gradient-to-br from-white via-white to-emerald-50/40 dark:from-[#151D2F] dark:via-[#151D2F] dark:to-emerald-950/20 border border-slate-200 dark:border-slate-800 hover:border-emerald-300 dark:hover:border-emerald-700 p-4 rounded-2xl shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer flex items-center justify-between group"
+          className="bg-gradient-to-br from-white via-white to-emerald-50/40 dark:from-[#151D2F] dark:via-[#151D2F] dark:to-emerald-950/20 border border-[#317873]/15 dark:border-slate-800 hover:border-emerald-300 dark:hover:border-emerald-700 p-4 rounded-2xl shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer flex items-center justify-between group"
         >
           <div className="space-y-0.5">
-            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
+            <span className="text-[11px] font-semibold text-[#5F7473] dark:text-slate-400 uppercase tracking-wider block">
               Tugas Aktif
             </span>
-            <p className="text-xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+            <p className="text-xl font-extrabold text-[#17383A] dark:text-white tracking-tight">
               {pendingTasksCount === 0 ? 'Semua selesai ✨' : `${pendingTasksCount} tugas pending`}
             </p>
           </div>
@@ -395,13 +395,13 @@ export default function ClassDashboard({
         {/* Card 2: Classes Today */}
         <div 
           onClick={() => onNavigateTab('schedule')}
-          className="bg-gradient-to-br from-white via-white to-blue-50/40 dark:from-[#151D2F] dark:via-[#151D2F] dark:to-blue-950/20 border border-slate-200 dark:border-slate-800 hover:border-blue-300 dark:hover:border-blue-700 p-4 rounded-2xl shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer flex items-center justify-between group"
+          className="bg-gradient-to-br from-white via-white to-blue-50/40 dark:from-[#151D2F] dark:via-[#151D2F] dark:to-blue-950/20 border border-[#317873]/15 dark:border-slate-800 hover:border-blue-300 dark:hover:border-blue-700 p-4 rounded-2xl shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer flex items-center justify-between group"
         >
           <div className="space-y-0.5">
-            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
+            <span className="text-[11px] font-semibold text-[#5F7473] dark:text-slate-400 uppercase tracking-wider block">
               Kuliah Hari Ini ({todayDayName})
             </span>
-            <p className="text-xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+            <p className="text-xl font-extrabold text-[#17383A] dark:text-white tracking-tight">
               {classesTodayCount} {classesTodayCount === 1 ? 'mata kuliah' : 'mata kuliah'}
             </p>
           </div>
@@ -413,17 +413,17 @@ export default function ClassDashboard({
         {/* Card 3: Dosen Pengajar & Kontak */}
         <div 
           onClick={() => onNavigateTab('contacts')}
-          className="bg-gradient-to-br from-white via-white to-indigo-50/40 dark:from-[#151D2F] dark:via-[#151D2F] dark:to-indigo-950/20 border border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-700 p-4 rounded-2xl shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer flex items-center justify-between group"
+          className="bg-gradient-to-br from-white via-white to-indigo-50/40 dark:from-[#151D2F] dark:via-[#151D2F] dark:to-indigo-950/20 border border-[#317873]/15 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-700 p-4 rounded-2xl shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer flex items-center justify-between group"
         >
           <div className="space-y-0.5">
-            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
+            <span className="text-[11px] font-semibold text-[#5F7473] dark:text-slate-400 uppercase tracking-wider block">
               Dosen Pengajar
             </span>
-            <p className="text-xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+            <p className="text-xl font-extrabold text-[#17383A] dark:text-white tracking-tight">
               {courseLecturers.length} dosen pengajar
             </p>
           </div>
-          <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center transition-transform group-hover:scale-110">
+          <div className="w-10 h-10 rounded-xl bg-[#317873]/10 dark:bg-[#317873]/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center transition-transform group-hover:scale-110">
             <GraduationCap size={20} />
           </div>
         </div>
@@ -434,16 +434,16 @@ export default function ClassDashboard({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
         
         {/* COLUMN 1: Today's Tasks & Deadlines */}
-        <div className="bg-white dark:bg-[#151D2F] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-2xs flex flex-col justify-between space-y-4">
+        <div className="bg-[#FFFCF8] dark:bg-[#151D2F] border border-[#317873]/15 dark:border-slate-800 rounded-2xl p-5 shadow-2xs flex flex-col justify-between space-y-4">
           <div className="space-y-4">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
               <div>
-                <h3 className="font-bold text-sm text-slate-900 dark:text-white">Tasks & Deadlines</h3>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">Tugas aktif dan deadline yang perlu dikerjakan.</p>
+                <h3 className="font-bold text-sm text-[#17383A] dark:text-white">Tasks & Deadlines</h3>
+                <p className="text-[11px] text-[#5F7473] dark:text-slate-400">Tugas aktif dan deadline yang perlu dikerjakan.</p>
               </div>
               <button 
                 onClick={() => onNavigateTab('tasks')}
-                className="text-xs font-semibold text-slate-900 dark:text-white hover:underline flex items-center gap-1 cursor-pointer"
+                className="text-xs font-semibold text-[#17383A] dark:text-white hover:underline flex items-center gap-1 cursor-pointer"
               >
                 <span>View all</span>
                 <ChevronRight size={13} />
@@ -485,17 +485,17 @@ export default function ClassDashboard({
                           ? 'border-l-4 border-l-rose-500 border-rose-200 dark:border-rose-900/60 bg-rose-50/40 dark:bg-rose-950/20' 
                           : isDueToday
                           ? 'border-l-4 border-l-amber-500 border-amber-200 dark:border-amber-900/60 bg-amber-50/40 dark:bg-amber-950/20'
-                          : 'border-l-4 border-l-indigo-400 border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 hover:bg-white dark:hover:bg-slate-800'
+                          : 'border-l-4 border-l-indigo-400 border-[#317873]/15 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 hover:bg-white dark:hover:bg-slate-800'
                       }`}
                     >
                       <div className="space-y-1 min-w-0">
                         <div className="flex items-center gap-2">
-                          <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                          <span className="text-xs font-bold text-[#17383A] dark:text-white truncate">
                             {t.title}
                           </span>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-[#5F7473] dark:text-slate-400">
                           {t.course && (
                             <span className="text-[10px] font-semibold px-2 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 truncate max-w-[120px]">
                               {t.course}
@@ -530,7 +530,7 @@ export default function ClassDashboard({
           <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
             <button
               onClick={() => onNavigateTab('tasks')}
-              className="w-full py-1.5 text-center text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
+              className="w-full py-1.5 text-center text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-[#17383A] dark:hover:text-white transition-colors cursor-pointer"
             >
               Lihat Daftar Tugas Selengkapnya →
             </button>
@@ -538,16 +538,16 @@ export default function ClassDashboard({
         </div>
 
         {/* COLUMN 2: Today's Schedule */}
-        <div className="bg-white dark:bg-[#151D2F] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-2xs flex flex-col justify-between space-y-4">
+        <div className="bg-[#FFFCF8] dark:bg-[#151D2F] border border-[#317873]/15 dark:border-slate-800 rounded-2xl p-5 shadow-2xs flex flex-col justify-between space-y-4">
           <div className="space-y-4">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
               <div>
-                <h3 className="font-bold text-sm text-slate-900 dark:text-white">Schedule ({todayDayName})</h3>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">Kuliah dan agenda perkuliahan hari ini.</p>
+                <h3 className="font-bold text-sm text-[#17383A] dark:text-white">Schedule ({todayDayName})</h3>
+                <p className="text-[11px] text-[#5F7473] dark:text-slate-400">Kuliah dan agenda perkuliahan hari ini.</p>
               </div>
               <button 
                 onClick={() => onNavigateTab('schedule')}
-                className="text-xs font-semibold text-slate-900 dark:text-white hover:underline flex items-center gap-1 cursor-pointer"
+                className="text-xs font-semibold text-[#17383A] dark:text-white hover:underline flex items-center gap-1 cursor-pointer"
               >
                 <span>Timetable</span>
                 <ChevronRight size={13} />
@@ -569,9 +569,9 @@ export default function ClassDashboard({
                   const info = parseLecturerInfo(sch.lecturerRaw || sch.lecturer, sch.description, sch.lecturerPhone);
 
                   return (
-                    <div key={sch.id} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 space-y-2 hover:-translate-y-0.5 hover:shadow-2xs transition-all">
+                    <div key={sch.id} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-[#317873]/15 dark:border-slate-700/80 space-y-2 hover:-translate-y-0.5 hover:shadow-2xs transition-all">
                       <div className="flex items-center justify-between">
-                        <span className="font-mono font-bold text-xs text-slate-900 dark:text-white">
+                        <span className="font-mono font-bold text-xs text-[#17383A] dark:text-white">
                           {sch.startTime} - {sch.endTime} WIB
                         </span>
                         <div className="flex items-center gap-1.5 flex-wrap justify-end">
@@ -581,7 +581,7 @@ export default function ClassDashboard({
                             </span>
                           )}
                           {sch.room && (
-                            <span className="text-[10px] font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-1 bg-white dark:bg-slate-700 px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-600">
+                            <span className="text-[10px] font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-1 bg-white dark:bg-slate-700 px-2 py-0.5 rounded-md border border-[#317873]/15 dark:border-slate-600">
                               <MapPin size={11} className="text-rose-500" />
                               Ruang {sch.room}
                             </span>
@@ -589,14 +589,14 @@ export default function ClassDashboard({
                         </div>
                       </div>
 
-                      <h4 className="font-bold text-xs text-slate-900 dark:text-white line-clamp-1">{sch.title}</h4>
+                      <h4 className="font-bold text-xs text-[#17383A] dark:text-white line-clamp-1">{sch.title}</h4>
 
                       {/* Lecturer info & WhatsApp contact */}
                       {(info.name || sch.lecturer) && (
-                        <div className="pt-1.5 border-t border-slate-200/70 dark:border-slate-700/70 flex items-center justify-between gap-2">
+                        <div className="pt-1.5 border-t border-[#317873]/15/70 dark:border-slate-700/70 flex items-center justify-between gap-2">
                           <div className="flex items-center gap-1 text-[11px] text-slate-600 dark:text-slate-300 truncate">
                             <User size={11} className="text-slate-400 shrink-0" />
-                            <span className="font-semibold text-slate-900 dark:text-white truncate">
+                            <span className="font-semibold text-[#17383A] dark:text-white truncate">
                               {(info.name || sch.lecturer).split(',')[0]}
                             </span>
                           </div>
@@ -624,7 +624,7 @@ export default function ClassDashboard({
           <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
             <button
               onClick={() => onNavigateTab('schedule')}
-              className="w-full py-1.5 text-center text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
+              className="w-full py-1.5 text-center text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-[#17383A] dark:hover:text-white transition-colors cursor-pointer"
             >
               Buka Jadwal Mingguan Pas 1 Layar →
             </button>
@@ -632,22 +632,22 @@ export default function ClassDashboard({
         </div>
 
         {/* COLUMN 3: Contact Person & Info Kelas */}
-        <div className="bg-white dark:bg-[#151D2F] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-2xs flex flex-col justify-between space-y-4">
+        <div className="bg-[#FFFCF8] dark:bg-[#151D2F] border border-[#317873]/15 dark:border-slate-800 rounded-2xl p-5 shadow-2xs flex flex-col justify-between space-y-4">
           <div className="space-y-3.5">
             <div className="pb-1 border-b border-slate-100 dark:border-slate-800">
-              <h3 className="font-bold text-sm text-slate-900 dark:text-white">Contact Person & Info</h3>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">Koordinator kelas dan informasi akademik.</p>
+              <h3 className="font-bold text-sm text-[#17383A] dark:text-white">Contact Person & Info</h3>
+              <p className="text-[11px] text-[#5F7473] dark:text-slate-400">Koordinator kelas dan informasi akademik.</p>
             </div>
 
             {/* Class Coordinator Card */}
-            <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80">
+            <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-[#317873]/15 dark:border-slate-700/80">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-slate-900 dark:bg-indigo-600 text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-2xs">
+                <div className="w-9 h-9 rounded-xl bg-slate-900 dark:bg-[#317873] text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-2xs">
                   {coordinatorMember?.name ? coordinatorMember.name[0].toUpperCase() : 'K'}
                 </div>
                 <div className="min-w-0">
-                  <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{coordinatorMember?.name || 'Komti Kelas'}</p>
-                  <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Class Coordinator / Komti</span>
+                  <p className="text-xs font-bold text-[#17383A] dark:text-white truncate">{coordinatorMember?.name || 'Komti Kelas'}</p>
+                  <span className="text-[10px] text-[#5F7473] dark:text-slate-400 block">Class Coordinator / Komti</span>
                 </div>
               </div>
 
@@ -687,7 +687,7 @@ export default function ClassDashboard({
             )}
 
             {/* Dosen Pengajar Directory Quick Card */}
-            <div className="p-3.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900/50 space-y-2">
+            <div className="p-3.5 rounded-xl bg-[#317873]/10 dark:bg-[#317873]/20 border border-indigo-100 dark:border-indigo-900/50 space-y-2">
               <div className="flex items-center justify-between text-indigo-950 dark:text-indigo-200">
                 <div className="flex items-center gap-1.5 font-bold text-xs">
                   <GraduationCap size={15} className="text-indigo-600 dark:text-indigo-400" />
@@ -703,7 +703,7 @@ export default function ClassDashboard({
               <button
                 type="button"
                 onClick={() => onNavigateTab('contacts')}
-                className="w-full mt-1 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white text-xs font-semibold flex items-center justify-center gap-1 shadow-2xs transition-colors cursor-pointer"
+                className="w-full mt-1 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-[#317873] dark:hover:bg-[#286660] text-white text-xs font-semibold flex items-center justify-center gap-1 shadow-2xs transition-colors cursor-pointer"
               >
                 <span>Buka Tab Kontak Dosen</span>
                 <ChevronRight size={13} />
@@ -711,7 +711,7 @@ export default function ClassDashboard({
             </div>
 
             {/* Class Academic Metadata */}
-            <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 text-[11px] text-slate-500 dark:text-slate-400 space-y-1">
+            <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-[#317873]/15 dark:border-slate-700/80 text-[11px] text-[#5F7473] dark:text-slate-400 space-y-1">
               <p><strong className="text-slate-700 dark:text-slate-200">Class ID:</strong> {currentClass?.classIdentifier || '-'}</p>
               <p><strong className="text-slate-700 dark:text-slate-200">Period:</strong> {currentClass?.academicPeriod || '-'}</p>
               <p><strong className="text-slate-700 dark:text-slate-200">Members:</strong> {currentClass?.memberCount || 0} terdaftar</p>
