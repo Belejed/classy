@@ -945,7 +945,7 @@ export default function ClassSidebar({
       )}
 
       {/* Desktop Fixed Left Sidebar (Does not scroll with the main content) */}
-      <aside className="hidden md:flex flex-col w-64 shrink-0 bg-[#F1E1D2] dark:bg-[#0D111C] border-r border-[#317873]/20 dark:border-slate-800 fixed top-0 left-0 bottom-0 z-30 h-screen overflow-y-auto transition-colors">
+      <aside className="hidden md:flex flex-col w-64 shrink-0 bg-white dark:bg-[#0D111C] border-r border-[#E2E8F0] dark:border-slate-800 fixed top-0 left-0 bottom-0 z-30 h-screen overflow-y-auto transition-colors">
         <NavContent />
       </aside>
       {/* Spacer to keep flex layout width intact on desktop */}
