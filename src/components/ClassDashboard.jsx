@@ -430,11 +430,11 @@ export default function ClassDashboard({
 
       </div>
 
-      {/* 4. BALANCED 3-COLUMN CONTENT GRID */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
+      {/* 4. Dashboard Workbench: tugas mendapat ruang utama, agenda dan kontak tetap ringkas */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         
         {/* COLUMN 1: Today's Tasks & Deadlines */}
-        <div className="bg-[#FFFCF8] dark:bg-[#151D2F] border border-[#317873]/15 dark:border-slate-800 rounded-2xl p-5 shadow-2xs flex flex-col justify-between space-y-4">
+        <div className="lg:col-span-7 bg-[#FFFCF8] dark:bg-[#151D2F] border border-[#317873]/15 dark:border-slate-800 rounded-2xl p-5 shadow-2xs flex flex-col justify-between space-y-4">
           <div className="space-y-4">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
               <div>
@@ -538,7 +538,7 @@ export default function ClassDashboard({
         </div>
 
         {/* COLUMN 2: Today's Schedule */}
-        <div className="bg-[#FFFCF8] dark:bg-[#151D2F] border border-[#317873]/15 dark:border-slate-800 rounded-2xl p-5 shadow-2xs flex flex-col justify-between space-y-4">
+        <div className="lg:col-span-5 bg-[#FFFCF8] dark:bg-[#151D2F] border border-[#317873]/15 dark:border-slate-800 rounded-2xl p-5 shadow-2xs flex flex-col justify-between space-y-4">
           <div className="space-y-4">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
               <div>
@@ -631,8 +631,12 @@ export default function ClassDashboard({
           </div>
         </div>
 
+      </div>
+
+      {/* 5. Secondary rail: kontak dan metadata tidak lagi memanjangkan kolom utama */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start mt-5">
         {/* COLUMN 3: Contact Person & Info Kelas */}
-        <div className="bg-[#FFFCF8] dark:bg-[#151D2F] border border-[#317873]/15 dark:border-slate-800 rounded-2xl p-5 shadow-2xs flex flex-col justify-between space-y-4">
+        <div className="lg:col-span-12 bg-[#FFFCF8] dark:bg-[#151D2F] border border-[#317873]/15 dark:border-slate-800 rounded-2xl p-5 shadow-2xs flex flex-col justify-between space-y-4">
           <div className="space-y-3.5">
             <div className="pb-1 border-b border-slate-100 dark:border-slate-800">
               <h3 className="font-bold text-sm text-[#17383A] dark:text-white">Contact Person & Info</h3>
