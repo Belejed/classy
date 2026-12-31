@@ -1,16 +1,13 @@
-import { isTaskOverdue, isSubmissionLate, isUserMatchingSubmission, localDay } from '../utils/taskStatus';
+import { isTaskOverdue, isSubmissionLate, isUserMatchingSubmission } from '../utils/taskStatus';
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { 
-  CheckSquare, 
   Search, 
-  Filter, 
   Plus, 
   X, 
   Paperclip, 
   Upload, 
   Check, 
   Clock, 
-  Calendar, 
   FileText, 
   Trash2, 
   Download, 
@@ -20,7 +17,6 @@ import {
   RefreshCw,
   BookOpen,
   Layers,
-  Sparkles,
   Users,
   Copy,
   MessageCircle,
@@ -28,21 +24,18 @@ import {
   UserX, 
   UserCheck,
   CheckCircle2,
-  Eye,
   Image as ImageIcon,
   Maximize2,
   Edit2,
   ChevronDown,
   ChevronUp,
   Link2,
-  Globe,
-  Link as LinkIcon
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { uploadToGoogleDrive, checkDriveFiles, extractDriveFileId, ensureDriveTaskFolder, tidyDriveWorkspace } from '../utils/driveUpload';
 import ModalPortal from './ModalPortal';
 import ConfirmModal from './ConfirmModal';
-import EmptyState from './EmptyState';
+import TaskBoard from './TaskBoard';
 import CustomDatePicker from './CustomDatePicker';
 import CustomTimePicker from './CustomTimePicker';
 import CustomSelect from './CustomSelect';
@@ -204,19 +197,7 @@ export default function ClassTasks({
   onDeleteSubmission,
   onDeleteTask
 }) {
-  const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all');
-  const [today, setToday] = useState(() => localDay());
-  useEffect(() => {
-    const refresh = () => setToday(localDay());
-    const timer = setInterval(refresh, 60000);
-    document.addEventListener('visibilitychange', refresh);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', refresh);
-    };
-  }, []);
-  const [courseFilter, setCourseFilter] = useState('all'); // 'all' | <course_name>
+  const submissionArea = useRef(null);
   const [selectedTask, setSelectedTask] = useState(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [autoRenameEnabled, setAutoRenameEnabled] = useState(true);
@@ -797,93 +778,6 @@ export default function ClassTasks({
   const isOwner = currentClass?.ownerId === currentUser?.uid;
   const isManager = canManageTasks(role, isOwner);
   const canDeleteTask = canDeleteAnything(role, isOwner);
-
-  // Overdue count for current user (with group member check)
-  const overdueTasksCount = useMemo(() => {
-    return (tasks || []).filter(t => {
-      const userSub = t.submissions?.find(s => isUserMatchingSubmission(s, currentUser));
-      const isFileMissing = userSub && isSubmissionFileMissing(userSub);
-      const isSubmitted = !!userSub && !isFileMissing;
-      return !isSubmitted && isTaskOverdue(t.dueDate, t.dueTime);
-    }).length;
-  }, [tasks, currentUser]);
-
-  // Filter Tasks (with group member check)
-  const filteredTasks = (tasks || []).filter(t => {
-    const matchesSearch = (t.title || '').toLowerCase().includes(searchQuery.toLowerCase()) || 
-                          (t.course || '').toLowerCase().includes(searchQuery.toLowerCase());
-    
-    const userSub = t.submissions?.find(s => isUserMatchingSubmission(s, currentUser));
-    const isFileMissing = userSub && isSubmissionFileMissing(userSub);
-    const isSubmitted = !!userSub && !isFileMissing;
-    const isOverdue = isTaskOverdue(t.dueDate, t.dueTime);
-
-    let matchesStatus = true;
-    if (statusFilter === 'today') matchesStatus = !isSubmitted && t.dueDate === today;
-    if (statusFilter === 'submitted') matchesStatus = isSubmitted;
-    if (statusFilter === 'not_submitted') matchesStatus = !isSubmitted;
-    if (statusFilter === 'overdue') matchesStatus = isOverdue && !isSubmitted;
-    if (statusFilter === 'missing') matchesStatus = isFileMissing;
-
-    const matchesCourse = courseFilter === 'all' || 
-                          (t.course || '').toLowerCase() === courseFilter.toLowerCase();
-
-    return matchesSearch && matchesStatus && matchesCourse;
-  });
-
-  // Helper to determine if user has completed this task
-  const isTaskCompletedByUser = useCallback((t) => {
-    const userSub = t.submissions?.find(s => isUserMatchingSubmission(s, currentUser));
-    const isFileMissing = userSub && isSubmissionFileMissing(userSub);
-    return !!userSub && !isFileMissing;
-  }, [currentUser, driveStatusMap]);
-
-  // Collapsible toggle for Completed Tasks section
-  const [isCompletedTasksOpen, setIsCompletedTasksOpen] = useState(true);
-
-  // Group tasks by course helper
-  const groupTasksByCourse = useCallback((taskList) => {
-    const groups = new Map();
-    taskList.forEach(task => {
-      const courseName = (task.course || currentClass?.name || 'Mata Kuliah Lainnya').trim();
-      if (!groups.has(courseName)) {
-        groups.set(courseName, []);
-      }
-      groups.get(courseName).push(task);
-    });
-    return Array.from(groups.entries()).map(([course, items]) => ({
-      course,
-      tasks: items
-    }));
-  }, [currentClass?.name]);
-
-  // Active (Pending) Tasks: sorted by overdue first, then nearest due date
-  const activeTasks = useMemo(() => {
-    return filteredTasks
-      .filter(t => !isTaskCompletedByUser(t))
-      .sort((a, b) => {
-        const aOverdue = isTaskOverdue(a.dueDate, a.dueTime);
-        const bOverdue = isTaskOverdue(b.dueDate, b.dueTime);
-        if (aOverdue && !bOverdue) return -1;
-        if (!aOverdue && bOverdue) return 1;
-        const dueA = `${a.dueDate || '9999-99-99'} ${a.dueTime || '23:59'}`;
-        const dueB = `${b.dueDate || '9999-99-99'} ${b.dueTime || '23:59'}`;
-        return dueA.localeCompare(dueB);
-      });
-  }, [filteredTasks, isTaskCompletedByUser]);
-
-  // Completed Tasks: sorted by submission time or due date descending
-  const completedTasks = useMemo(() => {
-    return filteredTasks
-      .filter(t => isTaskCompletedByUser(t))
-      .sort((a, b) => {
-        const subA = a.submissions?.find(s => isUserMatchingSubmission(s, currentUser));
-        const subB = b.submissions?.find(s => isUserMatchingSubmission(s, currentUser));
-        const timeA = subA?.submittedAt || a.dueDate || '';
-        const timeB = subB?.submittedAt || b.dueDate || '';
-        return timeB.localeCompare(timeA);
-      });
-  }, [filteredTasks, isTaskCompletedByUser, currentUser]);
 
   const handleAttachmentUpload = async (e) => {
     const files = Array.from(e.target.files || []);
@@ -1822,7 +1716,7 @@ export default function ClassTasks({
   };
 
   return (
-    <div className="space-y-6 font-sans">
+    <div className="space-y-4 font-sans">
       {/* Hidden file input for assignment submissions */}
       <input
         type="file"
@@ -1837,8 +1731,8 @@ export default function ClassTasks({
       {/* Header & Controls */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#E2E8F0]">
         <div>
-          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[#0F172A]">Assignments & Tasks</h2>
-          <p className="text-xs sm:text-sm text-[#64748B]">Semua penugasan kuliah, instruksi, dan pengumpulan berkas terorganisir per mata kuliah.</p>
+          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[#0F172A]">Tugas kuliah</h2>
+          <p className="text-xs sm:text-sm text-[#64748B]">Pilih kartu untuk menyaring tugas berdasarkan status.</p>
         </div>
 
         {isManager && (
@@ -1852,7 +1746,7 @@ export default function ClassTasks({
               className="flex-1 sm:flex-none justify-center flex items-center gap-1.5 px-4 py-2.5 sm:py-2 rounded-xl bg-[#0F172A] text-white text-xs font-semibold hover:bg-[#1E293B] shadow-2xs transition-colors shrink-0 cursor-pointer min-h-[40px]"
             >
               <Plus size={14} />
-              <span>Tambah Tugas Baru</span>
+              <span>Tambah tugas</span>
             </button>
           </div>
         )}
@@ -1907,470 +1801,9 @@ export default function ClassTasks({
         </div>
       )}
 
-      {/* Filter Bar */}
-      <div className="space-y-2.5">
-        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2.5 bg-white p-2.5 sm:p-3 rounded-2xl border border-[#E2E8F0] shadow-2xs">
-          {/* Search */}
-          <div className="relative flex-1">
-            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#94A3B8]" />
-            <input
-              type="text"
-              placeholder="Cari nama tugas atau mata kuliah..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 sm:py-1.5 rounded-xl border border-[#E2E8F0] text-xs text-[#0F172A] focus:outline-none focus:border-[#0F172A] min-h-[38px]"
-            />
-          </div>
-
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-            {/* Course Filter Dropdown */}
-            {availableCourses.length > 0 && (
-              <select
-                value={courseFilter}
-                onChange={(e) => setCourseFilter(e.target.value)}
-                className="w-full sm:w-auto px-3 py-2 sm:py-1.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold text-[#475569] focus:outline-none focus:border-[#0F172A] shadow-2xs cursor-pointer sm:max-w-[200px] truncate min-h-[38px]"
-              >
-                <option value="all">Semua Mata Kuliah ({tasks.length})</option>
-                {availableCourses.map(c => {
-                  const count = tasks.filter(t => (t.course || '').toLowerCase() === c.toLowerCase()).length;
-                  return (
-                    <option key={c} value={c}>
-                      {c} ({count})
-                    </option>
-                  );
-                })}
-              </select>
-            )}
-
-            {/* Status Filter Chips (Horizontally scrollable with smooth touch on mobile) */}
-            <div className="relative -mx-1 px-1">
-              <div className="flex items-center gap-1 text-xs overflow-x-auto pb-1 sm:pb-0 no-scrollbar mask-scroll-fade sm:mask-none -mx-0.5 px-0.5">
-                <button
-                  onClick={() => setStatusFilter('all')}
-                  className={`px-3.5 py-2 min-h-[38px] rounded-xl font-semibold transition-colors cursor-pointer shrink-0 whitespace-nowrap text-xs flex items-center justify-center ${
-                    statusFilter === 'all' ? 'bg-[#0F172A] text-white shadow-2xs' : 'text-[#64748B] hover:bg-[#F1F5F9]'
-                  }`}
-                >
-                  Semua
-                </button>
-                <button
-                  aria-pressed={statusFilter === 'today'}
-                  title="Tugas hari ini yang belum dikumpulkan"
-                  onClick={() => setStatusFilter('today')}
-                  className={`px-3.5 py-2 min-h-[38px] rounded-xl font-semibold transition-colors cursor-pointer shrink-0 whitespace-nowrap text-xs flex items-center justify-center ${
-                    statusFilter === 'today' ? 'bg-[#0F172A] text-white shadow-2xs' : 'text-[#64748B] hover:bg-[#F1F5F9]'
-                  }`}
-                >
-                  Hari Ini
-                </button>
-                <button
-                  onClick={() => setStatusFilter('not_submitted')}
-                  className={`px-3.5 py-2 min-h-[38px] rounded-xl font-semibold transition-colors cursor-pointer shrink-0 whitespace-nowrap text-xs flex items-center justify-center ${
-                    statusFilter === 'not_submitted' ? 'bg-[#0F172A] text-white shadow-2xs' : 'text-[#64748B] hover:bg-[#F1F5F9]'
-                  }`}
-                >
-                  Belum Dikumpulkan
-                </button>
-                <button
-                  onClick={() => setStatusFilter('overdue')}
-                  className={`px-3.5 py-2 min-h-[38px] rounded-xl font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap text-xs ${
-                    statusFilter === 'overdue' 
-                      ? 'bg-rose-700 text-white shadow-2xs' 
-                      : overdueTasksCount > 0
-                        ? 'bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200'
-                        : 'text-[#64748B] hover:bg-[#F1F5F9]'
-                  }`}
-                >
-                  <Clock size={12} className={overdueTasksCount > 0 && statusFilter !== 'overdue' ? 'text-rose-600' : ''} />
-                  <span>Terlewat</span>
-                  {overdueTasksCount > 0 && (
-                    <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                      statusFilter === 'overdue' ? 'bg-white/20 text-white' : 'bg-rose-200 text-rose-800'
-                    }`}>
-                      {overdueTasksCount}
-                    </span>
-                  )}
-                </button>
-                <button
-                  onClick={() => setStatusFilter('submitted')}
-                  className={`px-3.5 py-2 min-h-[38px] rounded-xl font-semibold transition-colors cursor-pointer shrink-0 whitespace-nowrap text-xs flex items-center justify-center ${
-                    statusFilter === 'submitted' ? 'bg-[#0F172A] text-white shadow-2xs' : 'text-[#64748B] hover:bg-[#F1F5F9]'
-                  }`}
-                >
-                  Sudah Dikumpulkan
-                </button>
-                <button
-                  onClick={() => setStatusFilter('missing')}
-                  className={`px-3.5 py-2 min-h-[38px] rounded-xl font-semibold transition-colors flex items-center justify-center gap-1 cursor-pointer shrink-0 whitespace-nowrap text-xs ${
-                    statusFilter === 'missing' ? 'bg-rose-600 text-white shadow-2xs' : 'text-rose-600 hover:bg-rose-50'
-                  }`}
-                >
-                  <AlertTriangle size={12} />
-                  <span>File Hilang</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Course Quick Category Pills */}
-        {availableCourses.length > 0 && (
-          <div className="relative -mx-1 px-1">
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1.5 text-xs no-scrollbar mask-scroll-fade sm:mask-none -mx-0.5 px-0.5">
-              <span className="text-[11px] font-semibold text-[#64748B] shrink-0 flex items-center gap-1 mr-1">
-                <BookOpen size={12} className="text-[#94A3B8]" />
-                <span>Mata Kuliah:</span>
-              </span>
-              <button
-                onClick={() => setCourseFilter('all')}
-                className={`px-3.5 py-2 sm:py-1 min-h-[36px] rounded-xl text-xs font-semibold shrink-0 transition-colors cursor-pointer whitespace-nowrap flex items-center justify-center ${
-                  courseFilter === 'all' 
-                    ? 'bg-[#0F172A] text-white shadow-2xs' 
-                    : 'bg-white border border-[#E2E8F0] text-[#64748B] hover:bg-[#F8FAFC]'
-                }`}
-              >
-                Semua ({tasks.length})
-              </button>
-              {availableCourses.map(c => {
-                const count = tasks.filter(t => (t.course || '').toLowerCase() === c.toLowerCase()).length;
-                return (
-                  <button
-                    key={c}
-                    onClick={() => setCourseFilter(c)}
-                    className={`px-3.5 py-2 sm:py-1 min-h-[36px] rounded-xl text-xs font-semibold shrink-0 transition-colors cursor-pointer whitespace-nowrap flex items-center justify-center ${
-                      courseFilter === c 
-                        ? 'bg-[#0F172A] text-white shadow-2xs' 
-                        : 'bg-white border border-[#E2E8F0] text-[#64748B] hover:bg-[#F8FAFC]'
-                    }`}
-                  >
-                    {c} ({count})
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Tasks List */}
-      {filteredTasks.length === 0 ? (
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-10 text-center shadow-2xs">
-          <EmptyState
-            variant={statusFilter === 'submitted' ? 'completed' : 'tasks'}
-            title={statusFilter === 'today' ? 'Tidak ada tugas tertunda yang cocok untuk hari ini' : 'Tidak Ada Tugas yang Cocok'}
-            description="Semua tugas sudah dikumpulkan atau tidak ada tugas yang cocok dengan filter pencarian dan status saat ini."
-            actionLabel={statusFilter !== 'all' ? 'Reset Semua Filter' : undefined}
-            onAction={statusFilter !== 'all' ? () => { setStatusFilter('all'); setCourseFilter('all'); setSearchQuery(''); } : undefined}
-          />
-        </div>
-      ) : (
-        <div className="space-y-8">
-          {/* Helper function to render an individual task card */}
-          {(() => {
-            const renderTaskCard = (task) => {
-              const userSub = task.submissions?.find(s => isUserMatchingSubmission(s, currentUser));
-              const isFileMissing = userSub && isSubmissionFileMissing(userSub);
-              const isSubmitted = !!userSub && !isFileMissing;
-              const isOverdue = isTaskOverdue(task.dueDate, task.dueTime);
-              const isLate = userSub ? isSubmissionLate(task.dueDate, task.dueTime, userSub.submittedAt) : false;
-
-              return (
-                <div
-                  key={task.id}
-                  onClick={() => setSelectedTask(task)}
-                  className={`bg-white border px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-xl shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer flex flex-col md:flex-row md:items-center justify-between gap-2.5 md:gap-4 ${
-                    isFileMissing 
-                      ? 'border-l-4 border-l-rose-600 border-rose-300 bg-rose-50/20' 
-                      : isOverdue && !isSubmitted
-                        ? 'border-l-4 border-l-rose-500 border-rose-200 bg-rose-50/15 ring-1 ring-rose-200/40'
-                        : isSubmitted
-                          ? 'border-l-4 border-l-emerald-500 border-emerald-200 bg-emerald-50/20 hover:border-emerald-400 hover:bg-emerald-50/35 shadow-xs'
-                          : 'border-l-4 border-l-indigo-400 border-slate-200 hover:border-slate-300'
-                  }`}
-                >
-                  {/* Left Column: Title & Badges */}
-                  <div className="flex-1 min-w-0 space-y-1">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-800 border border-slate-200/80 flex items-center gap-1 truncate max-w-[160px]">
-                        <BookOpen size={10} className="text-slate-500 shrink-0" />
-                        <span className="truncate">{task.course || currentClass?.name}</span>
-                      </span>
-                      {task.submissionType === 'group' && (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-violet-100 text-violet-800 border border-violet-200 flex items-center gap-1 shrink-0">
-                          <Users size={10} />
-                          <span>Kelompok</span>
-                        </span>
-                      )}
-                      {task.submissionRequired === false && (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 flex items-center gap-1 shrink-0" title="Tugas dikerjakan fisik di kelas (kertas/paper), tidak perlu upload berkas Drive">
-                          <span>📝 Paper / Kertas</span>
-                        </span>
-                      )}
-                      {task.attachments?.length > 0 && (
-                        <span className="flex items-center gap-1 text-[10px] font-semibold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-100">
-                          <Paperclip size={10} />
-                          <span>{task.attachments.length}</span>
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex items-baseline gap-2">
-                      <h3 className="font-bold text-sm sm:text-base text-[#0F172A] leading-snug truncate" title={task.title}>
-                        {task.title}
-                      </h3>
-                    </div>
-
-                    {getCleanDescription(task.description) && (
-                      <p className="text-xs text-[#64748B] truncate max-w-2xl" title={getCleanDescription(task.description)}>
-                        {getCleanDescription(task.description)}
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Right Column: Due Date, Submission Status & Action Links */}
-                  <div className="flex flex-wrap md:flex-nowrap items-center justify-between md:justify-end gap-2 md:gap-3 shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-slate-100">
-                    {/* Due Date info */}
-                    <span className={`flex items-center gap-1 text-xs font-medium shrink-0 ${isOverdue && !isSubmitted ? 'text-rose-600 font-bold' : isSubmitted ? 'text-emerald-700 font-semibold' : 'text-[#64748B]'}`}>
-                      <Clock size={12} className={isOverdue && !isSubmitted ? 'text-rose-600' : isSubmitted ? 'text-emerald-600' : ''} />
-                      <span className="whitespace-nowrap">Due {task.dueDate} · {task.dueTime}</span>
-                      {isOverdue && !isSubmitted && (
-                        <span className="text-[9px] px-1.5 py-0.2 rounded bg-rose-100 text-rose-700 font-bold uppercase tracking-wider border border-rose-200">
-                          Lewat
-                        </span>
-                      )}
-                      {isSubmitted && (
-                        <span className="text-[9px] px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 font-bold uppercase tracking-wider border border-emerald-300">
-                          ✓ Terkumpul
-                        </span>
-                      )}
-                    </span>
-
-                    {/* Status Pill */}
-                    <div className="shrink-0">
-                      {isFileMissing ? (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200 flex items-center gap-1 animate-pulse">
-                          <AlertTriangle size={11} />
-                          <span>File Hilang</span>
-                        </span>
-                      ) : isSubmitted ? (
-                        isLate ? (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-amber-300 flex items-center gap-1" title="Dikumpulkan setelah melewati batas tenggat waktu">
-                            <Clock size={10} className="text-amber-600" />
-                            <span>✓ Terlambat</span>
-                          </span>
-                        ) : (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center gap-1" title={userSub.isGroup && userSub.userId !== currentUser?.uid ? `Dikumpulkan oleh ${userSub.userName}` : 'Tugas Sudah Diunggah'}>
-                            <Check size={11} strokeWidth={2.5} className="text-emerald-700" />
-                            <span>{userSub.isGroup && userSub.userId !== currentUser?.uid ? `✓ Oleh: ${userSub.userName.split(' ')[0]}` : '✓ Sudah Upload'}</span>
-                          </span>
-                        )
-                      ) : isOverdue ? (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200 flex items-center gap-1 animate-pulse">
-                          <AlertCircle size={10} />
-                          <span>Terlewat</span>
-                        </span>
-                      ) : (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
-                          Belum kumpul
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Quick Student Drive Button */}
-                    {isSubmitted && userSub && isDriveOrDocsUrl(userSub.fileUrl || userSub.files?.[0]?.url) && (
-                      <a
-                        href={userSub.fileUrl || userSub.files?.[0]?.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={(e) => e.stopPropagation()}
-                        className="px-2 py-1 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-bold text-[10px] flex items-center gap-1 transition-colors shrink-0 shadow-2xs cursor-pointer"
-                        title={userSub.fileName || 'Buka berkas di Google Drive'}
-                      >
-                        <ExternalLink size={10} />
-                        <span>Drive ↗</span>
-                      </a>
-                    )}
-
-                    {/* Manager Quick Count & Edit Action */}
-                    {isManager && (() => {
-                      const status = getTaskSubmissionStatus(task);
-                      const unsubmittedCount = status.unsubmittedList.length;
-
-                      return (
-                        <div className="flex items-center gap-1.5 shrink-0" onClick={(e) => e.stopPropagation()}>
-                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                            unsubmittedCount > 0 
-                              ? isOverdue 
-                                ? 'text-rose-700 bg-rose-100/90 border-rose-300' 
-                                : 'text-rose-700 bg-rose-50 border-rose-200/80'
-                              : 'text-emerald-700 bg-emerald-50 border-emerald-200'
-                          }`}>
-                            {status.submittedCount}/{status.totalCount}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleStartEdit(task);
-                            }}
-                            className="p-1 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
-                            title="Edit Tugas"
-                          >
-                            <Edit2 size={13} />
-                          </button>
-                        </div>
-                      );
-                    })()}
-                  </div>
-                </div>
-              );
-            };
-
-            const showActiveSection = statusFilter === 'all' || statusFilter === 'not_submitted' || statusFilter === 'overdue' || statusFilter === 'missing';
-            const showCompletedSection = statusFilter === 'all' || statusFilter === 'submitted';
-
-            const activeCourseGroups = groupTasksByCourse(activeTasks);
-            const completedCourseGroups = groupTasksByCourse(completedTasks);
-
-            return (
-              <>
-                {/* SECTION 1: TUGAS BARU / AKTIF (ATAS) */}
-                {showActiveSection && (
-                  <section className="space-y-4">
-                    <div className="flex items-center justify-between pb-2 border-b border-slate-200/80">
-                      <div className="flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-700 flex items-center justify-center font-bold">
-                          <Clock size={15} />
-                        </div>
-                        <div>
-                          <h3 className="font-bold text-base text-[#0F172A] tracking-tight flex items-center gap-2">
-                            <span>Tugas Baru & Aktif</span>
-                            <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
-                              activeTasks.length > 0 
-                                ? 'bg-amber-100 text-amber-900 border border-amber-200' 
-                                : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                            }`}>
-                              {activeTasks.length} Pending
-                            </span>
-                          </h3>
-                        </div>
-                      </div>
-                    </div>
-
-                    {activeTasks.length === 0 ? (
-                      <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-emerald-50/70 via-white to-emerald-50/30 border border-emerald-200 flex items-center justify-between gap-3 shadow-2xs">
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 border border-emerald-200">
-                            <CheckCircle2 size={20} />
-                          </div>
-                          <div className="min-w-0">
-                            <p className="text-xs sm:text-sm font-bold text-emerald-950">
-                              {statusFilter === 'overdue' 
-                                ? 'Tidak Ada Tugas Terlewat 🎉' 
-                                : 'Semua Tugas Aktif Selesai ✨'}
-                            </p>
-                            <p className="text-xs text-emerald-700 mt-0.5">
-                              {statusFilter === 'overdue'
-                                ? 'Seluruh tugas telah dikerjakan tepat waktu.'
-                                : 'Kerja bagus! Seluruh tugas kuliah saat ini sudah Anda kumpulkan.'}
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="space-y-6">
-                        {activeCourseGroups.map(({ course, tasks: courseTasks }) => (
-                          <div key={course} className="space-y-3">
-                            <div className="flex items-center justify-between px-1">
-                              <div className="flex items-center gap-2 min-w-0">
-                                <div className="w-6 h-6 rounded-lg bg-indigo-50 text-indigo-700 flex items-center justify-center shrink-0 border border-indigo-100">
-                                  <BookOpen size={12} />
-                                </div>
-                                <h4 className="text-xs sm:text-sm font-bold text-[#0F172A] truncate">
-                                  {course}
-                                </h4>
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 shrink-0">
-                                  {courseTasks.length} tugas
-                                </span>
-                              </div>
-                            </div>
-
-                            <div className="flex flex-col gap-2">
-                              {courseTasks.map(renderTaskCard)}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </section>
-                )}
-
-                {/* SECTION 2: TUGAS SELESAI (BAWAH) */}
-                {showCompletedSection && (
-                  <section className="space-y-4 pt-2">
-                    <div className="flex items-center justify-between pb-2 border-b border-slate-200/80">
-                      <div className="flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold">
-                          <CheckCircle2 size={15} />
-                        </div>
-                        <div>
-                          <h3 className="font-bold text-base text-[#0F172A] tracking-tight flex items-center gap-2">
-                            <span>Tugas Selesai</span>
-                            <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
-                              {completedTasks.length} Selesai
-                            </span>
-                          </h3>
-                        </div>
-                      </div>
-
-                      {completedTasks.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setIsCompletedTasksOpen(prev => !prev)}
-                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-[#64748B] hover:text-[#0F172A] hover:bg-slate-100 transition-colors cursor-pointer"
-                        >
-                          <span>{isCompletedTasksOpen ? 'Sembunyikan' : 'Tampilkan'}</span>
-                          {isCompletedTasksOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                        </button>
-                      )}
-                    </div>
-
-                    {completedTasks.length === 0 ? (
-                      <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 text-center text-xs text-slate-500">
-                        Belum ada riwayat tugas yang selesai dikumpulkan.
-                      </div>
-                    ) : isCompletedTasksOpen ? (
-                      <div className="space-y-6">
-                        {completedCourseGroups.map(({ course, tasks: courseTasks }) => (
-                          <div key={course} className="space-y-3">
-                            <div className="flex items-center justify-between px-1">
-                              <div className="flex items-center gap-2 min-w-0">
-                                <div className="w-6 h-6 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 border border-emerald-100">
-                                  <BookOpen size={12} />
-                                </div>
-                                <h4 className="text-xs sm:text-sm font-bold text-slate-800 truncate">
-                                  {course}
-                                </h4>
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 shrink-0">
-                                  {courseTasks.length} selesai
-                                </span>
-                              </div>
-                            </div>
-
-                            <div className="flex flex-col gap-2">
-                              {courseTasks.map(renderTaskCard)}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    ) : null}
-                  </section>
-                )}
-              </>
-            );
-          })()}
-        </div>
-      )}
+      <TaskBoard key={currentClass.id} tasks={tasks || []} user={currentUser}
+        missing={isSubmissionFileMissing} open={setSelectedTask} edit={isManager ? handleStartEdit : null}
+        counts={getTaskSubmissionStatus} description={getCleanDescription} drive={isDriveOrDocsUrl}/>
 
       {/* MODAL 1: TASK DETAIL & ASSIGNMENT SUBMISSION */}
       {selectedTask && (
@@ -2418,6 +1851,10 @@ export default function ClassTasks({
 
             {/* Scrollable Modal Body */}
             <div className="p-4 sm:p-6 space-y-4 sm:space-y-5 overflow-y-auto flex-1 custom-scrollbar">
+              <button type="button" className="tb-jump" onClick={()=>{
+                submissionArea.current?.scrollIntoView({block:'start'});
+                submissionArea.current?.focus({preventScroll:true});
+              }}>Ke bagian pengumpulan <ChevronDown size={16}/></button>
               {/* Task Info Chips */}
               {(() => {
               const userSub = selectedTask.submissions?.find(s => isUserMatchingSubmission(s, currentUser));
@@ -2443,7 +1880,7 @@ export default function ClassTasks({
                           ? 'text-emerald-800 font-bold'
                           : 'text-[#64748B]'
                       }`}>
-                        Deadline
+                        Tenggat
                       </span>
                       {showOverdue ? (
                         <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-rose-200 text-rose-800 uppercase">
@@ -2463,7 +1900,7 @@ export default function ClassTasks({
                         ? 'text-emerald-950'
                         : 'text-[#0F172A]'
                     }`}>
-                      {selectedTask.dueDate}
+                      {selectedTask.dueDate ? new Date(selectedTask.dueDate+'T00:00').toLocaleDateString('id-ID',{dateStyle:'medium'}) : 'Tanpa tenggat'}
                     </span>
                     <span className={`text-[11px] font-semibold block ${
                       showOverdue 
@@ -2472,7 +1909,7 @@ export default function ClassTasks({
                         ? 'text-emerald-700'
                         : 'text-slate-500'
                     }`}>
-                      {selectedTask.dueTime} WIB
+                      {selectedTask.dueDate && (selectedTask.dueTime || '23:59') + ' WIB'}
                     </span>
                   </div>
                   <div className="p-2.5 sm:p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex flex-col justify-start">
@@ -2701,8 +2138,8 @@ export default function ClassTasks({
             )}
 
             {/* Student Submission Action Area */}
-            <div className="space-y-2 pt-2 border-t border-[#F1F5F9]">
-              <h4 className="font-bold text-xs text-[#0F172A]">Pengumpulan Berkas Tugas</h4>
+            <div ref={submissionArea} tabIndex={-1} className="space-y-2 pt-2 border-t border-[#F1F5F9]">
+              <h4 className="font-bold text-xs text-[#0F172A]">Pengumpulan tugas</h4>
 
               {(() => {
                 const userSub = selectedTask.submissions?.find(s => isUserMatchingSubmission(s, currentUser));
