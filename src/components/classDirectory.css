@@ -86,3 +86,16 @@
   .cd-edit :is(input,select,textarea){font-size:16px}
   .cd-edit .grid{grid-template-columns:minmax(0,1fr)}
 }
+.lecturer-action{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--surface);flex:none}
+.lecturer-form{display:flex;flex-direction:column;overflow:hidden;background:#fffdfa;color:#282432;font:500 14px/1.5 Outfit,sans-serif;overflow-wrap:anywhere}
+.lecturer-form header,.lecturer-form footer{display:flex;justify-content:space-between;align-items:center;padding:16px 20px;gap:10px}
+.lecturer-form header{background:linear-gradient(110deg,#dceafb,#f1e4fb)}
+.lecturer-form h2,.lecturer-form h3{font-size:20px;font-weight:600}
+.lecturer-form section{padding:20px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;overflow:auto}
+.lecturer-form input{display:block;width:100%;margin-top:5px;padding:10px 12px;border:1px solid #ded9e5;background:white;font-size:16px}
+.lecturer-form small{font-size:13px;color:#595263}
+.lecturer-form [role=alert]{color:#a42b43}
+.lecturer-form footer{border-top:1px solid #e8e1ed}
+.lecturer-form button{cursor:pointer;min-height:42px}
+.lecturer-form button:disabled{opacity:.5;cursor:default}
+.lecturer-form header button{display:grid;place-items:center;flex:none}

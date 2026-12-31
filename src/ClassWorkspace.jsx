@@ -454,7 +454,7 @@ export default function ClassWorkspace({
             )}
 
             {activeTab === 'contacts' && (
-              <ClassContacts
+              <ClassContacts key={classId}
                 currentClass={currentClass}
                 currentUser={user}
                 schedules={schedules}

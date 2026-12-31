@@ -1,9 +1,11 @@
+import {changeContacts} from './lecturerContacts.js';
 import { revisionHistory } from './taskStatus.js';
 import { SUPERADMIN_EMAILS } from './adminEmails.js';
 import { db, auth, isConfigured as isFirebaseConfigured } from '../firebase.js';
 import {
   collection,
   doc,
+  runTransaction,
   getDoc,
   getDocs,
   setDoc,
@@ -2889,6 +2891,22 @@ export const dbService = {
   },
 
   // 12. CLASS STRUCTURE (Pengurus: Komti, Wakil Komti, Bendahara, Divisi / PJ)
+  lecturerContacts: {
+    subscribe(classId, receive, onError) {
+      return onSnapshot(doc(db,'workspaces',classId,'meta','lecturers'),
+        snap=>receive(snap.data()?.contacts || []),onError);
+    },
+    async save(classId, input, remove=false) {
+      const ref = doc(db,'workspaces',classId,'meta','lecturers');
+      const entry = {...input,id:input.id || crypto.randomUUID()};
+      await runTransaction(db,async tx=>{
+        const snapshot = await tx.get(ref);
+        const contacts = changeContacts(snapshot.data()?.contacts || [],entry,remove);
+        tx.set(ref,{contacts},{merge:true});
+      });
+    }
+  },
+
   structure: {
     get: async (classId) => {
       if (!classId) return null;
