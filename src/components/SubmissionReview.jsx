@@ -1,3 +1,4 @@
+import ClassySelect from './ClassySelect';
 import React,{useState} from 'react';
 import {X,ChevronRight,Trash2} from 'lucide-react';
 import ModalPortal from './ModalPortal';
@@ -68,10 +69,10 @@ export default function SubmissionReview({item,tasks,students,save,close,canDele
           {sub && <small>{task.title} · {task.course}</small>}
           <details open={!sub || !item.reason}>
             <summary>{sub?'Tugas tujuan dan nama berkas':'Tugas dan catatan'}</summary>
-          <label>Tugas tujuan<select value={target} onChange={e=>{
+          <label>Tugas tujuan<ClassySelect value={target} onChange={e=>{
             setTarget(e.target.value);
             if(!sub){setGroup(groupTask(tasks.find(t=>t.id===e.target.value)));setMembers([]);setName('');}
-          }}>{tasks.map(t=><option key={t.id} value={t.id}>{t.title} · {t.course || t.subject || 'Umum'}</option>)}</select></label>
+          }}>{tasks.map(t=><option key={t.id} value={t.id}>{t.title} · {t.course || t.subject || 'Umum'}</option>)}</ClassySelect></label>
           <label>{sub?'Nama tampilan di Classy':'Catatan'}<input value={label} onChange={e=>setLabel(e.target.value)}/></label>
           </details>
           <div className="ops-buttons">{['Individu','Kelompok'].map((text,i)=><button key={text} aria-pressed={group===Boolean(i)} onClick={()=>setGroup(Boolean(i))}>{text}</button>)}</div>

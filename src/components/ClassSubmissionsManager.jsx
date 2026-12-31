@@ -1,3 +1,4 @@
+import ClassySelect from './ClassySelect';
 import React,{useEffect,useState,useRef,useMemo} from 'react';
 import {Shield,Lock,Unlock,KeyRound,CheckCircle2,ExternalLink,Edit3,X,Plus,Eye,EyeOff,HelpCircle,Key} from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -270,10 +271,10 @@ export default function ClassSubmissionsManager({currentClass,currentUser,tasks=
       </header>
       <section className="ops-filters">
         <DirectorySearch label="Cari mahasiswa, NIM, atau berkas" value={searchQuery} onChange={setSearchQuery}/>
-        <select aria-label="Mata kuliah" value={selectedCourse} onChange={e=>{setSelectedCourse(e.target.value);setSelectedTaskId('all');}}>
-          <option value="all">Semua matkul</option>{courses.map(c=><option key={c}>{c}</option>)}</select>
-        <select aria-label="Tugas" value={selectedTaskId} onChange={e=>setSelectedTaskId(e.target.value)}>
-          <option value="all">Semua tugas</option>{options.map(t=><option key={t.id} value={t.id}>{t.title}</option>)}</select>
+        <ClassySelect aria-label="Mata kuliah" value={selectedCourse} onChange={e=>{setSelectedCourse(e.target.value);setSelectedTaskId('all');}}>
+          <option value="all">Semua matkul</option>{courses.map(c=><option key={c}>{c}</option>)}</ClassySelect>
+        <ClassySelect aria-label="Tugas" value={selectedTaskId} onChange={e=>setSelectedTaskId(e.target.value)}>
+          <option value="all">Semua tugas</option>{options.map(t=><option key={t.id} value={t.id}>{t.title}</option>)}</ClassySelect>
       </section>
       <div className="ops-counts">{filters.map(([id,title,match])=>
         <button key={id} aria-pressed={id===statusFilter} onClick={()=>setStatusFilter(id)}>{title}<b>{results.filter(match).length}</b></button>)}</div>

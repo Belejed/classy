@@ -1,0 +1,47 @@
+select.cl-choice {
+  appearance:none;
+  min-width:0;
+  max-width:100%;
+  text-overflow:ellipsis;
+  cursor:pointer;
+  padding-right:34px!important;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235c5970' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")!important;
+  background-position:right 10px center!important;
+  background-repeat:no-repeat!important;
+}
+select.cl-choice:disabled {cursor:not-allowed;opacity:.6}
+select.cl-choice:is(:focus-visible,[aria-expanded=true]),.semester-choice:focus-within {
+  outline:2px solid #8569bb;outline-offset:2px
+}
+.semester-choice {cursor:pointer}
+.semester-choice select.cl-choice {
+  outline:none;padding-right:24px!important;background-position:right center!important;
+  color:#302842!important;background-color:transparent!important
+}
+.cl-options {
+  position:fixed;z-index:2147483000;box-sizing:border-box;
+  padding:6px;border:1px solid #e2deea;border-radius:18px;
+  background:#fffefa;color:#302842;box-shadow:0 12px 36px #29233d20,0 2px 6px #29233d0a;
+  overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+  font:500 14px/1.35 Outfit,'Plus Jakarta Sans',sans-serif;text-align:left;
+}
+.cl-options [role=option] {
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  min-height:42px;padding:10px 12px;border-radius:12px;cursor:pointer;
+  overflow-wrap:anywhere;user-select:none
+}
+.cl-options svg {flex:none}
+.cl-options [aria-selected=true] {background:#eae3fc;color:#493078;font-weight:600}
+.cl-options [data-current=true]:not([aria-selected=true]) {background:#f4f1fa}
+.cl-options [aria-disabled=true] {opacity:.55;cursor:not-allowed}
+.cl-group {font-size:12px;font-weight:600;padding:10px 12px 5px;color:#706681}
+@media(hover:hover){
+  .cl-options [role=option]:hover:not([aria-disabled=true]) {background:#eee9f8}
+}
+@media(pointer:coarse){
+  .cl-options [role=option] {min-height:46px;font-size:15px}
+}
+@media(forced-colors:active){
+  select.cl-choice {appearance:auto}
+  .cl-options [data-current=true] {outline:2px solid Highlight}
+}

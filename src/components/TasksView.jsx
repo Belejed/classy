@@ -1,3 +1,4 @@
+import ClassySelect from './ClassySelect';
 import {useConfirmation} from './useConfirmation';
 import React, { useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -379,7 +380,7 @@ export default function TasksView({
                 </div>
                 <div>
                   <label className="font-bold text-[#6F6A63] text-[10px] block mb-1">Priority</label>
-                  <select
+                  <ClassySelect
                     value={priority}
                     onChange={(e) => setPriority(e.target.value)}
                     className="w-full bg-white dark:bg-[#252528] border border-[#181818]/15 rounded-2xl p-2.5 outline-none font-bold"
@@ -387,7 +388,7 @@ export default function TasksView({
                     <option value="Low">Low</option>
                     <option value="Medium">Medium</option>
                     <option value="High">High</option>
-                  </select>
+                  </ClassySelect>
                 </div>
               </div>
 

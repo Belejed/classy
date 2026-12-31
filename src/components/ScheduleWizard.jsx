@@ -1,3 +1,4 @@
+import ClassySelect from './ClassySelect';
 import React, {useRef,useState} from 'react';
 import {ArrowLeft,ArrowRight,X} from 'lucide-react';
 import ModalPortal from './ModalPortal';
@@ -97,21 +98,21 @@ export default function ScheduleWizard({initial,slots,close,save}) {
               <input {...input('title')} required placeholder={draft.type==='other'?'Contoh: Rapat kelas':draft.type==='deadline'?'Contoh: UAS Basis Data':'Contoh: Pemrograman Web'}/>
             </label>
             <label className="block">Frekuensi
-              <select {...input('frequency')}>
+              <ClassySelect {...input('frequency')}>
                 {Object.entries(frequencies).map(([id,text])=><option value={id} key={id}>{text}</option>)}
-              </select>
+              </ClassySelect>
             </label>
             {payload.isTemporary && ['class','assignment'].includes(draft.type) && <label className="block">Jenis jadwal sementara
-              <select {...input('temporaryType')}>
+              <ClassySelect {...input('temporaryType')}>
                 {temporaryTypes.filter(t=>!['Jadwal Ujian / Kuis','Lainnya'].includes(t) || t===draft.temporaryType).map(t=><option key={t}>{t}</option>)}
-              </select>
+              </ClassySelect>
             </label>}
           </>}
           {step===1 && <>
             {once ? <label className="block">Tanggal pelaksanaan {payload.day && '· '+payload.day}
               <input {...input('date')} type="date" required onChange={e=>update({date:e.target.value,day:dayName(e.target.value)||draft.day})}/>
             </label> : <label className="block">Hari setiap minggu
-              <select {...input('day')}>{weekdays.map(day=><option key={day}>{day}</option>)}</select>
+              <ClassySelect {...input('day')}>{weekdays.map(day=><option key={day}>{day}</option>)}</ClassySelect>
             </label>}
             <div className="grid grid-cols-2 gap-2">
               <label className="min-w-0">Mulai (WIB)<input type="time" {...input('startTime')} required/></label>

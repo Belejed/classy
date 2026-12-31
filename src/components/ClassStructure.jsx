@@ -1,3 +1,4 @@
+import ClassySelect from './ClassySelect';
 import React, { useState, useEffect, useMemo } from 'react';
 import { Crown, ShieldCheck, Wallet, FileText, Layers, Edit3, Plus, Trash2, X, User, Sparkles, LayoutGrid, Network } from 'lucide-react';
 import {DirectorySearch, ContactActions} from './ClassDirectory';
@@ -431,7 +432,7 @@ export default function ClassStructure({
                     {activeMembersList.length > 0 && (
                       <div className="flex items-center gap-1.5">
                         <span className="text-[11px] text-slate-500">Pilih dari anggota:</span>
-                        <select
+                        <ClassySelect
                           className="text-xs bg-white border border-amber-200 rounded-lg px-2 py-1 font-semibold text-slate-700 focus:outline-none"
                           onChange={(e) => handleSelectMemberFor(e.target.value, 'komti')}
                           defaultValue=""
@@ -442,7 +443,7 @@ export default function ClassStructure({
                               {m.name || m.email}
                             </option>
                           ))}
-                        </select>
+                        </ClassySelect>
                       </div>
                     )}
                   </div>
@@ -503,7 +504,7 @@ export default function ClassStructure({
                     {activeMembersList.length > 0 && (
                       <div className="flex items-center gap-1.5">
                         <span className="text-[11px] text-slate-500">Pilih dari anggota:</span>
-                        <select
+                        <ClassySelect
                           className="text-xs bg-white border border-indigo-200 rounded-lg px-2 py-1 font-semibold text-slate-700 focus:outline-none"
                           onChange={(e) => handleSelectMemberFor(e.target.value, 'vice')}
                           defaultValue=""
@@ -514,7 +515,7 @@ export default function ClassStructure({
                               {m.name || m.email}
                             </option>
                           ))}
-                        </select>
+                        </ClassySelect>
                       </div>
                     )}
                   </div>
@@ -595,7 +596,7 @@ export default function ClassStructure({
                           />
                           <div className="flex items-center gap-2">
                             {activeMembersList.length > 0 && (
-                              <select
+                              <ClassySelect
                                 className="text-[11px] bg-white border border-slate-200 rounded-lg px-2 py-1 text-slate-600"
                                 onChange={(e) => handleSelectMemberFor(e.target.value, 'secretary', idx)}
                                 defaultValue=""
@@ -606,7 +607,7 @@ export default function ClassStructure({
                                     {m.name || m.email}
                                   </option>
                                 ))}
-                              </select>
+                              </ClassySelect>
                             )}
                             <button
                               type="button"
@@ -678,7 +679,7 @@ export default function ClassStructure({
                           />
                           <div className="flex items-center gap-2">
                             {activeMembersList.length > 0 && (
-                              <select
+                              <ClassySelect
                                 className="text-[11px] bg-white border border-slate-200 rounded-lg px-2 py-1 text-slate-600"
                                 onChange={(e) => handleSelectMemberFor(e.target.value, 'treasurer', idx)}
                                 defaultValue=""
@@ -689,7 +690,7 @@ export default function ClassStructure({
                                     {m.name || m.email}
                                   </option>
                                 ))}
-                              </select>
+                              </ClassySelect>
                             )}
                             <button
                               type="button"
@@ -782,7 +783,7 @@ export default function ClassStructure({
                             />
                             <div className="flex items-center gap-2">
                               {activeMembersList.length > 0 && (
-                                <select
+                                <ClassySelect
                                   className="text-[10px] bg-white border border-slate-200 rounded-lg px-2 py-1 text-slate-700 font-semibold max-w-[150px] truncate"
                                   onChange={(e) => handleSelectMemberFor(e.target.value, 'pj', idx)}
                                   defaultValue=""
@@ -806,7 +807,7 @@ export default function ClassStructure({
                                       ))}
                                     </optgroup>
                                   )}
-                                </select>
+                                </ClassySelect>
                               )}
                               <button
                                 type="button"

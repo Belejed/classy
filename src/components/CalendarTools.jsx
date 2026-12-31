@@ -1,3 +1,4 @@
+import ClassySelect from './ClassySelect';
 import React,{useState} from 'react';
 import {Bell,CalendarPlus,Download} from 'lucide-react';
 import {reminderKey} from '../utils/scheduleTools';
@@ -68,10 +69,10 @@ export default function CalendarTools({week,uid,classId}){
   return <section className="calendar-tools">
     <h3><Bell size={17}/>Pengingat kelas</h3>
     <label>Ingatkan saya
-      <select value={minutes} onChange={change} disabled={busy}>
+      <ClassySelect value={minutes} onChange={change} disabled={busy}>
         <option value={0}>Nonaktif</option>
         {[5,10,15,30,60].map(n=><option key={n} value={n}>{n} menit sebelumnya</option>)}
-      </select>
+      </ClassySelect>
     </label>
     <p>Untuk kelas ini di perangkat ini selama ruang kelas terbuka. Waktu mengikuti WIB.</p>
     <details>

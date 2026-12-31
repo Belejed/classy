@@ -1,3 +1,4 @@
+import ClassySelect from './ClassySelect';
 import {useConfirmation} from './useConfirmation';
 import React, { useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -259,7 +260,7 @@ export default function NotesView({
 
                 {/* Category & Color Pill */}
                 <div className="flex items-center gap-2">
-                  <select
+                  <ClassySelect
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
                     className="bg-[#F7F2E8] dark:bg-[#252528] border border-[#181818]/10 rounded-full px-3 py-1 text-xs font-bold outline-none text-[#181818] dark:text-white"
@@ -267,7 +268,7 @@ export default function NotesView({
                     {categories.filter(c => c !== 'ALL').map(c => (
                       <option key={c} value={c}>{c}</option>
                     ))}
-                  </select>
+                  </ClassySelect>
                 </div>
 
                 <div className="flex items-center gap-2">

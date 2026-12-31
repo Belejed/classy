@@ -1,3 +1,4 @@
+import ClassySelect from './ClassySelect';
 import React,{createContext,useContext,useEffect,useState} from 'react';
 import {ArrowUpRight,Check,Pause,Pencil,Play,Plus,RotateCcw,Timer,Trash2,X} from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -165,9 +166,9 @@ function FocusPanel({close,temporary}) {
             </section>
             <section className="bg-orange-100/70 rounded-3xl p-4 space-y-2">
               <div className={row}><h3 className="font-bold">Target harian</h3>
-                <select aria-label="Target harian" className="rounded-xl bg-white p-2 text-xs" value={goal} onChange={e=>patch({goal:Number(e.target.value)})}>
+                <ClassySelect aria-label="Target harian" className="rounded-xl bg-white p-2 text-xs" value={goal} onChange={e=>patch({goal:Number(e.target.value)})}>
                   {[25,50,75,100,125,150,200].map(n=><option key={n} value={n}>{n} menit</option>)}
-                </select>
+                </ClassySelect>
               </div>
               <progress aria-label="Menit belajar" max={goal} value={Math.min(minutes,goal)} className="w-full h-2 rounded-full overflow-hidden accent-orange-600 [&::-webkit-progress-bar]:bg-white/80 [&::-webkit-progress-value]:bg-orange-500"/>
               <p className="text-xs">{minutes} / {goal} menit · {minutes>=goal?'Target tercapai!':'Satu sesi fokus penuh menambah 25 menit.'}</p>

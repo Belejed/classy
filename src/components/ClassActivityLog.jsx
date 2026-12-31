@@ -1,3 +1,4 @@
+import ClassySelect from './ClassySelect';
 import React,{useState} from 'react';
 import {Calendar,CheckSquare,FileCheck,Folder,History,Megaphone,RefreshCw,Settings,Users} from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -36,7 +37,7 @@ export default function ClassActivityLog({logs=[],onRefresh,failed}) {
     </header>
     <section className="ops-filters">
       <DirectorySearch value={query} onChange={search} label="Cari nama, tugas, atau aktivitas"/>
-      <select aria-label="Kategori aktivitas" value={category} onChange={e=>filter(e.target.value)}>{Object.entries(logCategories).map(([id,title])=><option key={id} value={id}>{title}</option>)}</select>
+      <ClassySelect aria-label="Kategori aktivitas" value={category} onChange={e=>filter(e.target.value)}>{Object.entries(logCategories).map(([id,title])=><option key={id} value={id}>{title}</option>)}</ClassySelect>
       <input aria-label="Tanggal aktivitas" type="date" value={day} onChange={e=>setDay(e.target.value)}/>
     </section>
     <div className="ops-line"><strong aria-live="polite">{rows.length} aktivitas</strong>

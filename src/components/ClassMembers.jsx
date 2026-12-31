@@ -1,3 +1,4 @@
+import ClassySelect from './ClassySelect';
 import {useConfirmation} from './useConfirmation';
 import ProfileCard from './ProfileCard';
 import React, { useState } from 'react';
@@ -394,16 +395,16 @@ export default function ClassMembers({
               value={searchQuery} onChange={e=>setSearchQuery(e.target.value)} placeholder={isManager?'Cari nama, NIM, email, atau WA':'Cari nama anggota'}/>
           </label>
           <div className="flex gap-2 flex-auto sm:flex-initial">
-            <select className={action+' min-w-0 flex-1'} aria-label="Filter peran" value={roleFilter} onChange={e=>changeFilter(e.target.value)}>
+            <ClassySelect className={action+' min-w-0 flex-1'} aria-label="Filter peran" value={roleFilter} onChange={e=>changeFilter(e.target.value)}>
               <option value="all">Semua peran</option>
               {Object.entries(roles).map(([id,[label]])=><option key={id} value={id}>{label}</option>)}
               <option value="pj">PJ</option>
               {isManager && <option value="pending">Permintaan</option>}
-            </select>
-            <select className={action+' min-w-0 flex-1'} aria-label="Urutan anggota" value={sortBy} onChange={e=>setSortBy(e.target.value)}>
+            </ClassySelect>
+            <ClassySelect className={action+' min-w-0 flex-1'} aria-label="Urutan anggota" value={sortBy} onChange={e=>setSortBy(e.target.value)}>
               <option value="name_asc">Nama A–Z</option><option value="name_desc">Nama Z–A</option>
               <option value="role_hierarchy">Peran</option><option value="newest">Terbaru</option>
-            </select>
+            </ClassySelect>
           </div>
         </div>
         <div className="flex flex-wrap justify-between items-center gap-2 px-1">

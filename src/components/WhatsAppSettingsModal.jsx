@@ -1,3 +1,4 @@
+import ClassySelect from './ClassySelect';
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { 
@@ -192,7 +193,7 @@ export default function WhatsAppSettingsModal({
               <label className="text-[11px] font-bold text-brand-muted block">
                 Pengingat Kelas (Menit)
               </label>
-              <select
+              <ClassySelect
                 value={remindClassMinutes}
                 onChange={(e) => setRemindClassMinutes(e.target.value)}
                 className="w-full bg-brand-app/80 border border-brand-sidebar rounded-xl px-3 py-2 text-xs font-semibold outline-none text-brand-active"
@@ -200,14 +201,14 @@ export default function WhatsAppSettingsModal({
                 <option value="15">15 Menit Sebelum</option>
                 <option value="30">30 Menit Sebelum</option>
                 <option value="60">1 Jam Sebelum</option>
-              </select>
+              </ClassySelect>
             </div>
 
             <div className="space-y-1">
               <label className="text-[11px] font-bold text-brand-muted block">
                 Pengingat Tugas Kuliah
               </label>
-              <select
+              <ClassySelect
                 value={remindTaskHours}
                 onChange={(e) => setRemindTaskHours(e.target.value)}
                 className="w-full bg-brand-app/80 border border-brand-sidebar rounded-xl px-3 py-2 text-xs font-semibold outline-none text-brand-active"
@@ -215,7 +216,7 @@ export default function WhatsAppSettingsModal({
                 <option value="24">H-1 Sebelum Deadline</option>
                 <option value="12">12 Jam Sebelum</option>
                 <option value="48">H-2 Sebelum Deadline</option>
-              </select>
+              </ClassySelect>
             </div>
           </div>
 

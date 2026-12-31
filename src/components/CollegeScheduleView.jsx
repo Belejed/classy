@@ -1,3 +1,4 @@
+import ClassySelect from './ClassySelect';
 import {useConfirmation} from './useConfirmation';
 import React, { useState, useMemo } from 'react';
 import { createPortal } from 'react-dom';
@@ -576,13 +577,13 @@ export default function CollegeScheduleView({
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
                   <label className="font-bold text-[#6F6A63] uppercase text-[10px]">Day of Week</label>
-                  <select
+                  <ClassySelect
                     value={day}
                     onChange={(e) => setDay(e.target.value)}
                     className="w-full bg-white dark:bg-[#252528] border border-[#181818]/15 rounded-2xl px-3 py-2 font-bold outline-none text-[#181818] dark:text-white"
                   >
                     {DAYS_OF_WEEK.map(d => <option key={d} value={d}>{d}</option>)}
-                  </select>
+                  </ClassySelect>
                 </div>
 
                 <div className="space-y-1">

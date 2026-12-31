@@ -1,3 +1,4 @@
+import ClassySelect from './ClassySelect';
 import React, { useEffect, useState } from 'react';
 import { Sparkles, ShieldCheck, RefreshCw, Check } from 'lucide-react';
 import { auth } from '../firebase';
@@ -80,8 +81,8 @@ export default function AIControlCenter() {
         <input type="checkbox" role="switch" checked={draft.enabled} onChange={e=>edit({enabled:e.target.checked})} className="h-6 w-11 cursor-pointer appearance-none rounded-full bg-slate-300 p-1 before:block before:h-4 before:w-4 before:rounded-full before:bg-white checked:bg-indigo-600 checked:before:translate-x-5"/>
       </label>
       <div className="grid gap-3 sm:grid-cols-3">
-        <label>Penyedia<select className={input} value={draft.provider} onChange={e=>edit({provider:e.target.value})}>
-          {Object.entries(providers).map(([key,title])=><option key={key} value={key}>{title}</option>)}</select></label>
+        <label>Penyedia<ClassySelect className={input} value={draft.provider} onChange={e=>edit({provider:e.target.value})}>
+          {Object.entries(providers).map(([key,title])=><option key={key} value={key}>{title}</option>)}</ClassySelect></label>
         {['monthly_requests','monthly_idr'].map((key,i)=><label key={key}>{i?'Anggaran (Rp)':'Batas permintaan'}
           <input className={input} type="number" min="0" max={i?1000000000:1000000} inputMode="numeric" value={draft[key]} onChange={e=>edit({[key]:e.target.value===''?'':Number(e.target.value)})}/></label>)}
       </div>

@@ -1,3 +1,4 @@
+import ClassySelect from './ClassySelect';
 import React, { useState, useRef, useMemo, useEffect } from 'react';
 import { 
   Folder, 
@@ -688,13 +689,13 @@ export default function ClassFiles({
       </header>
       <section className="mat-filters">
         <DirectorySearch label={activeFolder?'Cari dalam folder':'Cari berkas, folder, atau dosen'} value={searchQuery} onChange={setSearchQuery}/>
-        <select aria-label="Mata kuliah" value={selectedCourse} onChange={e=>setSelectedCourse(e.target.value)}>
+        <ClassySelect aria-label="Mata kuliah" value={selectedCourse} onChange={e=>setSelectedCourse(e.target.value)}>
           <option value="all">Semua mata kuliah</option>
           {availableCourses.map(c=><option key={c}>{c}</option>)}
-        </select>
-        <select aria-label="Urutkan" value={order} onChange={e=>setOrder(e.target.value)}>
+        </ClassySelect>
+        <ClassySelect aria-label="Urutkan" value={order} onChange={e=>setOrder(e.target.value)}>
           <option value="date">Terbaru</option><option value="name">Nama A–Z</option>
-        </select>
+        </ClassySelect>
         <div className="cd-pills">{Object.entries(categories).map(([key,label])=>
           <button key={key} aria-pressed={key===selectedCategory} onClick={()=>setSelectedCategory(key)}>{label}</button>)}
           {hasFilters && <button className="mat-reset" onClick={reset}>Reset filter</button>}
@@ -799,13 +800,13 @@ export default function ClassFiles({
             {step===1 && <>
               {selectedFiles.length===1 && <label>Nama berkas<input value={uploadName} onChange={e=>setUploadName(e.target.value)}/></label>}
               <label>Mata kuliah
-                <select value={isCustomCourse?'':uploadCourse} onChange={e=>{setIsCustomCourse(!e.target.value);setUploadCourse(e.target.value);}}>
+                <ClassySelect value={isCustomCourse?'':uploadCourse} onChange={e=>{setIsCustomCourse(!e.target.value);setUploadCourse(e.target.value);}}>
                   {availableCourses.map(c=><option key={c}>{c}</option>)}<option value="">+ Mata kuliah lain</option>
-                </select>
+                </ClassySelect>
               </label>
               {isCustomCourse && <input aria-label="Nama mata kuliah" placeholder="Nama mata kuliah" value={uploadCourse} onChange={e=>setUploadCourse(e.target.value)}/>}
               <label>Folder tujuan
-                <select value={isCustomFolder?'':uploadFolder} onChange={e=>{
+                <ClassySelect value={isCustomFolder?'':uploadFolder} onChange={e=>{
                   const name=e.target.value;
                   setIsCustomFolder(!name);
                   setUploadFolder(name);
@@ -813,12 +814,12 @@ export default function ClassFiles({
                   if(preset) setUploadCategory(preset.category);
                 }}>
                   {folderOptions.map(folder=><option key={folder}>{folder}</option>)}<option value="">+ Buat folder baru</option>
-                </select>
+                </ClassySelect>
               </label>
               {isCustomFolder && <input aria-label="Nama folder" placeholder="Nama folder baru" value={uploadFolder} onChange={e=>setUploadFolder(e.target.value)}/>}
-              <label>Kategori<select value={uploadCategory} onChange={e=>setUploadCategory(e.target.value)}>
+              <label>Kategori<ClassySelect value={uploadCategory} onChange={e=>setUploadCategory(e.target.value)}>
                 {Object.entries(categories).filter(([key])=>key!=='All').map(([key,title])=><option value={key} key={key}>{title}</option>)}
-              </select></label>
+              </ClassySelect></label>
               {!ready && <small>Lengkapi nama berkas, mata kuliah, dan folder tujuan.</small>}
             </>}
             {step===2 && <section className="mat-summary">

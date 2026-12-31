@@ -1,3 +1,4 @@
+import ClassySelect from './ClassySelect';
 import React,{useState} from 'react';
 import {GraduationCap,Plus,X} from 'lucide-react';
 import {canSetSemester} from '../utils/semesters';
@@ -27,9 +28,9 @@ export default function SemesterBar({term,role}) {
   return <div className="flex flex-wrap items-center gap-2 px-3.5 sm:px-8 pt-3 text-sm font-medium text-slate-800 dark:text-white">
     <label className="flex items-center gap-2 rounded-full bg-[#e2dbfa] semester-choice text-[#302842] px-3">
       <GraduationCap size={18}/>
-      <select className="max-w-[55vw] h-10 bg-transparent font-semibold" aria-label="Lihat semester" value={number} onChange={e=>select(Number(e.target.value))}>
+      <ClassySelect className="max-w-[55vw] h-10 bg-transparent font-semibold" aria-label="Lihat semester" value={number} onChange={e=>select(Number(e.target.value))}>
         {Array.from({length:count},(_,i)=>i+1).map(n=><option key={n} value={n}>Semester {n}{n===active?' · Aktif':''}</option>)}
-      </select>
+      </ClassySelect>
     </label>
     {number!==active && <button className="underline p-2" onClick={()=>select(active)}>Kembali ke semester {active}</button>}
     {manage && <div className="flex flex-wrap gap-2 sm:ml-auto">

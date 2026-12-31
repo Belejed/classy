@@ -1,3 +1,4 @@
+import ClassySelect from './ClassySelect';
 import './analytics.css';
 import { Trophy, ChartColumn, Grid3X3, History } from 'lucide-react';
 import React,{useState,useEffect} from 'react';
@@ -29,9 +30,9 @@ export default function ClassAnalytics({classId,uid,load=requestAnalytics}) {
   return <div className="space-y-4 text-slate-900">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h2 className="text-2xl font-bold">Analitik kelas</h2>
-      <select className="rounded-xl p-3 bg-white" aria-label="Periode" value={days} onChange={e=>setDays(Number(e.target.value))}>
+      <ClassySelect className="rounded-xl p-3 bg-white" aria-label="Periode" value={days} onChange={e=>setDays(Number(e.target.value))}>
         <option value="1">Hari ini</option><option value="7">7 hari terakhir</option><option value="30">30 hari terakhir</option>
-      </select>
+      </ClassySelect>
     </div>
     <p className="text-sm">Laporan mencakup anggota dengan aktivitas yang tercatat. Periode mengikuti WIB. Waktu aktif adalah perkiraan saat tab fokus dan tidak menganggur lebih dari satu menit.</p>
     {error ? <div role="alert">{error} <button className="underline" onClick={()=>setRefresh(n=>n+1)}>Coba lagi</button></div> :
@@ -43,9 +44,9 @@ export default function ClassAnalytics({classId,uid,load=requestAnalytics}) {
         <UsageCharts key={days} report={report}/>
         <section className="bg-white rounded-3xl p-4">
           <div className="flex flex-wrap justify-between gap-2 items-center"><h3 className="font-bold">Aktivitas anggota</h3>
-            <select aria-label="Urutkan" className="p-2 rounded-xl bg-slate-100" value={sort} onChange={e=>setSort(e.target.value)}>
+            <ClassySelect aria-label="Urutkan" className="p-2 rounded-xl bg-slate-100" value={sort} onChange={e=>setSort(e.target.value)}>
               <option value="seconds">Waktu terlama</option><option value="visits">Paling sering</option><option value="last">Terakhir aktif</option>
-            </select></div>
+            </ClassySelect></div>
           {users.map((u,i)=><div key={i} className="flex flex-wrap justify-between gap-2 py-4 border-b text-sm">
             <div className="break-all">{u.name}<p className="text-xs text-slate-600">Terakhir aktif {new Date(u.last).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'medium',timeStyle:'short'})} WIB</p></div>
             <span>{u.visits} kunjungan · {duration(u.seconds)}</span>

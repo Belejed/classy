@@ -1,3 +1,4 @@
+import ClassySelect from './ClassySelect';
 import React,{useEffect,useState} from 'react';
 import {AlarmClock,ArrowUpRight,BookOpen,CheckCircle2,ChevronRight,Clock,Edit2,FileWarning,Inbox,Paperclip,Search,Users,X} from 'lucide-react';
 import {boardRows,taskSections} from '../utils/taskBoard';
@@ -83,13 +84,13 @@ export default function TaskBoard({tasks,user,missing,...actions}){
     <section className="tb-list">
       <div className="tb-tools">
         <label><Search size={17}/><input type="search" aria-label="Cari tugas" placeholder="Cari tugas atau mata kuliah" value={query} onChange={e=>setQuery(e.target.value)}/></label>
-        <select aria-label="Mata kuliah" value={course} onChange={e=>setCourse(e.target.value)}>
+        <ClassySelect aria-label="Mata kuliah" value={course} onChange={e=>setCourse(e.target.value)}>
           <option value="">Semua mata kuliah</option>
           {courses.map(c=><option key={c}>{c}</option>)}
-        </select>
-        <select aria-label="Kelompokkan tugas" value={order} onChange={e=>setOrder(e.target.value)}>
+        </ClassySelect>
+        <ClassySelect aria-label="Kelompokkan tugas" value={order} onChange={e=>setOrder(e.target.value)}>
           <option value="due">Per tenggat</option><option value="course">Per mata kuliah</option>
-        </select>
+        </ClassySelect>
       </div>
       <div className="tb-options">
         <button aria-pressed={status==='all'} onClick={()=>setStatus('all')}>Semua tugas</button>

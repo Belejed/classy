@@ -1,3 +1,4 @@
+import ClassySelect from './ClassySelect';
 import React, { useState } from 'react';
 import { 
   Calendar as CalendarIcon, 
@@ -708,13 +709,13 @@ export default function DashboardView({
               <div className="grid grid-cols-3 gap-2">
                 <div>
                   <label className="font-bold text-[10px] text-[#6F6A63] block mb-1">Day</label>
-                  <select
+                  <ClassySelect
                     value={newClassDay}
                     onChange={(e) => setNewClassDay(e.target.value)}
                     className="w-full bg-white dark:bg-[#252528] border border-[#181818]/15 rounded-2xl p-2 font-bold outline-none"
                   >
                     {['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'].map(d => <option key={d} value={d}>{d}</option>)}
-                  </select>
+                  </ClassySelect>
                 </div>
                 <div>
                   <label className="font-bold text-[10px] text-[#6F6A63] block mb-1">Start</label>
@@ -776,14 +777,14 @@ export default function DashboardView({
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="font-bold text-[10px] text-[#6F6A63] block mb-1">Assignee</label>
-                  <select
+                  <ClassySelect
                     value={newTaskAssignee}
                     onChange={(e) => setNewTaskAssignee(e.target.value)}
                     className="w-full bg-white dark:bg-[#252528] border border-[#181818]/15 rounded-2xl p-2 font-bold outline-none"
                   >
                     <option value="Everyone">Everyone</option>
                     {members.map(m => <option key={m.name} value={m.name}>{m.name}</option>)}
-                  </select>
+                  </ClassySelect>
                 </div>
                 <div>
                   <label className="font-bold text-[10px] text-[#6F6A63] block mb-1">Due Date</label>

@@ -1,3 +1,4 @@
+import ClassySelect from './ClassySelect';
 import {DirectorySearch} from './ClassDirectory';
 import {participants,samePerson} from '../utils/submissionReview';
 import './classOps.css';
@@ -436,15 +437,15 @@ export default function ClassMemberTasks({
         <button key={id} aria-pressed={statusFilter===id} onClick={()=>setStatusFilter(id)}>{title}<b>{n}</b></button>)}</div>
       <section className="ops-filters">
         <DirectorySearch label="Cari nama, NIM, atau email" value={searchQuery} onChange={setSearchQuery}/>
-        <select aria-label="Mata kuliah" value={selectedCourse} onChange={e=>{setSelectedCourse(e.target.value);setTaskId('all');}}>
-          <option value="all">Semua matkul</option>{availableCourses.map(c=><option key={c}>{c}</option>)}</select>
-        <select aria-label="Tugas" value={taskId} onChange={e=>setTaskId(e.target.value)}>
-          <option value="all">Semua tugas</option>{tasks.filter(t=>selectedCourse==='all'||(t.subject || t.course || '').trim()===selectedCourse).map(t=><option key={t.id} value={t.id}>{t.title}</option>)}</select>
+        <ClassySelect aria-label="Mata kuliah" value={selectedCourse} onChange={e=>{setSelectedCourse(e.target.value);setTaskId('all');}}>
+          <option value="all">Semua matkul</option>{availableCourses.map(c=><option key={c}>{c}</option>)}</ClassySelect>
+        <ClassySelect aria-label="Tugas" value={taskId} onChange={e=>setTaskId(e.target.value)}>
+          <option value="all">Semua tugas</option>{tasks.filter(t=>selectedCourse==='all'||(t.subject || t.course || '').trim()===selectedCourse).map(t=><option key={t.id} value={t.id}>{t.title}</option>)}</ClassySelect>
       </section>
-      <div className="ops-line"><select aria-label="Urutan mahasiswa" value={sortBy} onChange={e=>setSortBy(e.target.value)}>
+      <div className="ops-line"><ClassySelect aria-label="Urutan mahasiswa" value={sortBy} onChange={e=>setSortBy(e.target.value)}>
         <option value="uncompleted_desc">Tunggakan terbanyak</option><option value="name_asc">Nama A–Z</option>
         <option value="progress_asc">Progres terendah</option><option value="progress_desc">Progres tertinggi</option>
-      </select><button onClick={handleToggleExpandAll}>{Object.values(expandedMembers).some(Boolean)?'Tutup semua':'Buka semua'}</button></div>
+      </ClassySelect><button onClick={handleToggleExpandAll}>{Object.values(expandedMembers).some(Boolean)?'Tutup semua':'Buka semua'}</button></div>
       {!filteredList.length && <div className="cd-empty"><CheckCircle2/>
         {!scopedTasks.length?'Belum ada tugas untuk pilihan ini.':'Tidak ada anggota yang cocok dengan filter.'}
         <button className="cd-link" onClick={()=>{setSearchQuery('');setSelectedCourse('all');setTaskId('all');setStatusFilter('all');}}>Reset filter</button>
@@ -512,7 +513,7 @@ export default function ClassMemberTasks({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                 <div className="space-y-1">
                   <label className="text-xs font-bold text-slate-700">Filter Mata Kuliah Rekap</label>
-                  <select
+                  <ClassySelect
                     disabled={taskId!=='all'} value={rekapCourse}
                     onChange={(e) => setRekapCourse(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:border-indigo-500"
@@ -521,7 +522,7 @@ export default function ClassMemberTasks({
                     {availableCourses.map(c => (
                       <option key={c} value={c}>{c}</option>
                     ))}
-                  </select>
+                  </ClassySelect>
                 </div>
 
                 <div className="flex items-end pb-1">

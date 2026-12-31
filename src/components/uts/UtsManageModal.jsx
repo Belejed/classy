@@ -1,3 +1,4 @@
+import ClassySelect from '../ClassySelect';
 import {useConfirmation} from '../useConfirmation';
 import React, { useState, useRef } from 'react';
 import { 
@@ -1343,7 +1344,7 @@ export default function UtsManageModal({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">
                     <label className="text-[11px] font-bold text-slate-700">Pilih Mata Kuliah Sumber (Yang Ingin Diubah)</label>
-                    <select
+                    <ClassySelect
                       value={renameTargetCourse}
                       onChange={(e) => {
                         setRenameTargetCourse(e.target.value);
@@ -1355,7 +1356,7 @@ export default function UtsManageModal({
                       {existingCourses.map(c => (
                         <option key={c} value={c}>{c}</option>
                       ))}
-                    </select>
+                    </ClassySelect>
                   </div>
 
                   <div className="space-y-1">
@@ -1636,7 +1637,7 @@ export default function UtsManageModal({
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="space-y-1">
                     <label className="text-[11px] font-bold text-slate-700">Mata Kuliah</label>
-                    <select
+                    <ClassySelect
                       value={qzCourse}
                       onChange={(e) => setQzCourse(e.target.value)}
                       className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold focus:outline-none focus:border-red-500 bg-white"
@@ -1645,7 +1646,7 @@ export default function UtsManageModal({
                         <option key={c} value={c}>{c}</option>
                       ))}
                       <option value="__new__">+ Tulis Mata Kuliah Baru...</option>
-                    </select>
+                    </ClassySelect>
                   </div>
 
                   {qzCourse === '__new__' && (
@@ -1663,7 +1664,7 @@ export default function UtsManageModal({
 
                   <div className={qzCourse === '__new__' ? 'sm:col-span-3 space-y-1' : 'sm:col-span-2 space-y-1'}>
                     <label className="text-[11px] font-bold text-slate-700">Kunci Jawaban Benar</label>
-                    <select
+                    <ClassySelect
                       value={qzAnswer}
                       onChange={(e) => setQzAnswer(Number(e.target.value))}
                       className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-black text-emerald-700 focus:outline-none focus:border-red-500 bg-white"
@@ -1672,7 +1673,7 @@ export default function UtsManageModal({
                       <option value={1}>Opsi B adalah Jawaban Benar</option>
                       <option value={2}>Opsi C adalah Jawaban Benar</option>
                       <option value={3}>Opsi D adalah Jawaban Benar</option>
-                    </select>
+                    </ClassySelect>
                   </div>
                 </div>
 
@@ -1910,7 +1911,7 @@ export default function UtsManageModal({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">
                     <label className="text-[11px] font-bold text-slate-700">Mata Kuliah</label>
-                    <select
+                    <ClassySelect
                       value={fcCourse}
                       onChange={(e) => setFcCourse(e.target.value)}
                       className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold focus:outline-none focus:border-red-500 bg-white"
@@ -1919,7 +1920,7 @@ export default function UtsManageModal({
                         <option key={c} value={c}>{c}</option>
                       ))}
                       <option value="__new__">+ Tulis Mata Kuliah Baru...</option>
-                    </select>
+                    </ClassySelect>
                   </div>
 
                   {fcCourse === '__new__' && (
@@ -2456,7 +2457,7 @@ export default function UtsManageModal({
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="space-y-1">
                     <label className="text-[11px] font-bold text-slate-700">Mata Kuliah</label>
-                    <select
+                    <ClassySelect
                       value={schCourse}
                       onChange={(e) => setSchCourse(e.target.value)}
                       className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold focus:outline-none focus:border-red-500 bg-white"
@@ -2465,7 +2466,7 @@ export default function UtsManageModal({
                         <option key={c} value={c}>{c}</option>
                       ))}
                       <option value="__new__">+ Tulis Mata Kuliah Baru...</option>
-                    </select>
+                    </ClassySelect>
                   </div>
 
                   {schCourse === '__new__' && (
@@ -2493,7 +2494,7 @@ export default function UtsManageModal({
 
                   <div className="space-y-1">
                     <label className="text-[11px] font-bold text-slate-700">Hari Ujian</label>
-                    <select
+                    <ClassySelect
                       value={schDayName}
                       onChange={(e) => setSchDayName(e.target.value)}
                       className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold focus:outline-none focus:border-red-500 bg-white"
@@ -2504,7 +2505,7 @@ export default function UtsManageModal({
                       <option value="Kamis">Kamis</option>
                       <option value="Jumat">Jumat</option>
                       <option value="Sabtu">Sabtu</option>
-                    </select>
+                    </ClassySelect>
                   </div>
                 </div>
 
@@ -2533,7 +2534,7 @@ export default function UtsManageModal({
 
                   <div className="space-y-1">
                     <label className="text-[11px] font-bold text-slate-700">Sifat Ujian</label>
-                    <select
+                    <ClassySelect
                       value={schNature}
                       onChange={(e) => setSchNature(e.target.value)}
                       className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold focus:outline-none focus:border-red-500 bg-white"
@@ -2542,7 +2543,7 @@ export default function UtsManageModal({
                       <option value="Open Book">Open Book</option>
                       <option value="Open Sheet (1 Lembar Catatan)">Open Sheet (1 Lembar Catatan)</option>
                       <option value="Praktikum / Laptop">Praktikum / Laptop</option>
-                    </select>
+                    </ClassySelect>
                   </div>
                 </div>
 
