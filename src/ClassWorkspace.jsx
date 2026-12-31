@@ -3,7 +3,7 @@ import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import { dbService, isSuperAdmin, isClassBlocked } from './utils/db';
-import { canAccessMemberTasks } from './utils/permissions';
+import { canAccessMemberTasks, canAccessSubmissionsManager, canDeleteAnything } from './utils/permissions';
 import { Lock, ShieldCheck, Mail, ArrowLeft, ArrowRight, ShieldAlert, Copy, Check } from 'lucide-react';
 import { FocusProvider } from './components/FocusSpace';
 import ClassReminder from './components/ClassReminder';
@@ -63,9 +63,8 @@ export default function ClassWorkspace({
   handleApproveMember,
   handleDenyMember,
   handleUpdateClassSettings,
-  handleAdminUpdateSubmission,
-  handleAdminMoveSubmission,
-  handleRefreshSubmissionsData,
+  onOrganize,
+  logError,
   classesLoading,
   logs,
   onRefreshClasses,
@@ -103,6 +102,7 @@ export default function ClassWorkspace({
 
   const validTabs = ['dashboard', 'schedule', 'tasks', 'files', 'announcements', 'forum', 'structure', 'contacts', 'members', 'logs', 'submissions', 'member-tasks', 'uts'];
   if (canViewAnalytics(currentClass?.userRole)) validTabs.push('analytics');
+  const owner=Boolean(user?.uid && currentClass?.ownerId===user.uid);
   const activeTab = validTabs.includes(tab) && (tab!=='uts' || currentClass?.uts?.enabled) ? tab : 'dashboard';
 
   const [toolsClass,setToolsClass]=useState(null);
@@ -491,32 +491,26 @@ export default function ClassWorkspace({
             {activeTab === 'analytics' && currentClass.id === classId && (
               <ClassAnalytics key={classId + ':' + user.uid} classId={classId} uid={user.uid}/>
             )}
-            {activeTab === 'logs' && (logs===null ? <DashboardSkeleton/> :
+            {activeTab === 'logs' && (!canDeleteAnything(currentClass.userRole,owner) ? <p>Akses log terbatas untuk Komti dan dosen.</p> : logs===null ? <DashboardSkeleton/> :
               <Suspense fallback={<DashboardSkeleton />}>
                 <ClassActivityLog
                   currentClass={currentClass}
                   currentUser={user}
-                  logs={logs || []}
+                  logs={logs || []} failed={logError}
                   loading={contentLoading}
                   onRefresh={onRefreshLogs}
                 />
               </Suspense>
             )}
 
-            {activeTab === 'submissions' && (files===null ? <TasksSkeleton/> :
+            {activeTab === 'submissions' && (!canAccessSubmissionsManager(currentClass.userRole,owner) ? <p>Akses pengumpulan terbatas untuk pengurus kelas.</p> :
               <Suspense fallback={<TasksSkeleton />}>
                 <ClassSubmissionsManager
                   currentClass={currentClass}
                   currentUser={user}
                   tasks={tasks || []}
-                  files={files || []}
-                  schedules={schedules || []}
-                  onSubmitAssignment={handleSubmitAssignment}
-                  onUpdateSubmission={handleAdminUpdateSubmission}
-                  onMoveSubmission={handleAdminMoveSubmission}
-                  onDeleteSubmission={handleDeleteSubmission}
+                  onOrganize={onOrganize}
                   onUpdateClassSettings={handleUpdateClassSettings}
-                  onRefreshData={handleRefreshSubmissionsData}
                 />
               </Suspense>
             )}
@@ -530,7 +524,7 @@ export default function ClassWorkspace({
                     tasks={tasks || []}
                     schedules={schedules || []}
                     onNavigateToTask={(taskId) => {
-                      navigate(`/class/${classId}/tasks`);
+                      navigate(`/class/${classId}/tasks?task=${encodeURIComponent(taskId)}`);
                     }}
                   />
                 ) : (

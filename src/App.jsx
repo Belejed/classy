@@ -324,7 +324,14 @@ export default function App() {
   const contentRequest = useRef(0);
   const [loadedClass,setLoadedClass] = useState(null);
   const [refreshExtra,setRefreshExtra] = useState(0);
-  const extra = classResource(location.pathname);
+  const resource = classResource(location.pathname);
+  const extra = resource==='logs' && !canDeleteAnything(currentClass?.userRole,Boolean(user?.uid && user.uid===currentClass?.ownerId)) ? null : resource;
+  const [logError,setLogError]=useState(false);
+  const reloadLogs=async()=>{
+    if(extra!=='logs') return;
+    const rows=await dbService.logs.list(currentClass.id);
+    if(scopeRef.current===scope) {setLogs(rows);setLogError(false);}
+  };
   const files = useMemo(() => extra === 'files' && materials && tasks
     ? classFiles(materials,tasks) : null, [extra,materials,tasks]);
 
@@ -370,6 +377,7 @@ export default function App() {
   useEffect(()=>{
     setMaterials(null);
     setLogs(null);
+    setLogError(false);
   },[extra,currentClass?.id,user?.uid,semester]);
 
   useEffect(()=>{
@@ -378,8 +386,9 @@ export default function App() {
     let active=true;
     const set=extra==='files'?setMaterials:setLogs;
     const load=extra==='files'?dbService.files.listMaterials:dbService.logs.list;
-    load(id,semester).then(rows=>{if(active) set(rows || []);}).catch(err=>{
+    load(id,semester).then(rows=>{if(active) {set(rows || []);if(extra==='logs') setLogError(false);}}).catch(err=>{
       if (!active) return;
+      if(extra==='logs') setLogError(true);
       console.warn('Class resource unavailable',err);
       set(prev=>prev || []);
     });
@@ -698,50 +707,13 @@ export default function App() {
     } catch {}
   };
 
-  const handleAdminUpdateSubmission = async (taskId, submissionId, updates) => {
-    await dbService.tasks.updateSubmission(taskId, submissionId, updates);
-    const refreshed = await dbService.tasks.list(currentClass.id,semester);
-    if (scopeRef.current===scope) setTasks(refreshed);
-
-    try {
-      const targetTask = refreshed.find(t => t.id === taskId);
-      const groupNames = Array.isArray(updates.groupMembers) && updates.groupMembers.length > 0
-        ? updates.groupMembers.map(m => m.userName || m.name).join(', ')
-        : '';
-      await dbService.logs.create(currentClass.id, {
-        actionType: 'task_submit_cleanup',
-        title: `Pengumpulan tugas dirapikan oleh Komti`,
-        details: `${user?.displayName || 'Komti'} merapikan pengumpulan tugas "${targetTask?.title || taskId}"${groupNames ? ` (Anggota kelompok: ${groupNames})` : ''}.`,
-        actor: { name: user?.displayName, email: user?.email, role: currentClass?.userRole },
-        targetName: targetTask?.title || '',
-        color: 'indigo'
-      });
-      handleRefreshLogs();
-    } catch {}
-  };
-
-  const handleAdminMoveSubmission = async (fromTaskId, toTaskId, submissionId) => {
-    await dbService.tasks.moveSubmission(fromTaskId, toTaskId, submissionId);
-    const refreshed = await dbService.tasks.list(currentClass.id,semester);
-    if (scopeRef.current===scope) setTasks(refreshed);
-
-    try {
-      const toTask = refreshed.find(t => t.id === toTaskId);
-      await dbService.logs.create(currentClass.id, {
-        actionType: 'task_submit_move',
-        title: `Pengumpulan tugas dipindahkan oleh Komti`,
-        details: `${user?.displayName || 'Komti'} memindahkan pengumpulan tugas ke "${toTask?.title || toTaskId}".`,
-        actor: { name: user?.displayName, email: user?.email, role: currentClass?.userRole },
-        targetName: toTask?.title || '',
-        color: 'sky'
-      });
-      handleRefreshLogs();
-    } catch {}
-  };
-
-  const handleRefreshSubmissionsData = async () => {
-    const refreshedTasks = await dbService.tasks.list(currentClass.id,semester);
-    if (scopeRef.current===scope) setTasks(refreshedTasks);
+  const handleOrganize = async change => {
+    const {saveReview}=await import('./utils/reviewStore');
+    const changes=await saveReview({...currentClass,semester},user,change);
+    if(scopeRef.current===scope) setTasks(prev=>prev?.map(task=>{
+      const updated=changes.find(item=>item.id===task.id);
+      return updated ? {...task,submissions:updated.submissions} : task;
+    }) ?? null);
   };
 
   const handleDeleteTask = async (taskId) => {
@@ -1318,7 +1290,7 @@ export default function App() {
                   tasks={loadedClass===scope?tasks:null}
                   files={files}
                   announcements={loadedClass===scope?announcements:null}
-                  onRefreshLogs={handleRefreshLogs}
+                  onRefreshLogs={reloadLogs} logError={logError}
                   handleAddSchedule={handleAddSchedule}
                   handleUpdateSchedule={handleUpdateSchedule}
                   handleDeleteSchedule={handleDeleteSchedule}
@@ -1341,9 +1313,7 @@ export default function App() {
                   classesLoading={classesLoading}
                   logs={logs}
                   onRefreshClasses={loadUserClasses}
-                  handleAdminUpdateSubmission={handleAdminUpdateSubmission}
-                  handleAdminMoveSubmission={handleAdminMoveSubmission}
-                  handleRefreshSubmissionsData={handleRefreshSubmissionsData}
+                  onOrganize={handleOrganize}
                   onOpenProfile={() => setShowProfileModal(true)}
                   onLogout={handleLogout}
                 />

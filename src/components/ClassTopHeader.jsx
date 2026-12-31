@@ -43,7 +43,8 @@ export default function ClassTopHeader({
     contacts: { label: 'Kontak Dosen', icon: Phone },
     members: { label: 'Anggota Kelas', icon: Users },
     uts: { label: 'Zona Minggu UTS', icon: Flame },
-    submissions: { label: 'Rapikan Tugas & Kelompok', icon: Sparkles },
+    'member-tasks': { label: 'Cek Tugas', icon: CheckSquare },
+    submissions: { label: 'Rapikan Tugas', icon: Sparkles },
     logs: { label: 'Log Aktivitas', icon: History }
   };
 

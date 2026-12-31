@@ -8,7 +8,7 @@ test('only request materials and logs on the pages that display them', () => {
     assert.equal(classResource(path), null);
   }
   assert.equal(classResource('/class/a/files'), 'files');
-  assert.equal(classResource('/class/a/submissions/'), 'files');
+  assert.equal(classResource('/class/a/submissions/'), null);
   assert.equal(classResource('/class/a/logs'), 'logs');
 });
 

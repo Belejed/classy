@@ -26,7 +26,7 @@ import {
   Flame
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { isClassManager, canAccessSubmissionsManager, canAccessMemberTasks, normalizeRole } from '../utils/permissions';
+import { canDeleteAnything, canAccessSubmissionsManager, canAccessMemberTasks, normalizeRole } from '../utils/permissions';
 
 export default function ClassSidebar({
   currentClass,
@@ -141,7 +141,6 @@ export default function ClassSidebar({
 
   const role = currentClass?.userRole || 'student';
   const isOwner = currentClass?.ownerId === currentUser?.uid;
-  const isManager = isClassManager(role, isOwner);
   const canAccessSubmissions = canAccessSubmissionsManager(role, isOwner);
   const canAccessMemberProgress = canAccessMemberTasks(role, isOwner, currentClass, currentUser);
   const isUtsActive = Boolean(currentClass?.uts?.enabled);
@@ -162,7 +161,7 @@ export default function ClassSidebar({
     canViewAnalytics(role) && { id:'analytics',label:'Analitik Kelas',icon:ChartColumn },
     canAccessMemberProgress && { id: 'member-tasks', label: 'Cek Tugas Anggota', icon: ListTodo },
     canAccessSubmissions && { id: 'submissions', label: 'Rapikan Tugas', icon: Sparkles },
-    isManager && { id: 'logs', label: 'Log Aktivitas', icon: History },
+    canDeleteAnything(role,isOwner) && { id: 'logs', label: 'Log Aktivitas', icon: History },
   ].filter(Boolean);
   const uts = { id: 'uts', label: 'Persiapan UTS', icon: Flame };
 

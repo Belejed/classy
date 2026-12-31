@@ -2329,8 +2329,7 @@ export const dbService = {
         .limit(150);
 
       if (error) {
-        console.warn('Error fetching class activity logs:', error);
-        return [];
+        throw error;
       }
 
       return (data || []).map(row => {
@@ -2352,6 +2351,7 @@ export const dbService = {
           targetName: meta.targetName || '',
           details: meta.details || row.content || '',
           color: row.color || 'blue',
+          semester: row.semester,
           timestamp: row.updated_at
         };
       });
