@@ -1419,6 +1419,7 @@ export default function App() {
       {showProfileModal && (
         <Suspense fallback={null}>
           <UserProfileModal
+            tasks={tasks}
             currentUser={user}
             currentClass={currentClass}
             onClose={() => setShowProfileModal(false)}
@@ -1874,6 +1875,7 @@ function ClassWorkspace({
 
             {activeTab === 'members' && (
               <ClassMembers
+                onOpenProfile={onOpenProfile}
                 currentClass={currentClass}
                 currentUser={user}
                 onUpdateMemberRole={handleUpdateMemberRole}

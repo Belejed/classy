@@ -1,3 +1,4 @@
+import ProfileCard from './ProfileCard';
 import React, { useState, useRef, useEffect } from 'react';
 import { 
   Users, 
@@ -206,6 +207,7 @@ function MemberRoleDropdown({
 }
 
 export default function ClassMembers({
+  onOpenProfile,
   currentClass,
   currentUser,
   onUpdateMemberRole,
@@ -215,6 +217,7 @@ export default function ClassMembers({
   onUpdateClassSettings,
   onNavigateTab
 }) {
+  const [profileId, setProfileId] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('all'); // 'all' | 'pending' | 'komti' | 'vice_komti' | 'division_head' | 'lecturer' | 'student'
   const [sortBy, setSortBy] = useState('name_asc'); // 'name_asc' | 'name_desc' | 'role_hierarchy' | 'newest'
@@ -240,11 +243,15 @@ export default function ClassMembers({
 
   // Superadmin is in ghost mode (never displayed in member list or counted)
   const rawMembers = currentClass?.members || [];
-  const members = rawMembers.filter(m => m && m.role !== 'superadmin' && !isSuperAdminEmail(m.email));
+
   const myRole = currentClass?.userRole || 'student';
   const isOwner = currentClass?.ownerId === currentUser?.uid;
   const isManager = isClassManager(myRole, isOwner);
   const canKickMember = canDeleteAnything(myRole, isOwner);
+
+  const members = rawMembers.filter(m => m && m.role !== 'superadmin' && !isSuperAdminEmail(m.email))
+    .map(m => isManager || m.userId === currentUser?.uid ? m : {...m, email:'', phoneNumber:''});
+  const viewed = profileId && members.find(m => m.userId === profileId && m.status !== 'pending');
 
   // Separate pending join requests from approved members
   const pendingMembers = members.filter(m => m && m.status === 'pending');
@@ -613,6 +620,8 @@ export default function ClassMembers({
   return (
     <div className="space-y-4 sm:space-y-6 font-sans">
       
+      {viewed && <ProfileCard key={viewed.userId} room={currentClass}
+        member={{name:viewed.name,role:viewed.role,userId:viewed.userId}} onClose={()=>setProfileId(null)}/>}
       {/* 1. Header & Quick Toolbar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#E2E8F0]">
         <div>
@@ -1022,7 +1031,10 @@ export default function ClassMembers({
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
                       <h4 className="font-bold text-sm sm:text-base text-[#0F172A] truncate">
-                        {member.name || member.email?.split('@')[0]}
+                        <button disabled={isPendingMember || !member.userId} className="hover:underline"
+                          onClick={() => isMe ? onOpenProfile() : setProfileId(member.userId)}>
+                          {member.name || 'Mahasiswa'}
+                        </button>
                       </h4>
                       {isMe && (
                         <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-md bg-slate-900 text-white shadow-2xs">
@@ -1041,7 +1053,7 @@ export default function ClassMembers({
                       )}
                     </div>
 
-                    {/* Email and Phone with 1-Click Copy Shortcuts */}
+                    {(isManager || isMe) && (
                     <div className="flex items-center gap-2.5 sm:gap-4 text-xs text-[#64748B] flex-wrap mt-1">
                       
                       {/* Email pill with copy */}
@@ -1082,7 +1094,7 @@ export default function ClassMembers({
                         <span className="text-[11px] text-slate-400 italic">No. WA belum diisi</span>
                       )}
 
-                    </div>
+                    </div>)}
                   </div>
                 </div>
 
