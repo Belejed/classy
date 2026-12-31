@@ -58,3 +58,16 @@ export function revisionHistory(submissions, next) {
     ...(Array.isArray(previous.revisions) ? previous.revisions : [])
   ].slice(0, 20);
 }
+
+export function submissionUrl(value) {
+  const text = value.trim();
+  if (!text || /\s/.test(text)) return '';
+  if (/^[a-z][a-z0-9+.-]*:/i.test(text) && !/^https?:\/\//i.test(text)) return '';
+  try {
+    const url = new URL(/^https?:\/\//i.test(text) ? text : 'https://' + text);
+    if (!url.hostname.includes('.') || url.username || url.password) return '';
+    return url.href;
+  } catch {
+    return '';
+  }
+}
