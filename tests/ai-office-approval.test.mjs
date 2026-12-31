@@ -1,0 +1,22 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createProposal,reviewProposal} from '../lib/ai-office-approval.js';
+const now='2026-12-31T12:00:00Z';
+const proposal=createProposal({id:'p1',classId:'a',type:'task_create',payload:{title:'Test'},actorId:'agent',now});
+const actor={uid:'komti',classId:'a',canReview:true};
+const settings={enabled:true,permissions:{tasks:true}};
+const review=(overrides={})=>reviewProposal({proposal,actor,decision:'approved',now,settings,...overrides});
+test('proposal starts pending',()=>assert.equal(proposal.status,'pending'));
+test('approval produces audit event without mutating proposal',()=>{
+ const result=review();
+ assert.equal(result.proposal.status,'approved');
+ assert.equal(result.event.action,'proposal_approved');
+ assert.equal(result.proposal.revision,1);
+ assert.equal(proposal.status,'pending');
+});
+test('cross-class review denied',()=>assert.throws(()=>review({actor:{...actor,classId:'b'}}),/forbidden/));
+test('non-reviewer denied',()=>assert.throws(()=>review({actor:{...actor,canReview:false}}),/forbidden/));
+test('master switch blocks approval',()=>assert.throws(()=>review({settings:{...settings,enabled:false}}),/ai_disabled/));
+test('feature switch blocks approval',()=>assert.throws(()=>review({settings:{enabled:true,permissions:{tasks:false}}}),/ai_disabled/));
+test('rejection remains available while disabled',()=>assert.equal(review({decision:'rejected',settings:{enabled:false}}).proposal.status,'rejected'));
+test('duplicate review denied',()=>assert.throws(()=>review({proposal:review().proposal}),/not_pending/));
