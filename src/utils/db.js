@@ -1,3 +1,4 @@
+import { revisionHistory } from './taskStatus.js';
 import { SUPERADMIN_EMAILS } from './adminEmails.js';
 import { db, auth, isConfigured as isFirebaseConfigured } from '../firebase.js';
 import {
@@ -1599,7 +1600,7 @@ export const dbService = {
       };
     },
 
-    submit: async (taskId, { userId, userName, fileName, fileUrl, fileSize, files = [], isGroup = false, groupMembers = [], groupName = null }) => {
+    submit: async (taskId, { userId, userName, fileName, fileUrl, fileSize, files = [], isLink = false, isGroup = false, groupMembers = [], groupName = null }) => {
       const { data: existing, error: getErr } = await supabase.from('tasks').select('*').eq('id', taskId).maybeSingle();
       if (getErr || !existing) throw new Error('Tugas tidak ditemukan.');
 
@@ -1632,11 +1633,14 @@ export const dbService = {
         fileUrl: primaryFileUrl,
         fileSize: primaryFileSize,
         files: normalizedFiles,
+        isLink: Boolean(isLink),
         isGroup: Boolean(isGroup),
         groupName: groupName || null,
         groupMembers: Array.isArray(groupMembers) ? groupMembers : [],
         submittedAt: new Date().toISOString()
       };
+
+      newSubmission.revisions = revisionHistory(submissions, newSubmission);
 
       // Exclude previous submission from this user or any user in the group
       const memberUserIds = new Set([userId, ...newSubmission.groupMembers.map(m => m.userId)]);

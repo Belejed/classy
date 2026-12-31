@@ -1,3 +1,4 @@
+import { TimeLeft, PreviewFile, Receipt, ExportReport } from './SubmissionTools';
 import { isTaskOverdue, isSubmissionLate, isUserMatchingSubmission } from '../utils/taskStatus';
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { 
@@ -764,30 +765,16 @@ export default function ClassTasks({
       ? fileNames
       : filesToUpload.map((f) => fileName || f.name);
 
-    // Simulate steady progress increments while network request is flying
-    let currentFileIdx = 0;
-    const progressTimer = setInterval(() => {
-      setBackgroundUploads(prev => prev.map(u => {
-        if (u.id !== id || u.status !== 'uploading') return u;
-        const basePerFile = 90 / Math.max(totalFiles, 1);
-        const currentBase = currentFileIdx * basePerFile;
-        const inc = 2;
-        const next = Math.min(u.progress + inc, Math.floor(currentBase + basePerFile - 2));
-        return { ...u, progress: Math.max(u.progress, next) };
-      }));
-    }, 1000);
-
     try {
       const uploadedFiles = [];
 
       for (let i = 0; i < totalFiles; i++) {
-        currentFileIdx = i;
         const currentFile = filesToUpload[i];
         const currentName = namesToUse[i];
 
         setBackgroundUploads(prev => prev.map(u => {
           if (u.id !== id) return u;
-          const fileProgress = Math.floor((i / totalFiles) * 90);
+          const fileProgress = Math.floor(100 * i / (totalFiles + 1));
           return {
             ...u,
             progress: Math.max(u.progress, fileProgress),
@@ -807,6 +794,7 @@ export default function ClassTasks({
         });
 
         const fileUrl = driveRes.webViewLink || driveRes.previewUrl;
+        if (!fileUrl) throw new Error('Drive belum mengembalikan tautan berkas.');
         const finalFileSize = driveRes.fileSize || `${(currentFile.size / (1024 * 1024)).toFixed(2)} MB`;
         const fileId = extractDriveFileId(fileUrl);
 
@@ -818,7 +806,10 @@ export default function ClassTasks({
         });
       }
 
-      clearInterval(progressTimer);
+      setBackgroundUploads(prev => prev.map(u => u.id === id ? {
+        ...u, progress: Math.floor(100 * totalFiles / (totalFiles + 1)),
+        statusMessage: 'Menyimpan pengumpulan di Classy…'
+      } : u));
 
       const primaryFile = uploadedFiles[0] || {};
       const primaryFileName = primaryFile.name || fileName || '';
@@ -827,7 +818,7 @@ export default function ClassTasks({
         ? `${uploadedFiles.length} berkas (${((rawSize || 0) / (1024 * 1024)).toFixed(2)} MB)`
         : (primaryFile.size || `${((rawSize || 0) / (1024 * 1024)).toFixed(2)} MB`);
 
-      await onSubmitAssignment(taskId, {
+      const newSubItem = await onSubmitAssignment(taskId, {
         userId: currentUser.uid,
         userName: currentUser.displayName || 'Student',
         fileName: primaryFileName,
@@ -858,19 +849,6 @@ export default function ClassTasks({
         setDriveStatusMap(prev => ({ ...prev, ...newStatusEntries }));
       }
 
-      // Update selectedTask if currently opened
-      const newSubItem = {
-        userId: currentUser.uid,
-        userName: currentUser.displayName || 'Student',
-        fileName: primaryFileName,
-        fileUrl: primaryFileUrl,
-        fileSize: primaryFileSize,
-        files: uploadedFiles,
-        isGroup: isGroupSubmission,
-        groupName: groupName || null,
-        groupMembers: groupMembersList,
-        submittedAt: new Date().toISOString()
-      };
 
       const memberIds = new Set([currentUser.uid, ...(groupMembersList || []).map(m => m.userId)]);
 
@@ -916,7 +894,6 @@ export default function ClassTasks({
       }, 6000);
 
     } catch (err) {
-      clearInterval(progressTimer);
       console.error('Background upload failed:', err);
 
       if (pendingUploadStorageKey) {
@@ -957,7 +934,7 @@ export default function ClassTasks({
         }));
       } catch {}
     }
-    setBackgroundUploads(prev => prev.map(u => u.id === job.id ? { ...u, status: 'uploading', progress: 20, error: null } : u));
+    setBackgroundUploads(prev => prev.map(u => u.id === job.id ? { ...u, status: 'uploading', progress: 0, error: null } : u));
     runBackgroundUpload(job, taskObj, taskFolder);
   };
 
@@ -994,13 +971,7 @@ export default function ClassTasks({
         groupMembers: groupMembersList
       };
 
-      await onSubmitAssignment(selectedTask.id, newSubData);
-
-      // Optimistically update selectedTask in local state so modal updates immediately
-      const newSubItem = {
-        ...newSubData,
-        submittedAt: new Date().toISOString()
-      };
+      const newSubItem = await onSubmitAssignment(selectedTask.id, newSubData);
 
       const memberIds = new Set([currentUser.uid, ...(groupMembersList || []).map(m => m.userId)]);
 
@@ -1104,7 +1075,7 @@ export default function ClassTasks({
         groupMembers: groupMembersList
       };
 
-      await onSubmitAssignment(selectedTask.id, newSubData);
+      const newSubItem = await onSubmitAssignment(selectedTask.id, newSubData);
 
       // Asynchronously create a Google Drive shortcut in the task folder if the URL is a Google Drive/Docs/Sheets/Slides link
       const matchD = cleanUrl.match(/\/d\/([a-zA-Z0-9_-]+)/);
@@ -1126,11 +1097,6 @@ export default function ClassTasks({
           })
         }).catch(err => console.warn('Auto-create shortcut warning:', err));
       }
-
-      const newSubItem = {
-        ...newSubData,
-        submittedAt: new Date().toISOString()
-      };
 
       const memberIds = new Set([currentUser.uid, ...(groupMembersList || []).map(m => m.userId)]);
 
@@ -1161,8 +1127,8 @@ export default function ClassTasks({
     }
   };
 
-  const handleStageFiles = (e) => {
-    const selected = Array.from(e.target.files || []);
+  const handleStageFiles = files => {
+    const selected = Array.from(files || []);
     if (!selected.length) return;
 
     const maxBytes = 25 * 1024 * 1024; // 25 MB
@@ -1181,16 +1147,15 @@ export default function ClassTasks({
       toast.error(`${oversizedCount} berkas melebihi batas 25 MB dan tidak ditambahkan.`);
     }
 
-    if (valid.length > 0) {
-      setStagedSubmissionFiles(prev => {
-        const existingKeys = new Set(prev.map(f => `${f.name}_${f.size}`));
-        const newUnique = valid.filter(f => !existingKeys.has(`${f.name}_${f.size}`));
-        if (newUnique.length < valid.length) {
-          toast('Beberapa file duplikat dilewati.', { icon: 'ℹ️' });
-        }
-        return [...prev, ...newUnique];
-      });
-    }
+    const keys = new Set(stagedSubmissionFiles.map(f => [f.name,f.size,f.lastModified].join('_')));
+    const additions = valid.filter(file => {
+      const key = [file.name,file.size,file.lastModified].join('_');
+      if (keys.has(key)) return false;
+      keys.add(key);
+      return true;
+    });
+    if (additions.length < valid.length) toast('Berkas duplikat dilewati.');
+    if (additions.length) setStagedSubmissionFiles(prev => [...prev,...additions]);
 
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
@@ -1268,7 +1233,7 @@ export default function ClassTasks({
       rawFileName: filesToUpload[0].name,
       fileSize: initialFileSize,
       rawSize: totalBytes,
-      progress: 10,
+      progress: 0,
       status: 'uploading',
       statusMessage: filesToUpload.length > 1 
         ? `Menyiapkan pengunggahan ${filesToUpload.length} berkas...` 
@@ -1408,7 +1373,7 @@ export default function ClassTasks({
       <input
         type="file"
         ref={fileInputRef}
-        onChange={handleStageFiles}
+        onChange={e => handleStageFiles(e.target.files)}
         multiple
         className="hidden"
         style={{ display: 'none' }}
@@ -1822,7 +1787,10 @@ export default function ClassTasks({
 
             {/* Student Submission Action Area */}
             <div ref={submissionArea} tabIndex={-1} className="space-y-2 pt-2 border-t border-[#F1F5F9]">
-              <h4 className="font-bold text-xs text-[#0F172A]">Pengumpulan tugas</h4>
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <h4 className="font-bold text-sm">Pengumpulan tugas</h4>
+                {(!selectedTask.submissions?.some(s => isUserMatchingSubmission(s,currentUser)) || isResubmittingMode) && <TimeLeft task={selectedTask}/>}
+              </div>
 
               {(() => {
                 const userSub = selectedTask.submissions?.find(s => isUserMatchingSubmission(s, currentUser));
@@ -1840,7 +1808,7 @@ export default function ClassTasks({
                           <RefreshCw size={16} className="animate-spin text-indigo-600 shrink-0" />
                           <div className="min-w-0">
                             <h5 className="text-xs font-bold text-indigo-950 truncate">
-                              Berkas Sedang Diunggah ke Google Drive...
+                              Progres pengumpulan
                             </h5>
                             <p className="text-[11px] text-indigo-700 truncate mt-0.5 font-medium">
                               {activeUpload.statusMessage || 'Menyimpan berkas tugas ke folder Google Drive kelas...'}
@@ -2250,6 +2218,7 @@ export default function ClassTasks({
                                       <span className="truncate text-slate-700 font-medium flex-1">{file.name}</span>
                                       <div className="flex items-center gap-2 shrink-0">
                                         <span className="text-[10px] text-slate-400">{(file.size / 1024 / 1024).toFixed(2)} MB</span>
+                                        <PreviewFile key={file.lastModified} file={file}/>
                                         <button type="button" onClick={() => setStagedSubmissionFiles(prev => prev.filter((_, i) => i !== idx))} className="text-slate-400 hover:text-red-500 cursor-pointer transition-colors">
                                           <X size={12} />
                                         </button>
@@ -2308,7 +2277,7 @@ export default function ClassTasks({
                               }`}
                             >
                               <Upload size={14} className={submissionTab === 'file' ? 'text-indigo-600' : 'text-slate-400'} />
-                              <span>Unggah Berkas File</span>
+                              <span>Berkas</span>
                             </button>
                             <button
                               type="button"
@@ -2320,7 +2289,7 @@ export default function ClassTasks({
                               }`}
                             >
                               <Link2 size={14} className={submissionTab === 'link' ? 'text-indigo-600' : 'text-slate-400'} />
-                              <span>Kumpulkan Tautan / Link</span>
+                              <span>Tautan</span>
                             </button>
                           </div>
 
@@ -2427,14 +2396,12 @@ export default function ClassTasks({
                           <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2 text-left">
                             <div className="flex items-center justify-between gap-2">
                               <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="text-xs font-bold text-[#0F172A]">Auto-Rename Berkas</span>
-                                <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                                  Format Standar
-                                </span>
+                                <span className="text-xs font-bold text-[#0F172A]">Ganti nama berkas otomatis</span>
                               </div>
                               <label className="relative inline-flex items-center cursor-pointer shrink-0">
                                 <input 
                                   type="checkbox" 
+                                  aria-label="Ganti nama berkas otomatis"
                                   checked={autoRenameEnabled} 
                                   onChange={(e) => setAutoRenameEnabled(e.target.checked)}
                                   className="sr-only peer" 
@@ -2442,25 +2409,21 @@ export default function ClassTasks({
                                 <div className="w-8 h-4 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-[#0F172A]"></div>
                               </label>
                             </div>
-                            <p className="text-[10px] text-[#64748B] font-mono leading-relaxed break-all">
-                              {autoRenameEnabled ? (
-                                <span className="text-emerald-700 font-semibold block">
-                                  Format: {generateSubmissionFileName(
-                                    currentUser?.displayName,
-                                    selectedTask?.title,
-                                    stagedSubmissionFiles[0]?.name || 'dokumen.pdf',
-                                    isGroupTask ? (submissionGroupName.trim() || `${currentUser?.displayName || 'Kelompok'}_dkk`) : null,
-                                    stagedSubmissionFiles.length > 1 ? 0 : null,
-                                    stagedSubmissionFiles.length
-                                  )}
-                                  {stagedSubmissionFiles.length > 1 && ` (+${stagedSubmissionFiles.length - 1} berkas lainnya)`}
-                                </span>
-                              ) : (
-                                <span className="text-[#64748B]">Nama file asli akan tetap digunakan tanpa perubahan.</span>
-                              )}
-                            </p>
+
                           </div>
 
+                          <div className="space-y-3" onDragOver={e => e.preventDefault()} onDrop={e => {
+                            e.preventDefault();
+                            handleStageFiles(e.dataTransfer.files);
+                          }}>
+                          {stagedSubmissionFiles.length > 0 && (
+                            <div className="rounded-xl bg-indigo-50 p-3 mb-2 text-xs space-y-1 text-indigo-950">
+                              <strong>Periksa sebelum kirim</strong>
+                              <p>✓ {stagedSubmissionFiles.length} berkas sesuai batas ukuran</p>
+                              <p>{isGroupTask ? 'Kelompok · ' + (selectedGroupMemberIds.length + 1) + ' orang' : 'Individu · ' + currentUser.displayName}</p>
+                              <p>Pastikan isi berkas sesuai petunjuk tugas.</p>
+                            </div>
+                          )}
                           {stagedSubmissionFiles.length === 0 ? (
                             <div className="p-4 sm:p-6 rounded-2xl border-2 border-dashed border-[#CBD5E1] bg-[#F8FAFC] flex flex-col items-center justify-center text-center space-y-2.5">
                               <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center text-[#64748B]">
@@ -2470,10 +2433,7 @@ export default function ClassTasks({
                                 <p className="text-xs sm:text-sm font-bold text-[#0F172A]">
                                   {isGroupTask ? 'Pilih Berkas Tugas Kelompok' : 'Pilih Berkas Tugas Kamu'}
                                 </p>
-                                <p className="text-[11px] text-[#64748B]">
-                                  {isGroupTask 
-                                    ? `Bisa pilih lebih dari 1 file sekaligus (PDF, DOCX, ZIP, gambar, dll). Akan dikumpulkan atas nama Anda dan ${selectedGroupMemberIds.length} teman.` 
-                                    : 'Bisa pilih lebih dari 1 file sekaligus (PDF, DOCX, ZIP, gambar, dll).'}
+                                  <p className="text-xs text-slate-600">Seret berkas ke sini atau pilih dari perangkat. Maksimal 25 MB per berkas.
                                 </p>
                               </div>
                               <button
@@ -2488,11 +2448,9 @@ export default function ClassTasks({
                                 className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#0F172A] hover:bg-[#1E293B] text-white font-bold text-xs flex items-center justify-center gap-2 transition-colors shadow-2xs cursor-pointer disabled:opacity-50 min-h-[42px]"
                               >
                                 <Upload size={13} className={isSubmittingFile ? "animate-bounce" : ""} />
-                                <span>Pilih Berkas (Bisa Lebih Dari 1 File)</span>
-                              </button>
+                                <span>Pilih berkas</span></button>
                               <p className="text-[10px] text-[#94A3B8]">
-                                Berkas otomatis diunggah di latar belakang & tersinkron ke Google Drive
-                              </p>
+                                Berkas baru diunggah setelah kamu menekan Kumpulkan.</p>
                             </div>
                           ) : (
                             <div className="p-3.5 sm:p-4 rounded-2xl border border-slate-200 bg-slate-50/60 space-y-3 text-left">
@@ -2500,7 +2458,7 @@ export default function ClassTasks({
                                 <div className="flex items-center gap-1.5">
                                   <Paperclip size={14} className="text-[#0F172A]" />
                                   <span className="text-xs font-bold text-[#0F172A]">
-                                    Berkas Siap Dikumpulkan ({stagedSubmissionFiles.length})
+                                    Berkas ({stagedSubmissionFiles.length})
                                   </span>
                                   <span className="text-[10px] text-slate-500 font-medium">
                                     ({(stagedSubmissionFiles.reduce((sum, f) => sum + f.size, 0) / (1024 * 1024)).toFixed(2)} MB)
@@ -2517,7 +2475,7 @@ export default function ClassTasks({
                                 className="text-xs font-bold text-sky-600 hover:text-sky-800 hover:underline flex items-center gap-1 cursor-pointer"
                               >
                                 <Plus size={12} strokeWidth={2.5} />
-                                <span>Tambah File Lain</span>
+                                <span>Tambah</span>
                               </button>
                             </div>
 
@@ -2547,10 +2505,11 @@ export default function ClassTasks({
                                       </div>
                                       {autoRenameEnabled && (
                                         <span className="text-[10px] text-emerald-700 font-mono block truncate">
-                                          ↳ Rename: {projectedName}
+                                          ↳ {projectedName}
                                         </span>
                                       )}
                                     </div>
+                                    <PreviewFile key={file.lastModified} file={file}/>
                                     <button
                                       type="button"
                                       onClick={() => handleRemoveStagedFile(idx)}
@@ -2590,6 +2549,7 @@ export default function ClassTasks({
                             </div>
                           </div>
                         )}
+                        </div>
                         </div>
                       )}
                     </div>
@@ -2666,6 +2626,7 @@ export default function ClassTasks({
 
                 return (
                   <div className="p-3.5 sm:p-4 rounded-2xl bg-emerald-50/60 border-2 border-emerald-300 space-y-3 text-left shadow-2xs">
+                    <Receipt task={selectedTask} submission={userSub} user={currentUser}/>
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="text-xs font-bold text-emerald-900 flex items-center gap-1.5 bg-emerald-100/90 px-2.5 py-1 rounded-full border border-emerald-300">
@@ -2993,18 +2954,26 @@ export default function ClassTasks({
                           Monitor Pengumpulan Kelas
                         </h4>
                       </div>
-                      <a
-                        href="https://drive.google.com/drive/folders/1BK-P0mPQF9MSy0wsQ-tqNgVCXHXuCwmf"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-xs font-bold text-sky-600 hover:text-sky-800 hover:underline flex items-center gap-1"
-                      >
-                        <ExternalLink size={12} />
-                        <span>Buka Folder Drive</span>
-                      </a>
+                      <button className="text-xs font-bold text-indigo-800 flex items-center gap-1 shrink-0"
+                        onClick={async () => {
+                          const tab = window.open('about:blank', '_blank');
+                          if (!tab) return toast.error('Izinkan tab baru untuk membuka Drive.');
+                          tab.opener = null;
+                          try {
+                            const id = await ensureDriveTaskFolder(selectedTask.title, currentClass.name || 'M.Log B');
+                            if (!id) throw new Error();
+                            tab.location.replace('https://drive.google.com/drive/folders/' + encodeURIComponent(id));
+                          } catch {
+                            tab.close();
+                            toast.error('Folder tugas belum bisa dibuka.');
+                          }
+                        }}>
+                        <ExternalLink size={14}/> Folder tugas
+                      </button>
                     </div>
 
                     {/* Progress Bar */}
+                    <div className="mb-2"><ExportReport task={selectedTask} status={status}/></div>
                     <div className="bg-[#F8FAFC] border border-[#E2E8F0] p-2.5 sm:p-3 rounded-xl space-y-1.5">
                       <div className="flex items-center justify-between text-[11px] sm:text-xs">
                         <span className="text-[#64748B] font-medium">Progres Pengumpulan:</span>

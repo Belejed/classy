@@ -5,7 +5,7 @@ import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useNavigate, useParams, useLocation } from 'react-router-dom';
 import { Toaster, toast } from 'react-hot-toast';
 import { authService, dbService, isSuperAdmin, isClassBlocked } from './utils/db';
-import { moveFileToDriveTrash, moveFilesToDriveTrash, ensureDriveTaskFolder } from './utils/driveUpload';
+import { extractDriveFileId, moveFileToDriveTrash, moveFilesToDriveTrash, ensureDriveTaskFolder } from './utils/driveUpload';
 import { unlockBodyScroll } from './components/ModalPortal';
 import { Lock, ShieldCheck, Mail, ArrowLeft, ArrowRight, ShieldAlert, Copy, Check, Wrench } from 'lucide-react';
 
@@ -626,20 +626,13 @@ export default function App() {
     const currentTask = tasks?.find(t => t.id === taskId);
     const existingSub = currentTask?.submissions?.find(s => s.userId === submissionData.userId || s.groupMembers?.some(m => m.userId === submissionData.userId));
     
-    if (existingSub) {
-      const oldItems = [
-        ...(existingSub.files?.map(f => f.fileId || f.url) || []),
-        existingSub.fileId,
-        existingSub.fileUrl
-      ].filter(Boolean);
-
-      const newItems = new Set([
-        ...(submissionData.files?.map(f => f.fileId || f.url) || []),
-        submissionData.fileId,
-        submissionData.fileUrl
-      ].filter(Boolean));
-
-      const itemsToTrash = oldItems.filter(u => !newItems.has(u));
+    const sub = await dbService.tasks.submit(taskId, submissionData);
+    if (existingSub && !existingSub.isLink && existingSub.userId === submissionData.userId) {
+      const keep = new Set([sub.fileUrl, ...sub.files.map(f => f.url)].map(extractDriveFileId));
+      // Only remove uploads with a recorded Drive ID, never external links.
+      const itemsToTrash = (existingSub.files || [])
+        .filter(f => !f.isLink && f.fileId && !keep.has(f.fileId))
+        .map(f => f.fileId);
       if (itemsToTrash.length > 0) {
         try {
           await moveFilesToDriveTrash(itemsToTrash);
@@ -649,7 +642,6 @@ export default function App() {
       }
     }
 
-    const sub = await dbService.tasks.submit(taskId, submissionData);
     const refreshed = await dbService.tasks.list(currentClass.id);
     setTasks(refreshed);
 
