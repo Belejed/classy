@@ -1,3 +1,4 @@
+import {canViewAnalytics} from '../utils/analytics';
 import React, { useState, useRef, useEffect } from 'react';
 import { 
   ChevronDown, 
@@ -21,7 +22,7 @@ import {
   Sparkles,
   Dices,
   Network,
-  ListTodo,
+  ChartColumn, ListTodo,
   Flame
 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -158,6 +159,7 @@ export default function ClassSidebar({
     { id: 'forum', label: 'Tools Kelas', icon: Dices },
   ];
   const management = [
+    canViewAnalytics(role) && { id:'analytics',label:'Analitik Kelas',icon:ChartColumn },
     canAccessMemberProgress && { id: 'member-tasks', label: 'Cek Tugas Anggota', icon: ListTodo },
     canAccessSubmissions && { id: 'submissions', label: 'Rapikan Tugas', icon: Sparkles },
     isManager && { id: 'logs', label: 'Log Aktivitas', icon: History },

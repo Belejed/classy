@@ -1,3 +1,5 @@
+import { canViewAnalytics } from './utils/analytics';
+import { useUsage } from './utils/usage';
 import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useNavigate, useParams, useLocation } from 'react-router-dom';
 import { Toaster, toast } from 'react-hot-toast';
@@ -22,6 +24,7 @@ import ChangeTemporaryPasswordModal from './components/ChangeTemporaryPasswordMo
 import InputNimModal from './components/InputNimModal';
 import { setupIdleSessionWatcher, resetActivityEpoch, clearActivityEpoch } from './utils/sessionTimeout';
 
+const ClassAnalytics = lazy(() => import('./components/ClassAnalytics'));
 const ClassMembers = lazy(() => import('./components/ClassMembers'));
 const ClassUTS = lazy(() => import('./components/ClassUTS'));
 const ClassSchedule = lazy(() => import('./components/ClassSchedule'));
@@ -1516,7 +1519,10 @@ function ClassWorkspace({
   };
 
   const validTabs = ['dashboard', 'schedule', 'tasks', 'files', 'announcements', 'forum', 'structure', 'contacts', 'members', 'logs', 'submissions', 'member-tasks', 'uts'];
+  if (canViewAnalytics(currentClass?.userRole)) validTabs.push('analytics');
   const activeTab = validTabs.includes(tab) ? tab : 'dashboard';
+
+  useUsage(user?.uid,currentClass?.id === classId ? classId : null,activeTab);
 
   // Ensure currentClass matches the URL classId
   useEffect(() => {
@@ -1887,6 +1893,9 @@ function ClassWorkspace({
               />
             )}
 
+            {activeTab === 'analytics' && currentClass.id === classId && (
+              <ClassAnalytics key={classId + ':' + user.uid} classId={classId} uid={user.uid}/>
+            )}
             {activeTab === 'logs' && (
               <Suspense fallback={<DashboardSkeleton />}>
                 <ClassActivityLog

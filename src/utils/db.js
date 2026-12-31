@@ -1,3 +1,4 @@
+import { SUPERADMIN_EMAILS } from './adminEmails.js';
 import { db, auth, isConfigured as isFirebaseConfigured } from '../firebase.js';
 import {
   collection,
@@ -350,11 +351,7 @@ export const DEFAULT_NOTIFICATION_PREFERENCES = {
 };
 
 // --- SUPERADMIN CONFIGURATION (GHOST / STEALTH ROLE) ---
-export const SUPERADMIN_EMAILS = [
-  'exars.012@gmail.com',
-  'arya@exars.my.id'
-];
-
+export { SUPERADMIN_EMAILS };
 export const isSuperAdminEmail = (email) => {
   if (!email) return false;
   const clean = String(email).trim().toLowerCase();

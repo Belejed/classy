@@ -5,7 +5,7 @@ import {
   CheckSquare, 
   Folder, 
   Megaphone, 
-  Dices, Bell,
+  Dices, Bell, ChartColumn,
   Phone, 
   Users, 
   History, 
@@ -30,6 +30,7 @@ export default function ClassTopHeader({
 
   // Tab metadata
   const tabMeta = {
+    analytics: { label:'Analitik Kelas',icon:ChartColumn },
     dashboard: { label: 'Beranda', icon: LayoutDashboard },
     schedule: { label: 'Jadwal Kuliah', icon: Calendar },
     tasks: { label: 'Tugas & Deadline', icon: CheckSquare },

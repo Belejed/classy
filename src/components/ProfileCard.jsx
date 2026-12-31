@@ -1,3 +1,4 @@
+import { consentKey } from '../utils/usage';
 import React, {useEffect, useState} from 'react';
 import {doc, getDocFromServer, setDoc, deleteDoc} from 'firebase/firestore';
 import {ChartNoAxesColumn, LockKeyhole, Settings, Users, X, Eye, Pencil} from 'lucide-react';
@@ -168,6 +169,15 @@ export default function ProfileCard({user,room,tasks,member,onClose,onSettings,s
           <div>Email<p>{user.email}</p></div><div>WhatsApp<p>{user.phoneNumber || self?.phoneNumber || '—'}</p></div></div>
         </section>
       </>}
+      {privateView && !draft && room?.id && <section>
+        <h3>Privasi aktivitas</h3>
+        <label><input type="checkbox" defaultChecked={localStorage.getItem(consentKey(uid,room.id))==='yes'}
+          onChange={e=>{
+            localStorage.setItem(consentKey(uid,room.id),e.target.checked?'yes':'no');
+            window.dispatchEvent(new Event('classy-usage'));
+          }}/> Bagikan aktivitas di {room.name} dari perangkat ini</label>
+        <p>Komti dan Wakomti kelas ini dapat melihat nama, kunjungan, waktu aktif, dan terakhir aktif selama 30 hari. Durasi per fitur dicatat untuk ringkasan kelas. Matikan untuk menghentikan pencatatan berikutnya.</p>
+      </section>}
       {!privateView && <section><h3><Users size={17}/>Kelas bersama</h3>{room.name} · {room.academicPeriod}</section>}
     </div>
   </ModalPortal>;
