@@ -1,8 +1,6 @@
 import React, { useState, useRef, useMemo, useEffect } from 'react';
 import { 
   Folder, 
-  Search, 
-  Plus, 
   Upload, 
   Download, 
   ExternalLink, 
@@ -13,23 +11,17 @@ import {
   Code, 
   Trash2, 
   File, 
-  Eye, 
   ChevronRight, 
   ArrowLeft, 
   Check, 
-  Filter,
   Layers,
   FolderOpen,
   RefreshCw,
   UploadCloud,
   ChevronDown,
   ChevronUp,
-  BookOpen,
-  FolderPlus,
   CheckCircle2,
   AlertCircle,
-  Tag,
-  RotateCcw
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { uploadToGoogleDrive, checkDriveFiles, extractDriveFileId } from '../utils/driveUpload';
@@ -37,18 +29,9 @@ import { dbService } from '../utils/db';
 import { canManageFiles, canDeleteAnything, isClassManager } from '../utils/permissions';
 import ModalPortal from './ModalPortal';
 import ConfirmModal from './ConfirmModal';
-import EmptyState from './EmptyState';
-import CustomSelect from './CustomSelect';
-
-const CATEGORIES = ['All', 'Submission', 'Material', 'Assignments', 'Groups', 'Other'];
-
-const CATEGORY_OPTIONS = [
-  { value: 'Material', label: '📚 Materi Kuliah' },
-  { value: 'Assignments', label: '📝 Tugas Perkuliahan' },
-  { value: 'Submission', label: '📥 Pengumpulan Tugas' },
-  { value: 'Groups', label: '👥 Berkas Kelompok' },
-  { value: 'Other', label: '📁 Dokumen Lainnya' }
-];
+import {DirectorySearch} from './ClassDirectory';
+import {categories,folderOf,selectMaterials,countFolders} from '../utils/materialLibrary';
+import './materials.css';
 
 const FOLDER_PRESETS = [
   { label: 'Materi Kuliah', category: 'Material', icon: '📚' },
@@ -75,7 +58,7 @@ export default function ClassFiles({
   const [searchQuery, setSearchQuery] = useState('');
   
   // Preview Modal
-  const [selectedFile, setSelectedFile] = useState(null);
+  const [selectedId, setSelectedId] = useState(null);
   
   // In-app Delete Confirmation Modal
   const [fileToDelete, setFileToDelete] = useState(null);
@@ -90,13 +73,13 @@ export default function ClassFiles({
   const [isCustomCourse, setIsCustomCourse] = useState(false);
   const [isCustomFolder, setIsCustomFolder] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
-  const [isUploading, setIsUploading] = useState(false);
+  const [step,setStep] = useState(0);
   const [recentlyUploadedId, setRecentlyUploadedId] = useState(null);
   const [backgroundUploads, setBackgroundUploads] = useState([]);
   const [isWidgetExpanded, setIsWidgetExpanded] = useState(true);
   const fileInputRef = useRef(null);
   const [selectedFiles, setSelectedFiles] = useState([]);
-  const selectedFileObj = selectedFiles[0] || null;
+
 
   // Prevent accidental page refresh while files are actively uploading in background
   useEffect(() => {
@@ -112,46 +95,6 @@ export default function ClassFiles({
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [backgroundUploads]);
-
-  // Available courses dynamically gathered from schedules, tasks, files, and class defaults
-  const availableCourses = useMemo(() => {
-    const courseMap = new Map();
-    const addCourse = (raw) => {
-      if (!raw) return;
-      const clean = raw.trim().replace(/\s+/g, ' ');
-      if (!clean) return;
-      if (clean.toLowerCase() === 'umum' || clean.toLowerCase() === (currentClass?.name || '').toLowerCase()) return;
-      const key = clean.toLowerCase();
-      if (!courseMap.has(key)) {
-        courseMap.set(key, clean);
-      }
-    };
-
-    (schedules || []).forEach(s => addCourse(s.subject || s.title || s.course));
-    (tasks || []).forEach(t => addCourse(t.course));
-    (files || []).forEach(f => addCourse(f.course));
-
-    if (courseMap.size === 0) {
-      [
-        'Ekonomi Mikro',
-        'Matematika Ekonomi',
-        'Pengantar Akuntansi',
-        'Pengantar Bisnis dan Inovasi',
-        'Pengantar Logistik',
-        'Pengantar Transportasi',
-        'Pendidikan Pancasila',
-        'Prinsip - Prinsip Manajemen'
-      ].forEach(addCourse);
-    }
-    return Array.from(courseMap.values()).sort((a, b) => a.localeCompare(b, 'id'));
-  }, [schedules, tasks, files, currentClass?.name]);
-
-  // Set default course once available
-  useEffect(() => {
-    if (!uploadCourse && availableCourses.length > 0) {
-      setUploadCourse(availableCourses[0]);
-    }
-  }, [availableCourses, uploadCourse]);
 
   const role = currentClass?.userRole;
   const isOwner = currentClass?.ownerId === currentUser?.uid;
@@ -186,91 +129,47 @@ export default function ClassFiles({
     });
   }, [files, isManager, currentUser?.uid, currentUser?.email, currentUser?.displayName]);
 
-  // Count files per course for chips and badges
-  const courseCountMap = useMemo(() => {
-    const counts = {};
-    visibleFiles.forEach(f => {
-      const c = (f.course || '').trim().toLowerCase();
-      if (c) {
-        counts[c] = (counts[c] || 0) + 1;
+  // Available courses dynamically gathered from schedules, tasks, files, and class defaults
+  const availableCourses = useMemo(() => {
+    const courseMap = new Map();
+    const addCourse = (raw) => {
+      if (!raw) return;
+      const clean = raw.trim().replace(/\s+/g, ' ');
+      if (!clean) return;
+      if (clean.toLowerCase() === 'umum' || clean.toLowerCase() === (currentClass?.name || '').toLowerCase()) return;
+      const key = clean.toLowerCase();
+      if (!courseMap.has(key)) {
+        courseMap.set(key, clean);
       }
-    });
-    return counts;
-  }, [visibleFiles]);
+    };
 
-  // Options for course filter CustomSelect
-  const courseSelectOptions = useMemo(() => {
-    return [
-      { value: 'all', label: 'Semua Mata Kuliah' },
-      ...availableCourses.map(course => {
-        const count = courseCountMap[course.toLowerCase()] || 0;
-        return {
-          value: course,
-          label: course,
-          subtitle: count > 0 ? `${count} berkas` : undefined
-        };
-      })
-    ];
-  }, [availableCourses, courseCountMap]);
+    (schedules || []).forEach(s => addCourse(s.subject || s.title || s.course));
+    (tasks || []).forEach(t => addCourse(t.course));
+    visibleFiles.forEach(f => addCourse(f.course));
 
-  // Group files by Folder
-  const folderStats = useMemo(() => {
-    const map = new Map();
-    visibleFiles.forEach(f => {
-      // If course filter is applied, only show folders containing that course's files
-      if (selectedCourse !== 'all' && (f.course || '').toLowerCase() !== selectedCourse.toLowerCase()) {
-        return;
-      }
+    return ['Umum',...Array.from(courseMap.values()).sort((a,b)=>a.localeCompare(b,'id'))];
+  },[schedules,tasks,visibleFiles,currentClass?.name]);
 
-      const folderName = f.folder || f.groupName || (f.category === 'Submission' ? 'Tugas Perkuliahan' : 'Materi Kuliah');
-      if (!map.has(folderName)) {
-        map.set(folderName, {
-          name: folderName,
-          count: 0,
-          category: f.category || 'Material',
-          latestDate: f.createdAt,
-          files: []
-        });
-      }
-      const entry = map.get(folderName);
-      entry.count += 1;
-      entry.files.push(f);
-      if (new Date(f.createdAt) > new Date(entry.latestDate)) {
-        entry.latestDate = f.createdAt;
-      }
-    });
-    return Array.from(map.values());
-  }, [visibleFiles, selectedCourse]);
-
-  // Filtered files based on active folder, course, category, and search query
-  const filteredFiles = useMemo(() => {
-    return visibleFiles.filter(f => {
-      const folderName = f.folder || f.groupName || (f.category === 'Submission' ? 'Tugas Perkuliahan' : 'Materi Kuliah');
-      
-      // If viewing inside a specific folder
-      if (activeFolder && folderName !== activeFolder) {
-        return false;
-      }
-
-      // Course filter
-      const matchesCourse = selectedCourse === 'all' || 
-                            (f.course || '').toLowerCase() === selectedCourse.toLowerCase();
-
-      // Category filter (only if not inside a specific folder or if category is selected)
-      const matchesCategory = selectedCategory === 'All' || f.category?.toLowerCase() === selectedCategory.toLowerCase();
-
-      // Search query
-      const matchesSearch = (f.name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-                            (f.course || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-                            (f.uploadedBy || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-                            folderName.toLowerCase().includes(searchQuery.toLowerCase());
-
-      return matchesCourse && matchesCategory && matchesSearch;
-    });
-  }, [visibleFiles, activeFolder, selectedCourse, selectedCategory, searchQuery]);
+  const [expanded,setExpanded] = useState(false);
+  const [order,setOrder] = useState('date');
+  const filteredFiles = useMemo(()=>selectMaterials(visibleFiles,{
+    folder:activeFolder, course:selectedCourse, category:selectedCategory, query:searchQuery, order
+  }),[visibleFiles,activeFolder,selectedCourse,selectedCategory,searchQuery,order]);
+  const folders = useMemo(()=>countFolders(filteredFiles),[filteredFiles]);
+  const folderOptions = useMemo(()=>[...new Set([...FOLDER_PRESETS.map(p=>p.label),...visibleFiles.map(folderOf)])],[visibleFiles]);
+  const root = viewMode==='folders' && !activeFolder && !searchQuery.trim();
+  const hasFilters = searchQuery || selectedCategory!=='All' || selectedCourse!=='all';
+  const selectedFile = selectedId == null ? null : filteredFiles.find(file=>file.id===selectedId);
+  const index = selectedFile ? filteredFiles.indexOf(selectedFile) : -1;
+  const ready = selectedFiles.length>0 && (selectedFiles.length>1 || uploadName.trim()) && uploadCourse.trim() && uploadFolder.trim();
+  const reset = ()=>{
+    setSelectedCourse('all');
+    setSelectedCategory('All');
+    setSearchQuery('');
+  };
 
   const getFileExtension = (name = '', type = '') => {
-    return (name.split('.').pop() || type || '').toLowerCase();
+    return ((name.includes('.') && name.split('.').pop()) || type || '').toLowerCase();
   };
 
   const getFileIcon = (type = '', name = '') => {
@@ -285,20 +184,14 @@ export default function ClassFiles({
   const handleOpenUpload = (folderOverride) => {
     const targetFolder = folderOverride || activeFolder || 'Materi Kuliah';
     setUploadFolder(targetFolder);
-    if (targetFolder === 'Materi Kuliah' || targetFolder === 'Pedoman & Silabus') {
-      setUploadCategory('Material');
-    } else if (targetFolder.startsWith('Tugas:') || targetFolder === 'Tugas Perkuliahan') {
-      setUploadCategory('Assignments');
-    }
-
-    if (!uploadCourse && availableCourses.length > 0) {
-      setUploadCourse(availableCourses[0]);
-    }
+    setUploadCategory(FOLDER_PRESETS.find(p=>p.label===targetFolder)?.category || (targetFolder.startsWith('Tugas:')?'Assignments':'Material'));
+    setUploadCourse(selectedCourse==='all'?'Umum':selectedCourse);
+    setStep(0);
     setShowUploadModal(true);
   };
 
   const handleCloseUploadModal = () => {
-    if (isUploading) return;
+
     setShowUploadModal(false);
     setSelectedFiles([]);
     setUploadName('');
@@ -331,7 +224,12 @@ export default function ClassFiles({
     if (valid.length > 0) {
       setSelectedFiles(prev => {
         const existingKeys = new Set(prev.map(f => `${f.name}_${f.size}`));
-        const newUnique = valid.filter(f => !existingKeys.has(`${f.name}_${f.size}`));
+        const newUnique = valid.filter(f => {
+          const key = f.name+'_'+f.size;
+          if (existingKeys.has(key)) return false;
+          existingKeys.add(key);
+          return true;
+        });
         if (newUnique.length < valid.length) {
           toast('Beberapa berkas duplikat dilewati.', { icon: 'ℹ️' });
         }
@@ -344,7 +242,7 @@ export default function ClassFiles({
 
       // Auto-detect course from first valid file if not custom
       const first = valid[0];
-      if (first) {
+      if (first && !selectedFiles.length && !isCustomCourse && uploadCourse==='Umum') {
         const lowerName = first.name.toLowerCase();
         for (const c of availableCourses) {
           const lowerC = c.toLowerCase();
@@ -421,7 +319,8 @@ export default function ClassFiles({
       } catch (driveErr) {
         console.warn('Google Drive fallback to local encoding:', driveErr);
         const reader = new FileReader();
-        fileUrl = await new Promise((resolve) => {
+        fileUrl = await new Promise((resolve,reject) => {
+          reader.onerror = ()=>reject(new Error("Berkas tidak dapat dibaca."));
           reader.onload = () => resolve(reader.result);
           reader.readAsDataURL(fileObj);
         });
@@ -440,7 +339,7 @@ export default function ClassFiles({
         course: finalCourse,
         uploadedBy: currentUser?.displayName || 'Member',
         fileSize,
-        fileType: fileName.split('.').pop()?.toLowerCase() || 'pdf',
+        fileType: fileObj.name.split('.').pop()?.toLowerCase() || 'pdf',
         storageUrl: fileUrl,
         driveFileId
       });
@@ -450,10 +349,10 @@ export default function ClassFiles({
       setTimeout(() => setRecentlyUploadedId(null), 15000);
 
       setBackgroundUploads(prev => prev.map(u => 
-        u.id === id ? { ...u, progress: 100, status: 'completed', statusMessage: 'Berhasil diunggah ke Drive!' } : u
+        u.id === id ? { ...u, progress: 100, status: 'completed', statusMessage: 'Tersimpan di kelas' } : u
       ));
 
-      toast.success(`🎉 Berkas "${fileName}" berhasil tersimpan di Google Drive!`, { id: `file-done-${id}`, duration: 5000 });
+      toast.success(`🎉 Berkas "${fileName}" tersimpan di kelas!`, { id: `file-done-${id}`, duration: 5000 });
 
       // Automatically clean up finished job after 8 seconds
       setTimeout(() => {
@@ -576,16 +475,8 @@ export default function ClassFiles({
         }
       }
 
-      const opened = window.open(targetUrl, '_blank', 'noopener,noreferrer');
-      if (!opened) {
-        const link = document.createElement('a');
-        link.href = targetUrl;
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-      }
+      window.open(targetUrl, '_blank', 'noopener,noreferrer');
+      if (targetUrl.startsWith('blob:')) setTimeout(()=>URL.revokeObjectURL(targetUrl),60000);
     } catch (err) {
       console.error('Error opening file in new tab:', err);
       toast.error('Gagal membuka berkas di tab baru.');
@@ -593,16 +484,10 @@ export default function ClassFiles({
   };
 
   // Synchronize file names with Google Drive
-  const handleSyncDriveFiles = async (silent = false) => {
+  const handleSyncDriveFiles = async (silent = false, folder = activeFolder) => {
     if (!currentClass?.id || isSyncing) return;
 
-    // Filter target files to check: if inside activeFolder, check files in active folder; otherwise all visibleFiles
-    const targetFiles = activeFolder
-      ? visibleFiles.filter(f => {
-          const folderName = f.folder || f.groupName || (f.category === 'Submission' ? 'Tugas Perkuliahan' : 'Materi Kuliah');
-          return folderName === activeFolder;
-        })
-      : visibleFiles;
+    const targetFiles = folder ? visibleFiles.filter(file=>folderOf(file)===folder) : visibleFiles;
 
     const fileMap = {};
     targetFiles.forEach(f => {
@@ -654,13 +539,6 @@ export default function ClassFiles({
       if (!silent) setIsSyncing(false);
     }
   };
-
-  // Auto-sync silently when opening a folder
-  useEffect(() => {
-    if (activeFolder) {
-      handleSyncDriveFiles(true);
-    }
-  }, [activeFolder]);
 
   const handleDownload = (file) => {
     if (!file?.storageUrl) {
@@ -716,7 +594,7 @@ export default function ClassFiles({
     toast.loading('Menghapus berkas...', { id: 'delete-file' });
     try {
       await onDeleteFile(fileToDelete.id, fileToDelete);
-      setSelectedFile(null);
+      setSelectedId(null);
       setFileToDelete(null);
       toast.success('Berkas berhasil dihapus', { id: 'delete-file' });
     } catch {
@@ -727,83 +605,26 @@ export default function ClassFiles({
   };
 
   // Render Preview Canvas according to format
+  const pdfData = selectedFile?.storageUrl?.startsWith('data:application/pdf') ? selectedFile.storageUrl : null;
+  const [pdfUrl,setPdfUrl] = useState(null);
+  useEffect(()=>{
+    if (!pdfData) { setPdfUrl(null); return; }
+    const blob = dataUrlToBlob(pdfData);
+    if (!blob) { setPdfUrl({source:pdfData,url:null}); return; }
+    const url = URL.createObjectURL(blob);
+    setPdfUrl({source:pdfData,url});
+    return ()=>URL.revokeObjectURL(url);
+  },[pdfData]);
+
   const renderFilePreview = (file) => {
-    if (!file.storageUrl) {
-      return (
-        <div className="py-16 text-center space-y-2 bg-[#F8FAFC] rounded-2xl border border-dashed border-[#CBD5E1]">
-          <File size={40} className="mx-auto text-[#94A3B8]" />
-          <p className="text-xs font-semibold text-[#0F172A]">Preview tidak tersedia untuk berkas ini.</p>
-          <p className="text-[11px] text-[#64748B]">Silakan gunakan tombol Unduh Berkas di bawah.</p>
-        </div>
-      );
-    }
-
-    // Google Drive Embedded Viewer
-    const driveMatch = file.storageUrl.match(/\/d\/([a-zA-Z0-9_-]+)/);
-    if (driveMatch) {
-      const driveId = driveMatch[1];
-      return (
-        <div className="w-full h-[550px] rounded-2xl border border-[#CBD5E1] overflow-hidden bg-slate-900 shadow-inner flex flex-col">
-          <div className="bg-[#0F172A] px-3.5 py-2 flex items-center justify-between text-xs text-slate-300 border-b border-slate-800 shrink-0">
-            <div className="flex items-center gap-2 truncate">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0 animate-pulse"></span>
-              <span className="font-semibold text-white truncate text-[11px]">{file.name}</span>
-              <span className="text-[10px] font-bold text-sky-400 bg-sky-950/80 px-2 py-0.5 rounded-md border border-sky-800/60 shrink-0">
-                Google Drive
-              </span>
-            </div>
-            <a
-              href={file.storageUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-[11px] font-bold text-sky-400 hover:text-sky-300 hover:underline flex items-center gap-1 shrink-0 ml-2"
-            >
-              <ExternalLink size={12} />
-              <span>Buka di Google Drive</span>
-            </a>
-          </div>
-          <iframe
-            src={`https://drive.google.com/file/d/${driveId}/preview`}
-            title={file.name}
-            className="w-full flex-1 border-0 bg-white"
-            allow="autoplay"
-          />
-        </div>
-      );
-    }
-
-    const ext = getFileExtension(file.name, file.fileType);
-
-    // 1. PDF Preview via iframe
-    if (ext === 'pdf' || file.storageUrl.startsWith('data:application/pdf')) {
-      let previewUrl = file.storageUrl;
-      if (file.storageUrl.startsWith('data:')) {
-        const blob = dataUrlToBlob(file.storageUrl);
-        if (blob) {
-          previewUrl = URL.createObjectURL(blob);
-        }
-      }
-
-      return (
-        <div className="w-full h-[540px] rounded-2xl border border-[#E2E8F0] overflow-hidden bg-slate-100 shadow-inner flex flex-col">
-          <div className="bg-slate-100 px-3 py-1.5 flex items-center justify-between text-xs text-slate-700 border-b border-slate-200 shrink-0">
-            <span className="font-semibold truncate text-[11px]">{file.name}</span>
-            <button
-              type="button"
-              onClick={() => handleOpenNewTab(file)}
-              className="text-[11px] font-bold text-blue-700 hover:text-blue-900 hover:underline flex items-center gap-1 cursor-pointer"
-            >
-              <ExternalLink size={12} />
-              <span>Buka di Tab Baru</span>
-            </button>
-          </div>
-          <iframe
-            src={previewUrl}
-            title={file.name}
-            className="w-full flex-1 border-0"
-          />
-        </div>
-      );
+    if (!file.storageUrl) return <p className="cd-empty">Tautan berkas belum tersedia.</p>;
+    const driveId = file.driveFileId || (/^https?:\/\/(drive|docs)\.google\.com\//i.test(file.storageUrl) && extractDriveFileId(file.storageUrl));
+    if (driveId) return <iframe title={file.name} src={`https://drive.google.com/file/d/${driveId}/preview`}/>;
+    const ext = getFileExtension(file.name,file.fileType);
+    if (pdfData || (ext==='pdf' && /^https?:/.test(file.storageUrl))) {
+      if (pdfData && pdfUrl?.source===pdfData && !pdfUrl.url) return <p className="cd-empty">PDF tidak dapat dibaca. Coba unduh berkas.</p>;
+      const url = pdfData ? (pdfUrl?.source===pdfData && pdfUrl.url) : file.storageUrl;
+      return url ? <iframe title={file.name} src={url}/> : <p>Menyiapkan PDF…</p>;
     }
 
     // 2. Image Preview
@@ -824,9 +645,9 @@ export default function ClassFiles({
       if (file.storageUrl.startsWith('data:')) {
         try {
           const base64Content = file.storageUrl.split(',')[1];
-          const decodedText = atob(base64Content);
+          const decodedText = new TextDecoder().decode(Uint8Array.from(atob(base64Content),c=>c.charCodeAt(0)));
           return (
-            <div className="w-full max-h-[480px] overflow-auto p-4 rounded-2xl bg-[#0F172A] text-slate-100 font-mono text-xs shadow-inner">
+            <div className="w-full max-h-[480px] overflow-auto p-4 rounded-2xl bg-[#0F172A] text-slate-100 font-mono text-sm leading-relaxed shadow-inner">
               <pre className="whitespace-pre-wrap">{decodedText}</pre>
             </div>
           );
@@ -854,795 +675,179 @@ export default function ClassFiles({
   };
 
   return (
-    <div className="space-y-6 font-sans">
-      
-      {/* Header & Controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#E2E8F0]">
-        <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-xl font-bold tracking-tight text-[#0F172A]">Class Files & Library</h2>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
-              {visibleFiles.length} Berkas
-            </span>
-          </div>
-          <p className="text-xs text-[#64748B]">
-            Penyimpanan terpusat untuk berkas tugas mahasiswa, slide materi dosen, dan modul kuliah.
-          </p>
-        </div>
-
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
-          {/* View Mode Toggle: Folders vs All Files */}
-          <div className="flex items-center p-1 rounded-xl bg-white border border-[#CBD5E1] text-xs font-semibold shadow-2xs">
-            <button
-              onClick={() => {
-                setViewMode('folders');
-                setActiveFolder(null);
-              }}
-              className={`flex-1 sm:flex-initial flex items-center justify-center gap-1 px-3 py-1.5 sm:py-1 rounded-lg transition-colors ${
-                viewMode === 'folders' && !activeFolder ? 'bg-[#0F172A] text-white' : 'text-[#64748B] hover:text-[#0F172A]'
-              }`}
-            >
-              <Folder size={12} />
-              <span>Direktori Folder</span>
-            </button>
-            <button
-              onClick={() => {
-                setViewMode('all');
-                setActiveFolder(null);
-              }}
-              className={`flex-1 sm:flex-initial flex items-center justify-center gap-1 px-3 py-1.5 sm:py-1 rounded-lg transition-colors ${
-                viewMode === 'all' ? 'bg-[#0F172A] text-white' : 'text-[#64748B] hover:text-[#0F172A]'
-              }`}
-            >
-              <Layers size={12} />
-              <span>Semua Berkas</span>
-            </button>
-          </div>
-
-          <button
-            onClick={() => handleSyncDriveFiles(false)}
-            disabled={isSyncing}
-            className="flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#0F172A] text-xs font-semibold shadow-2xs transition-colors shrink-0 disabled:opacity-50 min-h-[38px] cursor-pointer"
-            title="Sinkronkan nama berkas jika baru saja di-rename di Google Drive"
-          >
-            <RefreshCw size={13} className={isSyncing ? 'animate-spin text-indigo-600' : 'text-slate-600'} />
-            <span className="hidden sm:inline">{isSyncing ? 'Menyinkronkan...' : 'Sinkronkan Drive'}</span>
+    <div className="cd-page mat-library">
+      <header className="cd-heading">
+        <div><h1>Materi kuliah</h1><p>{currentClass?.name} · {visibleFiles.length} berkas</p></div>
+        <div className="mat-actions">
+          <button className="cd-link" onClick={()=>handleSyncDriveFiles(false)} disabled={isSyncing} title="Sinkronkan nama berkas dengan Google Drive">
+            <RefreshCw size={15} className={isSyncing?'animate-spin':''}/>Sinkronkan
           </button>
-
-          {canUpload && (
-            <button
-              onClick={() => handleOpenUpload()}
-              className="flex items-center justify-center gap-1.5 px-3.5 py-2 sm:py-1.5 rounded-xl bg-[#0F172A] text-white text-xs font-semibold hover:bg-[#1E293B] shadow-2xs transition-colors shrink-0 cursor-pointer min-h-[38px]"
-            >
-              <Upload size={13} />
-              <span>Upload Berkas</span>
-            </button>
-          )}
+          {canUpload && <button className="cd-primary" onClick={()=>handleOpenUpload()}><Upload size={16}/>Unggah</button>}
         </div>
-      </div>
-
-      {/* Breadcrumbs Navigation when inside a folder */}
-      {activeFolder && (
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between p-3 rounded-2xl bg-white border border-[#E2E8F0] shadow-2xs gap-2">
-          <div className="flex items-center gap-2 text-xs min-w-0">
-            <button
-              onClick={() => setActiveFolder(null)}
-              className="text-[#64748B] hover:text-[#0F172A] font-semibold flex items-center gap-1 shrink-0"
-            >
-              <ArrowLeft size={14} />
-              <span>Semua Folder</span>
-            </button>
-            <ChevronRight size={13} className="text-[#CBD5E1] shrink-0" />
-            <span className="font-bold text-[#0F172A] flex items-center gap-1.5 truncate">
-              <FolderOpen size={15} className="text-amber-500 shrink-0" />
-              <span className="truncate">{activeFolder}</span>
-            </span>
-            <span className="text-[10px] text-[#94A3B8] font-mono shrink-0">
-              ({filteredFiles.length} berkas)
-            </span>
-          </div>
-
-          <div className="flex items-center justify-end gap-2 shrink-0">
-            <button
-              onClick={() => handleSyncDriveFiles(false)}
-              disabled={isSyncing}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 shadow-2xs transition-all disabled:opacity-50 cursor-pointer"
-              title="Periksa dan perbarui nama berkas jika baru saja di-rename langsung di Google Drive"
-            >
-              <RefreshCw size={12} className={isSyncing ? 'animate-spin' : ''} />
-              <span>{isSyncing ? 'Menyinkronkan...' : 'Sinkronkan Drive'}</span>
-            </button>
-
-            <button
-              onClick={() => setActiveFolder(null)}
-              className="text-[11px] font-semibold text-[#0F172A] hover:underline px-1 py-1 cursor-pointer"
-            >
-              Tutup Folder
-            </button>
-          </div>
+      </header>
+      <section className="mat-filters">
+        <DirectorySearch label={activeFolder?'Cari dalam folder':'Cari berkas, folder, atau dosen'} value={searchQuery} onChange={setSearchQuery}/>
+        <select aria-label="Mata kuliah" value={selectedCourse} onChange={e=>setSelectedCourse(e.target.value)}>
+          <option value="all">Semua mata kuliah</option>
+          {availableCourses.map(c=><option key={c}>{c}</option>)}
+        </select>
+        <select aria-label="Urutkan" value={order} onChange={e=>setOrder(e.target.value)}>
+          <option value="date">Terbaru</option><option value="name">Nama A–Z</option>
+        </select>
+        <div className="cd-pills">{Object.entries(categories).map(([key,label])=>
+          <button key={key} aria-pressed={key===selectedCategory} onClick={()=>setSelectedCategory(key)}>{label}</button>)}
+          {hasFilters && <button className="mat-reset" onClick={reset}>Reset filter</button>}
         </div>
-      )}
+      </section>
+      {activeFolder ? <div className="mat-line">
+        <button className="cd-link" onClick={()=>{setActiveFolder(null);setSearchQuery('');}}><ArrowLeft size={16}/>Semua folder</button>
+        <h2>{activeFolder}</h2>
+      </div> : !searchQuery.trim() && <div className="mat-line">
+        <div className="cd-pills">
+          <button aria-pressed={root} onClick={()=>setViewMode('folders')}><FolderOpen size={16}/>Folder</button>
+          <button aria-pressed={!root} onClick={()=>setViewMode('all')}><Layers size={16}/>Semua berkas</button>
+        </div>
+      </div>}
+      {root && folders.length>0 && <div className="mat-folders">
+        {(expanded?folders:folders.slice(0,4)).map(([name,count])=><button key={name} onClick={()=>{setActiveFolder(name);handleSyncDriveFiles(true,name);}}>
+          <Folder size={24} fill="currentColor"/><span>{name}<small>{count} berkas</small></span><ChevronRight size={16}/>
+        </button>)}
+      </div>}
+      {root && folders.length>4 && <button className="cd-link mx-auto" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>
+        {expanded?'Ringkas folder':'Lihat semua folder ('+folders.length+')'}
+        {expanded?<ChevronUp size={16}/>:<ChevronDown size={16}/>}
+      </button>}
+      <section className="mat-list">
+        <div className="mat-line">
+          <h2 aria-live="polite">{root ? (order==='date'?'Berkas terbaru':'Berkas A–Z') : searchQuery.trim()?'Hasil pencarian':'Berkas'} · {filteredFiles.length}</h2>
+          {root && filteredFiles.length>5 && <button className="cd-link" onClick={()=>setViewMode('all')}>Lihat semua <ChevronRight size={15}/></button>}
+        </div>
+        {(root?filteredFiles.slice(0,5):filteredFiles).map(file=>{
+          const date = new Date(file.createdAt);
+          const mine = (currentUser?.uid && file.userId===currentUser.uid) || (file.uploadedBy && [currentUser?.displayName,currentUser?.email].includes(file.uploadedBy));
+          return <article key={file.id} className="mat-row">
+            <button className="mat-open" onClick={()=>setSelectedId(file.id)} aria-label={'Pratinjau '+file.name}>
+              <span className="mat-icon">{getFileIcon(file.fileType,file.name)}</span>
+              <span><strong>{file.name}</strong>
+                <small>{[file.course,!activeFolder && folderOf(file),mine?'Saya':file.uploadedBy].filter(Boolean).join(' · ')}</small>
+                {recentlyUploadedId && [file.id,file.name].includes(recentlyUploadedId) && <em>Baru diunggah</em>}
+              </span>
+              <span className="mat-meta">
+                <span data-kind={file.category}>{categories[file.category] || 'Lainnya'}</span>
+                <small>{[file.fileSize,Number.isFinite(date.valueOf()) && date.toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'})].filter(Boolean).join(' · ')}</small>
+              </span>
+            </button>
+            <button className="mat-download" disabled={!file.storageUrl} title="Unduh" aria-label={'Unduh '+file.name} onClick={()=>handleDownload(file)}><Download size={18}/></button>
+          </article>;
+        })}
+        {!filteredFiles.length && <div className="cd-empty"><FolderOpen size={32}/>
+          {hasFilters?'Tidak ada berkas yang cocok.':'Belum ada berkas di sini.'}
+          {hasFilters && <button className="cd-link" onClick={reset}>Hapus filter</button>}
+        </div>}
+      </section>
 
-      {/* Search & Filter Bar */}
-      <div className="space-y-3">
-        <div className="flex flex-col sm:flex-row gap-2.5">
-          <div className="relative flex-1">
-            <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#94A3B8]" />
-            <input
-              type="text"
-              placeholder={activeFolder ? `Cari berkas di dalam ${activeFolder}...` : "Cari berkas berdasarkan nama, tugas, MK, atau pengunggah..."}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-8 py-2.5 rounded-xl bg-white border border-[#E2E8F0] text-xs text-[#0F172A] focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/10 shadow-2xs"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
-              >
-                <X size={14} />
+      {selectedFile && !fileToDelete && <ModalPortal onClose={()=>setSelectedId(null)} maxWidth="max-w-5xl">
+        <div className="mat-dialog mat-reader">
+          <header><div><small>{selectedFile.course || folderOf(selectedFile)}</small><h2>{selectedFile.name}</h2>
+            <small>{[selectedFile.uploadedBy,selectedFile.fileSize,folderOf(selectedFile)].filter(Boolean).join(' · ')}</small>
+          </div><button aria-label="Tutup" onClick={()=>setSelectedId(null)}><X size={19}/></button></header>
+          <div className="mat-canvas" key={selectedFile.id}>{renderFilePreview(selectedFile)}</div>
+          <footer>
+            <div className="mat-actions">
+              <button aria-label="Berkas sebelumnya" disabled={index<=0} onClick={()=>setSelectedId(filteredFiles[index-1].id)}><ArrowLeft size={17}/></button>
+              <span>{index+1} / {filteredFiles.length}</span>
+              <button aria-label="Berkas berikutnya" disabled={index>=filteredFiles.length-1} onClick={()=>setSelectedId(filteredFiles[index+1].id)}><ChevronRight size={19}/></button>
+            </div>
+            <div className="mat-actions">
+              {canDeleteFile && <button className="mat-delete" aria-label="Hapus berkas" title="Hapus berkas" onClick={()=>setFileToDelete(selectedFile)}><Trash2 size={17}/></button>}
+              {selectedFile.storageUrl && <>
+                <button onClick={()=>handleOpenNewTab(selectedFile)}><ExternalLink size={16}/>Tab baru</button>
+                <button className="cd-primary" onClick={()=>handleDownload(selectedFile)}><Download size={16}/>Unduh</button>
+              </>}
+            </div>
+          </footer>
+        </div>
+      </ModalPortal>}
+      {showUploadModal && canUpload && <ModalPortal onClose={handleCloseUploadModal} maxWidth="max-w-xl">
+        <form className="mat-dialog" onSubmit={e=>{
+          e.preventDefault();
+          if(step<2) { if(selectedFiles.length && (!step || ready)) setStep(step+1); }
+          else if(ready) handleUploadSubmit(e);
+        }}>
+          <header><div><small>Unggah materi · Langkah {step+1} dari 3</small>
+            <h2>{['Pilih berkas','Atur tujuan','Periksa unggahan'][step]}</h2></div>
+            <button type="button" aria-label="Tutup" onClick={handleCloseUploadModal}><X size={18}/></button>
+          </header>
+          <div className="mat-progress">{[0,1,2].map(n=><span key={n} data-done={n<=step}/>)}</div>
+          <div className="mat-body" key={step}>
+            {step===0 && <>
+              <input hidden ref={fileInputRef} type="file" multiple onChange={handleFilePicked}/>
+              <button type="button" className="mat-drop" data-drag={isDragging}
+                onClick={()=>fileInputRef.current?.click()}
+                onDragOver={e=>{e.preventDefault();setIsDragging(true);}}
+                onDragLeave={()=>setIsDragging(false)}
+                onDrop={e=>{e.preventDefault();setIsDragging(false);handleFilesAdded(e.dataTransfer.files);}}>
+                <UploadCloud size={32}/><strong>{selectedFiles.length?'Tambah berkas':'Pilih atau seret berkas ke sini'}</strong>
+                <small>Bisa lebih dari satu · Maksimal 35 MB per berkas</small>
               </button>
-            )}
+              {selectedFiles.length>0 && <div className="mat-line">
+                <strong>{selectedFiles.length} berkas · {(selectedFiles.reduce((sum,f)=>sum+f.size,0)/1048576).toFixed(2)} MB</strong>
+                <button type="button" className="mat-delete" onClick={()=>{setSelectedFiles([]);setUploadName('');}}>Hapus semua</button>
+              </div>}
+            </>}
+            {step===1 && <>
+              {selectedFiles.length===1 && <label>Nama berkas<input value={uploadName} onChange={e=>setUploadName(e.target.value)}/></label>}
+              <label>Mata kuliah
+                <select value={isCustomCourse?'':uploadCourse} onChange={e=>{setIsCustomCourse(!e.target.value);setUploadCourse(e.target.value);}}>
+                  {availableCourses.map(c=><option key={c}>{c}</option>)}<option value="">+ Mata kuliah lain</option>
+                </select>
+              </label>
+              {isCustomCourse && <input aria-label="Nama mata kuliah" placeholder="Nama mata kuliah" value={uploadCourse} onChange={e=>setUploadCourse(e.target.value)}/>}
+              <label>Folder tujuan
+                <select value={isCustomFolder?'':uploadFolder} onChange={e=>{
+                  const name=e.target.value;
+                  setIsCustomFolder(!name);
+                  setUploadFolder(name);
+                  const preset=FOLDER_PRESETS.find(p=>p.label===name);
+                  if(preset) setUploadCategory(preset.category);
+                }}>
+                  {folderOptions.map(folder=><option key={folder}>{folder}</option>)}<option value="">+ Buat folder baru</option>
+                </select>
+              </label>
+              {isCustomFolder && <input aria-label="Nama folder" placeholder="Nama folder baru" value={uploadFolder} onChange={e=>setUploadFolder(e.target.value)}/>}
+              <label>Kategori<select value={uploadCategory} onChange={e=>setUploadCategory(e.target.value)}>
+                {Object.entries(categories).filter(([key])=>key!=='All').map(([key,title])=><option value={key} key={key}>{title}</option>)}
+              </select></label>
+              {!ready && <small>Lengkapi nama berkas, mata kuliah, dan folder tujuan.</small>}
+            </>}
+            {step===2 && <section className="mat-summary">
+              <small>{categories[uploadCategory]} · {selectedFiles.length} berkas</small>
+              <strong>{uploadCourse.trim()}</strong><p>Folder · {uploadFolder.trim()}</p>
+            </section>}
+            {step!==1 && selectedFiles.map((file,i)=><div className="mat-staged" key={i}>
+              {getFileIcon(file.type,file.name)}
+              <span>{step===2 && selectedFiles.length===1?uploadName.trim():file.name}<small>{(file.size/1048576).toFixed(2)} MB</small></span>
+              {!step && <button type="button" aria-label={'Keluarkan '+file.name} onClick={()=>handleRemoveSelectedFile(i)}><X size={16}/></button>}
+            </div>)}
+            {step===2 && <small>Unggahan berjalan di latar belakang. Biarkan tab ini terbuka sampai selesai.</small>}
           </div>
-
-          <div className="w-full sm:w-64 shrink-0">
-            <CustomSelect
-              value={selectedCourse}
-              onChange={(val) => setSelectedCourse(val)}
-              options={courseSelectOptions}
-              placeholder="Filter Mata Kuliah"
-              searchPlaceholder="Cari mata kuliah..."
-              icon={BookOpen}
-            />
-          </div>
-        </div>
-
-        {/* Categories Chips & Reset Button */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-            {CATEGORIES.map(cat => {
-              const isSelected = selectedCategory === cat;
-              return (
-                <button
-                  key={cat}
-                  onClick={() => setSelectedCategory(cat)}
-                  className={`px-3 py-1 rounded-xl text-xs font-semibold transition-colors shrink-0 cursor-pointer ${
-                    isSelected 
-                      ? 'bg-[#0F172A] text-white' 
-                      : 'bg-white border border-[#E2E8F0] text-[#64748B] hover:text-[#0F172A]'
-                  }`}
-                >
-                  {cat}
-                </button>
-              );
-            })}
-          </div>
-
-          {(selectedCourse !== 'all' || selectedCategory !== 'All' || searchQuery) && (
-            <button
-              onClick={() => {
-                setSelectedCourse('all');
-                setSelectedCategory('All');
-                setSearchQuery('');
-              }}
-              className="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 transition-colors flex items-center gap-1 cursor-pointer shrink-0"
-              title="Reset semua filter pencarian"
-            >
-              <RotateCcw size={11} />
-              <span>Reset Filter</span>
+          <footer>
+            <button type="button" onClick={()=>step?setStep(step-1):handleCloseUploadModal()}>{step?'Kembali':'Batal'}</button>
+            <button className="cd-primary" type="submit" disabled={!selectedFiles.length || (step>0 && !ready)}>
+              {step===2?'Unggah '+selectedFiles.length+' berkas':'Lanjut'}<ChevronRight size={16}/>
             </button>
-          )}
-        </div>
-      </div>
-
-      {/* VIEW MODE 1: FOLDER DIRECTORY GRID (Shown when not inside a folder) */}
-      {viewMode === 'folders' && !activeFolder && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between pb-1">
-            <h3 className="font-bold text-xs uppercase tracking-wider text-[#475569]">
-              Folder Berkas & Tugas ({folderStats.length})
-            </h3>
-            <span className="text-[11px] text-[#94A3B8]">
-              Klik folder untuk melihat seluruh isi berkas tugas
-            </span>
-          </div>
-
-          {folderStats.length === 0 ? (
-            <div className="bg-white border border-slate-200 rounded-2xl p-8 sm:p-12 text-center shadow-2xs">
-              <EmptyState
-                variant="files"
-                title={selectedCourse !== 'all' || searchQuery || selectedCategory !== 'All' ? "Tidak Ada Folder untuk Filter Ini" : "Belum Ada Folder atau Berkas"}
-                description={selectedCourse !== 'all' || searchQuery || selectedCategory !== 'All' ? "Tidak ditemukan berkas atau folder yang sesuai dengan mata kuliah atau filter yang dipilih." : "Berkas materi perkuliahan atau submission tugas yang dikumpulkan akan otomatis tersusun rapi di sini."}
-                actionLabel={selectedCourse !== 'all' || searchQuery || selectedCategory !== 'All' ? "Reset Filter" : "Upload Berkas Sekarang"}
-                onAction={selectedCourse !== 'all' || searchQuery || selectedCategory !== 'All' ? () => { setSelectedCourse('all'); setSelectedCategory('All'); setSearchQuery(''); } : () => handleOpenUpload()}
-              />
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-              {folderStats.map((folder) => {
-                const isTaskFolder = folder.name.toLowerCase().includes('tugas') || folder.category === 'Submission';
-
-                return (
-                  <div
-                    key={folder.name}
-                    onClick={() => setActiveFolder(folder.name)}
-                    className="bg-white border border-slate-200 hover:border-slate-900 p-4 rounded-2xl shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer flex items-center justify-between group"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 ${
-                        isTaskFolder 
-                          ? 'bg-amber-50 text-amber-600 border border-amber-200' 
-                          : 'bg-blue-50 text-blue-600 border border-blue-200'
-                      }`}>
-                        <FolderOpen size={22} />
-                      </div>
-
-                      <div className="min-w-0">
-                        <h4 className="font-bold text-xs text-[#0F172A] truncate group-hover:text-black">
-                          {folder.name}
-                        </h4>
-                        <p className="text-[10px] text-emerald-700 font-semibold mt-0.5 flex items-center gap-1">
-                          <CheckCircle2 size={10} className="text-emerald-600 shrink-0" />
-                          <span>{folder.count} berkas terunggah</span>
-                        </p>
-                      </div>
-                    </div>
-
-                    <ChevronRight size={16} className="text-[#94A3B8] group-hover:text-[#0F172A] transition-colors shrink-0" />
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* VIEW MODE 2: FILES LIST (Inside a folder OR when viewing all files) */}
-      {(viewMode === 'all' || activeFolder) && (
-        <div className="space-y-3">
-          {filteredFiles.length === 0 ? (
-            <div className="bg-white border border-slate-200 rounded-2xl p-8 sm:p-12 text-center shadow-2xs">
-              <EmptyState
-                variant="files"
-                title="Tidak Ada Berkas yang Cocok"
-                description="Coba ubah kata kunci pencarian, mata kuliah, atau kategori berkas."
-                actionLabel={searchQuery || selectedCategory !== 'All' || selectedCourse !== 'all' ? 'Reset Filter' : undefined}
-                onAction={searchQuery || selectedCategory !== 'All' || selectedCourse !== 'all' ? () => { setSearchQuery(''); setSelectedCategory('All'); setSelectedCourse('all'); } : undefined}
-              />
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredFiles.map(file => {
-                const folderTag = file.folder || file.groupName || (file.category === 'Submission' ? 'Tugas' : 'Materi');
-                const isRecentlyUploaded = recentlyUploadedId && (recentlyUploadedId === file.id || recentlyUploadedId === file.name);
-                const isUploadedByMe = (file.uploadedBy && currentUser?.displayName && file.uploadedBy.toLowerCase() === currentUser.displayName.toLowerCase()) ||
-                                       (file.uploadedBy && currentUser?.email && file.uploadedBy.toLowerCase() === currentUser.email.toLowerCase());
-                const hasDrive = !!(file.driveFileId || file.storageUrl);
-
-                return (
-                  <div
-                    key={file.id}
-                    onClick={() => setSelectedFile(file)}
-                    className={`bg-white border p-4 rounded-2xl shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer flex flex-col justify-between space-y-3 group ${
-                      isRecentlyUploaded
-                        ? 'border-emerald-400 bg-emerald-50/40 ring-2 ring-emerald-300/80 shadow-md'
-                        : isUploadedByMe
-                        ? 'border-emerald-200 bg-emerald-50/15 hover:border-emerald-300'
-                        : 'border-slate-200 hover:border-slate-300'
-                    }`}
-                  >
-                    <div className="flex items-start gap-3">
-                      <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
-                        isRecentlyUploaded || isUploadedByMe
-                          ? 'bg-emerald-100/70 border border-emerald-200 text-emerald-800'
-                          : 'bg-[#F8FAFC] border border-[#E2E8F0] group-hover:bg-slate-100'
-                      }`}>
-                        {getFileIcon(file.fileType, file.name)}
-                      </div>
-
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <h4 className="font-bold text-xs text-[#0F172A] truncate" title={file.name}>
-                          {file.name}
-                        </h4>
-                        
-                        <div className="flex items-center gap-1.5 flex-wrap text-[10px]">
-                          <span className="px-1.5 py-0.2 rounded bg-amber-50 text-amber-800 border border-amber-200 font-medium truncate max-w-[140px]">
-                            📁 {folderTag}
-                          </span>
-                          <span className="text-[#64748B]">{file.fileSize || '1.2 MB'}</span>
-
-                          {/* Tanda hijau sudah upload */}
-                          <span className="px-1.5 py-0.2 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold flex items-center gap-1 shrink-0">
-                            <CheckCircle2 size={10} className="text-emerald-600" />
-                            <span>{hasDrive ? '✓ Terunggah di Drive' : '✓ Sudah Upload'}</span>
-                          </span>
-
-                          {isRecentlyUploaded && (
-                            <span className="px-1.5 py-0.2 rounded-full bg-emerald-600 text-white font-bold animate-pulse text-[9px]">
-                              Baru Diunggah!
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="pt-2 border-t border-[#F1F5F9] flex items-center justify-between text-[10px] text-[#94A3B8]">
-                      {isUploadedByMe ? (
-                        <span className="truncate text-emerald-700 font-bold flex items-center gap-1">
-                          <Check size={11} className="text-emerald-600" />
-                          <span>Diunggah oleh Anda</span>
-                        </span>
-                      ) : (
-                        <span className="truncate">Oleh {file.uploadedBy}</span>
-                      )}
-                      <span className="font-bold text-[#0F172A] group-hover:underline flex items-center gap-1">
-                        <Eye size={11} />
-                        <span>Preview</span>
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* MODAL: HIGH-FIDELITY IN-APP FILE PREVIEW & INSPECTION MODAL */}
-      {selectedFile && (
-        <ModalPortal onClose={() => setSelectedFile(null)} maxWidth="max-w-4xl">
-          <div className="bg-white border border-[#E2E8F0] rounded-3xl w-full p-5 sm:p-6 space-y-4 shadow-2xl max-h-[92vh] flex flex-col overflow-hidden">
-            
-            {/* Modal Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-[#F1F5F9] shrink-0">
-              <div className="flex items-center gap-3 min-w-0 pr-4">
-                <div className="w-10 h-10 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center shrink-0">
-                  {getFileIcon(selectedFile.fileType, selectedFile.name)}
-                </div>
-                <div className="min-w-0">
-                  <h3 className="font-bold text-sm sm:text-base text-[#0F172A] truncate">
-                    {selectedFile.name}
-                  </h3>
-                  <div className="flex items-center gap-2 text-xs text-[#64748B] flex-wrap">
-                    <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
-                      📁 {selectedFile.folder || selectedFile.groupName || 'Materi'}
-                    </span>
-                    <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold flex items-center gap-1">
-                      <CheckCircle2 size={11} className="text-emerald-600" />
-                      <span>Status: Berhasil Diunggah {selectedFile.driveFileId ? 'ke Drive' : ''}</span>
-                    </span>
-                    <span>·</span>
-                    <span>Pengunggah: {selectedFile.uploadedBy}</span>
-                    <span>·</span>
-                    <span>{selectedFile.fileSize}</span>
-                  </div>
-                </div>
-              </div>
-
-              <button 
-                onClick={() => setSelectedFile(null)} 
-                className="p-1.5 rounded-full text-[#94A3B8] hover:text-[#0F172A] hover:bg-slate-100 transition-colors shrink-0"
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            {/* In-App Preview Canvas */}
-            <div className="flex-1 overflow-y-auto min-h-[300px] max-h-[60vh] rounded-2xl bg-slate-50/50 p-2 border border-[#E2E8F0]">
-              {renderFilePreview(selectedFile)}
-            </div>
-
-            {/* Modal Footer Actions */}
-            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-2.5 pt-3 border-t border-[#F1F5F9] shrink-0">
-              {/* Delete Button (Only for Komti / Dosen / Owner) */}
-              {canDeleteFile ? (
-                <button
-                  type="button"
-                  onClick={() => setFileToDelete(selectedFile)}
-                  className="text-xs font-semibold text-rose-600 hover:bg-rose-50 px-3.5 py-2.5 rounded-xl flex items-center justify-center sm:justify-start gap-1.5 transition-colors cursor-pointer border border-rose-200/60 sm:border-transparent"
-                  title="Hapus berkas dari kelas"
-                >
-                  <Trash2 size={14} />
-                  <span>Hapus Berkas</span>
-                </button>
-              ) : <div />}
-
-              <div className="flex items-center gap-2">
-                {/* Open in New Tab Button */}
-                {selectedFile.storageUrl && (
-                  <button
-                    type="button"
-                    onClick={() => handleOpenNewTab(selectedFile)}
-                    className="flex-1 sm:flex-none px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] hover:border-[#0F172A] text-xs font-semibold text-[#0F172A] hover:bg-slate-50 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                    title="Buka di tab browser baru"
-                  >
-                    <ExternalLink size={13} />
-                    <span>Buka di Tab Baru</span>
-                  </button>
-                )}
-
-                {/* Download Button */}
-                <button
-                  type="button"
-                  onClick={() => handleDownload(selectedFile)}
-                  className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-[#0F172A] text-white text-xs font-semibold hover:bg-[#1E293B] flex items-center justify-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
-                >
-                  <Download size={13} />
-                  <span>Unduh Berkas</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </ModalPortal>
-      )}
-
-      {/* MODAL 2: UPLOAD FILE MODAL */}
-      {showUploadModal && (
-        <ModalPortal onClose={handleCloseUploadModal} maxWidth="max-w-lg">
-          <div className="bg-white border border-slate-200/80 rounded-3xl w-full p-6 space-y-5 shadow-2xl max-h-[92vh] overflow-y-auto">
-            {/* Header */}
-            <div className="flex items-start justify-between pb-3.5 border-b border-slate-100">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-indigo-50 border border-indigo-100/80 flex items-center justify-center text-indigo-600 shadow-2xs shrink-0">
-                  <UploadCloud size={20} />
-                </div>
-                <div>
-                  <h3 className="font-bold text-base text-slate-900 leading-tight">Upload Berkas ke Kelas</h3>
-                  <p className="text-[11px] text-slate-500 mt-0.5">Unggah materi atau dokumen pendukung ke Google Drive kelas</p>
-                </div>
-              </div>
-              <button 
-                type="button"
-                onClick={handleCloseUploadModal} 
-                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
-                title="Tutup"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <form onSubmit={handleUploadSubmit} className="space-y-4">
-              {/* 1. File Picker / Dropzone */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
-                  <span className="flex items-center gap-1.5">
-                    <span>Pilih Berkas <span className="text-rose-500">*</span></span>
-                    {selectedFiles.length > 0 && (
-                      <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/80 text-[10px] font-bold">
-                        {selectedFiles.length} Berkas
-                      </span>
-                    )}
-                  </span>
-                  {selectedFiles.length > 0 && (
-                    <span className="text-[11px] font-mono text-indigo-600 font-medium">
-                      Total: {(selectedFiles.reduce((sum, f) => sum + f.size, 0) / (1024 * 1024)).toFixed(2)} MB
-                    </span>
-                  )}
-                </div>
-
-                {selectedFiles.length === 0 ? (
-                  <div
-                    onClick={() => fileInputRef.current?.click()}
-                    onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
-                    onDragLeave={(e) => { e.preventDefault(); setIsDragging(false); }}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      setIsDragging(false);
-                      if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-                        handleFilesAdded(e.dataTransfer.files);
-                      }
-                    }}
-                    className={`p-6 sm:p-7 rounded-2xl border-2 border-dashed transition-all cursor-pointer text-center group ${
-                      isDragging 
-                        ? 'border-indigo-500 bg-indigo-50/60 scale-[0.99]' 
-                        : 'border-slate-200 hover:border-indigo-400 bg-slate-50/60 hover:bg-indigo-50/20'
-                    }`}
-                  >
-                    <div className="w-12 h-12 mx-auto rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex items-center justify-center text-slate-500 group-hover:text-indigo-600 group-hover:scale-105 transition-all mb-2.5">
-                      <UploadCloud size={22} />
-                    </div>
-                    <p className="text-xs sm:text-sm font-bold text-slate-800">
-                      Klik untuk memilih berkas <span className="font-normal text-slate-500">atau seret ke sini</span>
-                    </p>
-                    <p className="text-[11px] text-indigo-600 font-medium mt-1">
-                      Bisa pilih beberapa berkas sekaligus (Multiple Files)
-                    </p>
-                    <p className="text-[10px] text-slate-400 mt-0.5">
-                      Mendukung PDF, PPTX, DOCX, XLSX, ZIP, Foto/Gambar hingga 35 MB per berkas
-                    </p>
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    {/* List of Staged Files */}
-                    <div className="rounded-2xl border border-indigo-100 bg-gradient-to-b from-indigo-50/30 to-slate-50/50 p-2.5 space-y-1.5 shadow-2xs">
-                      <div className="flex items-center justify-between px-1 pb-1 text-[11px] font-semibold text-slate-600 border-b border-indigo-100/60">
-                        <span>Daftar Berkas Terpilih ({selectedFiles.length})</span>
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => fileInputRef.current?.click()}
-                            className="text-indigo-600 hover:text-indigo-800 hover:underline font-semibold flex items-center gap-1 cursor-pointer"
-                          >
-                            <Plus size={11} strokeWidth={2.5} />
-                            <span>Tambah Lagi</span>
-                          </button>
-                          <span className="text-slate-300">·</span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSelectedFiles([]);
-                              setUploadName('');
-                              if (fileInputRef.current) fileInputRef.current.value = '';
-                            }}
-                            className="text-rose-500 hover:text-rose-700 hover:underline font-medium cursor-pointer"
-                          >
-                            Hapus Semua
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="max-h-44 overflow-y-auto space-y-1.5 pr-1">
-                        {selectedFiles.map((f, idx) => (
-                          <div 
-                            key={`${f.name}_${idx}_${f.size}`}
-                            className="p-2.5 rounded-xl bg-white border border-slate-200/90 flex items-center justify-between gap-3 shadow-2xs hover:border-indigo-200 transition-colors"
-                          >
-                            <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                              <div className="w-8 h-8 rounded-lg bg-slate-50 border border-slate-200/80 flex items-center justify-center shrink-0">
-                                {getFileIcon(f.type, f.name)}
-                              </div>
-                              <div className="min-w-0 flex-1">
-                                <p className="text-xs font-semibold text-slate-800 truncate" title={f.name}>
-                                  {f.name}
-                                </p>
-                                <span className="text-[10px] font-mono font-medium text-slate-500">
-                                  {(f.size / (1024 * 1024)).toFixed(2)} MB
-                                </span>
-                              </div>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveSelectedFile(idx)}
-                              className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer shrink-0"
-                              title="Hapus berkas ini dari daftar"
-                            >
-                              <X size={14} />
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  multiple
-                  onChange={handleFilePicked}
-                  className="hidden"
-                />
-              </div>
-
-              {/* 2. Nama Berkas (Kondisional: 1 File vs Multi-File) */}
-              {selectedFiles.length === 1 ? (
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-700 flex items-center justify-between">
-                    <span>Nama Tampilan Berkas <span className="text-rose-500">*</span></span>
-                    {selectedFiles[0] && uploadName !== selectedFiles[0].name && (
-                      <button 
-                        type="button"
-                        onClick={() => setUploadName(selectedFiles[0].name)}
-                        className="text-[10px] font-normal text-indigo-600 hover:underline cursor-pointer"
-                      >
-                        Gunakan nama asli
-                      </button>
-                    )}
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Modul Pertemuan 1 - Pengantar.pdf"
-                    value={uploadName}
-                    onChange={(e) => setUploadName(e.target.value)}
-                    required
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 shadow-2xs transition-all font-medium"
-                  />
-                </div>
-              ) : selectedFiles.length > 1 ? (
-                <div className="p-3 rounded-xl bg-indigo-50/50 border border-indigo-100 flex items-start gap-2.5 text-xs text-indigo-900">
-                  <CheckCircle2 size={16} className="text-indigo-600 shrink-0 mt-0.5" />
-                  <div>
-                    <p className="font-semibold">Mode Multi-Berkas Aktif ({selectedFiles.length} berkas)</p>
-                    <p className="text-[11px] text-indigo-700/80 mt-0.5">
-                      Semua berkas akan diunggah sekaligus dengan nama aslinya ke Google Drive dan repositori kelas.
-                    </p>
-                  </div>
-                </div>
-              ) : null}
-
-              {/* 3. Mata Kuliah (SESUAI & DROPDOWN) */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700 flex items-center justify-between">
-                  <span className="flex items-center gap-1.5">
-                    <BookOpen size={13} className="text-indigo-500" />
-                    <span>Mata Kuliah <span className="text-rose-500">*</span></span>
-                  </span>
-                  {!isCustomCourse ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsCustomCourse(true);
-                        setUploadCourse('');
-                      }}
-                      className="text-[11px] text-indigo-600 hover:underline cursor-pointer"
-                    >
-                      + Input Manual
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsCustomCourse(false);
-                        setUploadCourse(availableCourses[0] || '');
-                      }}
-                      className="text-[11px] text-indigo-600 hover:underline cursor-pointer"
-                    >
-                      Pilih dari Daftar
-                    </button>
-                  )}
-                </label>
-
-                {!isCustomCourse ? (
-                  <CustomSelect
-                    value={uploadCourse}
-                    onChange={setUploadCourse}
-                    options={availableCourses}
-                    placeholder="Pilih Mata Kuliah..."
-                    searchPlaceholder="Cari mata kuliah..."
-                    icon={BookOpen}
-                    footerAction={{
-                      label: '➕ Ketik Mata Kuliah Lain...',
-                      onClick: () => {
-                        setIsCustomCourse(true);
-                        setUploadCourse('');
-                      }
-                    }}
-                  />
-                ) : (
-                  <div className="space-y-1">
-                    <input
-                      type="text"
-                      placeholder="Ketik nama mata kuliah..."
-                      value={uploadCourse}
-                      onChange={(e) => setUploadCourse(e.target.value)}
-                      autoFocus
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-indigo-300 bg-indigo-50/20 text-xs sm:text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 shadow-2xs transition-all font-medium"
-                    />
-                    <p className="text-[10px] text-slate-400">Mode input mata kuliah kustom aktif.</p>
-                  </div>
-                )}
-              </div>
-
-              {/* 4. Folder Tujuan & Kategori */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-start">
-                {/* Folder Tujuan */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between min-h-[22px]">
-                    <label className="text-xs font-semibold text-slate-700">Folder Tujuan</label>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsCustomFolder(!isCustomFolder);
-                        if (isCustomFolder) {
-                          setUploadFolder(FOLDER_PRESETS[0].label);
-                          setUploadCategory(FOLDER_PRESETS[0].category);
-                        } else {
-                          setUploadFolder('');
-                        }
-                      }}
-                      className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 transition-colors cursor-pointer leading-none"
-                    >
-                      {isCustomFolder ? '← Pilih dari Daftar' : '+ Buat Folder Baru'}
-                    </button>
-                  </div>
-
-                  {!isCustomFolder ? (
-                    <>
-                      <CustomSelect
-                        value={uploadFolder}
-                        onChange={(val) => {
-                          setUploadFolder(val);
-                          const found = FOLDER_PRESETS.find(p => p.label === val);
-                          if (found) setUploadCategory(found.category);
-                        }}
-                        options={FOLDER_PRESETS.map(fp => ({
-                          value: fp.label,
-                          label: `${fp.icon} ${fp.label}`
-                        }))}
-                        placeholder="Pilih Folder Tujuan..."
-                        searchPlaceholder="Cari folder..."
-                        icon={Folder}
-                        direction="up"
-                        footerAction={{
-                          label: '➕ Ketik Folder Baru...',
-                          onClick: () => {
-                            setIsCustomFolder(true);
-                            setUploadFolder('');
-                          }
-                        }}
-                      />
-                      <p className="text-[10px] text-slate-400">Tersimpan rapi di Google Drive.</p>
-                    </>
-                  ) : (
-                    <div className="space-y-1">
-                      <input
-                        type="text"
-                        placeholder="Ketik nama folder baru..."
-                        value={uploadFolder}
-                        onChange={(e) => setUploadFolder(e.target.value)}
-                        autoFocus
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-indigo-300 bg-indigo-50/20 text-xs sm:text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 shadow-2xs transition-all font-medium min-h-[42px]"
-                      />
-                      <p className="text-[10px] text-slate-400">Folder akan dibuat otomatis di Google Drive.</p>
-                    </div>
-                  )}
-                </div>
-
-                {/* Kategori */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between min-h-[22px]">
-                    <label className="text-xs font-semibold text-slate-700">Kategori Berkas</label>
-                  </div>
-                  <CustomSelect
-                    value={uploadCategory}
-                    onChange={setUploadCategory}
-                    options={CATEGORY_OPTIONS}
-                    placeholder="Pilih Kategori..."
-                    searchPlaceholder="Cari kategori..."
-                    icon={Tag}
-                    direction="up"
-                  />
-                  <p className="text-[10px] text-slate-400">Menentukan label & ikon berkas di repositori.</p>
-                </div>
-              </div>
-
-              {/* Actions Footer */}
-              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
-                <button
-                  type="button"
-                  disabled={isUploading}
-                  onClick={handleCloseUploadModal}
-                  className="px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer disabled:opacity-50 min-h-[38px]"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={selectedFiles.length === 0 || (selectedFiles.length === 1 && !uploadName.trim()) || isUploading}
-                  className="px-5 py-2.5 rounded-xl bg-[#0F172A] hover:bg-[#1E293B] text-white text-xs font-semibold shadow-xs disabled:opacity-50 flex items-center gap-2 transition-all cursor-pointer min-h-[38px]"
-                >
-                  <UploadCloud size={15} />
-                  <span>
-                    {selectedFiles.length > 1
-                      ? `Unggah ${selectedFiles.length} Berkas di Latar Belakang`
-                      : 'Unggah Berkas di Latar Belakang'}
-                  </span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </ModalPortal>
-      )}
+          </footer>
+        </form>
+      </ModalPortal>}
 
       {/* CONFIRM DELETE MODAL (In-App, Non-native) */}
       <ConfirmModal
         isOpen={Boolean(fileToDelete)}
         onClose={() => !isDeleting && setFileToDelete(null)}
         onConfirm={handleConfirmDelete}
-        title="Hapus Berkas dari Repositori?"
-        message={`Apakah Anda yakin ingin menghapus berkas "${fileToDelete?.name || ''}" dari repositori kelas?`}
-        confirmText="Ya, Hapus Berkas"
+        title="Hapus berkas kelas?"
+        message={`“${fileToDelete?.name || ''}” akan dihapus dari kelas.`}
+        confirmText="Hapus berkas"
         cancelText="Batal"
         type="danger"
         isLoading={isDeleting}
@@ -1650,7 +855,7 @@ export default function ClassFiles({
 
       {/* FLOATING BACKGROUND UPLOADS WIDGET */}
       {backgroundUploads.length > 0 && (
-        <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end max-w-sm w-[92vw] sm:w-[380px] select-none pointer-events-auto transition-all duration-300">
+        <div className="fixed bottom-20 right-[4vw] md:bottom-5 md:right-5 z-50 flex flex-col items-end max-w-sm w-[92vw] sm:w-[380px] select-none pointer-events-auto transition-all duration-300">
           <div className="w-full bg-white/95 backdrop-blur-md text-[#0F172A] border border-[#CBD5E1] shadow-2xl rounded-2xl overflow-hidden">
             {/* Widget Header */}
             <div 
