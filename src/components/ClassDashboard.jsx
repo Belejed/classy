@@ -1,3 +1,4 @@
+import { FocusCard } from './FocusSpace';
 import React, { useEffect, useState } from 'react';
 import { ArrowUpRight, BookOpen, CalendarDays, ChartNoAxesColumn, ChevronDown,
   Clock, GraduationCap, LayoutDashboard, ListChecks, MapPin, Megaphone,
@@ -90,6 +91,7 @@ export default function ClassDashboard({ currentClass, currentUser, schedules, t
         </button>
       </div>
     </section>
+    <FocusCard/>
     <div className="duo">
       <section>
         <Heading icon={ListChecks} action={goTasks}>Tenggat terdekat</Heading>

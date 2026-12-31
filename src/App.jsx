@@ -1,3 +1,4 @@
+import { FocusProvider } from './components/FocusSpace';
 import ClassReminder from './components/ClassReminder';
 import { canViewAnalytics } from './utils/analytics';
 import { useUsage } from './utils/usage';
@@ -1646,6 +1647,7 @@ function ClassWorkspace({
   const isUtsActive = Boolean(currentClass?.uts?.enabled);
 
   return (
+    <FocusProvider key={user.uid} uid={user.uid}>
     <div className={`classy-dashboard ${activeTab === 'dashboard' ? 'pastel-home' : ''} min-h-screen w-full text-[#17383A] flex flex-col md:flex-row font-sans overflow-x-hidden transition-colors duration-300 ${
       isUtsActive ? 'bg-[#F6EDE5] selection:bg-[#317873] selection:text-white' : 'bg-[#F6EDE5]'
     }`}>
@@ -1995,6 +1997,7 @@ function ClassWorkspace({
         </Suspense>
       )}
     </div>
+    </FocusProvider>
   );
 }
 

@@ -1,3 +1,4 @@
+import { FocusShortcut } from './FocusSpace';
 import NotificationCenter from './NotificationCenter';
 import React, { useState } from 'react';
 import { 
@@ -101,6 +102,7 @@ export default function ClassTopHeader({
         {/* Right Side: Quick Actions & Profile */}
         <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
           
+          <FocusShortcut/>
           <NotificationCenter key={JSON.stringify([currentUser.uid,currentClass.id])}
             user={currentUser} classId={currentClass.id} tasks={tasks} schedules={schedules}
             announcements={announcements} visit={onNotification}/>
