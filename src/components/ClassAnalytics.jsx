@@ -33,7 +33,7 @@ export default function ClassAnalytics({classId,uid,load=requestAnalytics}) {
         <option value="1">Hari ini</option><option value="7">7 hari terakhir</option><option value="30">30 hari terakhir</option>
       </select>
     </div>
-    <p className="text-sm">Hanya anggota yang memilih berbagi. Periode mengikuti WIB. Waktu aktif adalah perkiraan saat tab fokus dan tidak menganggur lebih dari satu menit.</p>
+    <p className="text-sm">Laporan mencakup anggota dengan aktivitas yang tercatat. Periode mengikuti WIB. Waktu aktif adalah perkiraan saat tab fokus dan tidak menganggur lebih dari satu menit.</p>
     {error ? <div role="alert">{error} <button className="underline" onClick={()=>setRefresh(n=>n+1)}>Coba lagi</button></div> :
       !report ? <p>Memuat analitik…</p> : !users.length ? <p>Belum ada aktivitas yang dibagikan pada periode ini.</p> : <>
         <div className="grid gap-3 sm:grid-cols-3">

@@ -1,4 +1,4 @@
-import {useEffect} from 'react';
+import {useEffect, useState, useSyncExternalStore} from 'react';
 import {auth} from '../firebase';
 
 export async function requestAnalytics(payload, uid) {
@@ -14,11 +14,37 @@ export function consentKey(uid,id) {
   return 'classy_usage_'+JSON.stringify([uid,id]);
 }
 
+function subscribeSharing(notify) {
+  window.addEventListener('storage',notify);
+  window.addEventListener('classy-usage',notify);
+  return ()=>{
+    window.removeEventListener('storage',notify);
+    window.removeEventListener('classy-usage',notify);
+  };
+}
+
+export function useSharing(uid,classId) {
+  const key=uid && classId ? consentKey(uid,classId) : null;
+  const [temporary,setTemporary]=useState(null);
+  const enabled=useSyncExternalStore(subscribeSharing,()=>{
+    if (!key) return false;
+    if (temporary===key) return true;
+    try { return localStorage.getItem(key)==='yes'; }
+    catch { return false; }
+  });
+  function enable(){
+    if (!key) return;
+    try { localStorage.setItem(key,'yes'); }
+    catch { setTemporary(key); }
+    window.dispatchEvent(new Event('classy-usage'));
+  }
+  return {enabled,enable};
+}
+
 export function useUsage(uid,classId,screen) {
   useEffect(()=>{
     if (!uid || !classId) return;
-    const key=consentKey(uid,classId);
-    let timer, lastInput=Date.now(), previous=lastInput, elapsed=0;
+    let lastInput=Date.now(), previous=lastInput, elapsed=0;
     function flush() {
       const seconds=Math.min(60,Math.floor(elapsed/1000));
       if (!seconds) return;
@@ -34,29 +60,15 @@ export function useUsage(uid,classId,screen) {
     }
     function touch(){ lastInput=Date.now(); }
     const inputs=['pointerdown','keydown','scroll','touchstart','focus'];
-    function stop(){
+    inputs.forEach(event=>window.addEventListener(event,touch,{capture:true,passive:true}));
+    document.addEventListener('visibilitychange',sample);
+    const timer=setInterval(sample,5000);
+    return ()=>{
+      sample();
+      flush();
       clearInterval(timer);
       inputs.forEach(event=>window.removeEventListener(event,touch,true));
       document.removeEventListener('visibilitychange',sample);
-    }
-    function update(){
-      stop();
-      elapsed=0;
-      if(localStorage.getItem(key)!=='yes') return;
-      previous=lastInput=Date.now();
-      inputs.forEach(event=>window.addEventListener(event,touch,{capture:true,passive:true}));
-      document.addEventListener('visibilitychange',sample);
-      timer=setInterval(sample,5000);
-    }
-    function storage(e){if(e.key===key || !e.key) update();}
-    update();
-    window.addEventListener('storage',storage);
-    window.addEventListener('classy-usage',update);
-    return ()=>{
-      if(localStorage.getItem(key)==='yes'){sample();flush();}
-      stop();
-      window.removeEventListener('storage',storage);
-      window.removeEventListener('classy-usage',update);
     };
   },[uid,classId,screen]);
 }

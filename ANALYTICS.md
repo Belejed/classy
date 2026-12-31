@@ -9,4 +9,4 @@
 
 ## Pemakaian
 
-Aktifkan berbagi dari Profil saya → Privasi aktivitas per akun, kelas, dan perangkat. Menonaktifkan berbagi menghentikan pencatatan selanjutnya. Laporan di Kelola Kelas → Analitik Kelas menampilkan maksimal 30 hari kalender WIB. Laporan tidak memuat anggota yang sudah keluar. Durasi berdasarkan tab yang fokus dan interaksi terakhir. Pengukuran bersifat perkiraan, tidak cocok sebagai bukti kehadiran. Aktivitas sebelum fitur aktif tidak tersedia.
+Berbagi aktivitas wajib untuk masuk ke ruang kelas di aplikasi. Pilihan aktif sebelumnya tetap berlaku per akun, kelas, dan perangkat. Jika belum aktif, anggota dapat memilih Aktifkan dan masuk atau kembali ke lobi tanpa memulai pencatatan. Laporan di Kelola Kelas → Analitik Kelas menampilkan maksimal 30 hari kalender WIB. Laporan tidak memuat anggota yang sudah keluar. Durasi berdasarkan tab yang fokus dan interaksi terakhir. Pengukuran bersifat perkiraan, tidak cocok sebagai bukti kehadiran. Aktivitas sebelum fitur aktif tidak tersedia.
