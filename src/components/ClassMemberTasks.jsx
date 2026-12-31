@@ -24,7 +24,7 @@ import {
 import toast from 'react-hot-toast';
 import ModalPortal from './ModalPortal';
 import EmptyState from './EmptyState';
-import { isTaskOverdue } from './ClassTasks';
+import { isTaskOverdue } from '../utils/taskStatus';
 import { isSuperAdminEmail } from '../utils/db';
 import { normalizeRole, ROLES } from '../utils/permissions';
 

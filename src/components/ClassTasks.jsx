@@ -1,3 +1,4 @@
+import { isTaskOverdue, isSubmissionLate, isUserMatchingSubmission, localDay } from '../utils/taskStatus';
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { 
   CheckSquare, 
@@ -47,33 +48,6 @@ import CustomTimePicker from './CustomTimePicker';
 import CustomSelect from './CustomSelect';
 import { isClassBlocked } from '../utils/db';
 import { canManageTasks, canDeleteAnything } from '../utils/permissions';
-
-// Helper to check if a task deadline has passed
-export const isTaskOverdue = (dueDate, dueTime = '23:59') => {
-  if (!dueDate) return false;
-  try {
-    const [year, month, day] = dueDate.split('-').map(Number);
-    const [hours, minutes] = (dueTime || '23:59').split(':').map(Number);
-    const dueDateTime = new Date(year, month - 1, day, hours || 23, minutes || 59, 59);
-    return new Date() > dueDateTime;
-  } catch {
-    return false;
-  }
-};
-
-// Helper to check if a submission was made after the deadline
-export const isSubmissionLate = (dueDate, dueTime = '23:59', submittedAt) => {
-  if (!dueDate || !submittedAt) return false;
-  try {
-    const [year, month, day] = dueDate.split('-').map(Number);
-    const [hours, minutes] = (dueTime || '23:59').split(':').map(Number);
-    const dueDateTime = new Date(year, month - 1, day, hours || 23, minutes || 59, 59);
-    const submitDateTime = new Date(submittedAt);
-    return submitDateTime > dueDateTime;
-  } catch {
-    return false;
-  }
-};
 
 // Helper to safely extract clean text if description or instructions contains raw JSON
 const getCleanDescription = (desc) => {
@@ -219,32 +193,6 @@ export const renderLinkifiedText = (text) => {
   return elements.length > 0 ? elements : text;
 };
 
-// Helper to reliably check if a submission belongs to the current user (by UID or Email, individual or group)
-export const isUserMatchingSubmission = (sub, currentUser) => {
-  if (!sub || !currentUser) return false;
-  const uid = currentUser.uid || currentUser.id;
-  const email = (currentUser.email || '').toLowerCase().trim();
-  const name = (currentUser.displayName || currentUser.name || '').toLowerCase().trim();
-
-  if (uid && sub.userId === uid) return true;
-  if (email && ((sub.userEmail && sub.userEmail.toLowerCase().trim() === email) || (sub.email && sub.email.toLowerCase().trim() === email))) return true;
-  if (name && sub.userName && sub.userName.toLowerCase().trim() === name) return true;
-
-  if (Array.isArray(sub.groupMembers)) {
-    return sub.groupMembers.some(m => {
-      if (!m) return false;
-      const mId = typeof m === 'string' ? m : (m.userId || m.uid || m.id);
-      const mEmail = typeof m === 'string' ? '' : (m.userEmail || m.email || '').toLowerCase().trim();
-      const mName = typeof m === 'string' ? m.toLowerCase().trim() : (m.userName || m.name || '').toLowerCase().trim();
-      if (uid && mId === uid) return true;
-      if (email && mEmail === email) return true;
-      if (name && mName === name) return true;
-      return false;
-    });
-  }
-  return false;
-};
-
 export default function ClassTasks({
   currentClass,
   currentUser,
@@ -257,7 +205,17 @@ export default function ClassTasks({
   onDeleteTask
 }) {
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'not_submitted' | 'submitted' | 'missing'
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [today, setToday] = useState(() => localDay());
+  useEffect(() => {
+    const refresh = () => setToday(localDay());
+    const timer = setInterval(refresh, 60000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, []);
   const [courseFilter, setCourseFilter] = useState('all'); // 'all' | <course_name>
   const [selectedTask, setSelectedTask] = useState(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -861,6 +819,7 @@ export default function ClassTasks({
     const isOverdue = isTaskOverdue(t.dueDate, t.dueTime);
 
     let matchesStatus = true;
+    if (statusFilter === 'today') matchesStatus = !isSubmitted && t.dueDate === today;
     if (statusFilter === 'submitted') matchesStatus = isSubmitted;
     if (statusFilter === 'not_submitted') matchesStatus = !isSubmitted;
     if (statusFilter === 'overdue') matchesStatus = isOverdue && !isSubmitted;
@@ -1995,6 +1954,16 @@ export default function ClassTasks({
                   Semua
                 </button>
                 <button
+                  aria-pressed={statusFilter === 'today'}
+                  title="Tugas hari ini yang belum dikumpulkan"
+                  onClick={() => setStatusFilter('today')}
+                  className={`px-3.5 py-2 min-h-[38px] rounded-xl font-semibold transition-colors cursor-pointer shrink-0 whitespace-nowrap text-xs flex items-center justify-center ${
+                    statusFilter === 'today' ? 'bg-[#0F172A] text-white shadow-2xs' : 'text-[#64748B] hover:bg-[#F1F5F9]'
+                  }`}
+                >
+                  Hari Ini
+                </button>
+                <button
                   onClick={() => setStatusFilter('not_submitted')}
                   className={`px-3.5 py-2 min-h-[38px] rounded-xl font-semibold transition-colors cursor-pointer shrink-0 whitespace-nowrap text-xs flex items-center justify-center ${
                     statusFilter === 'not_submitted' ? 'bg-[#0F172A] text-white shadow-2xs' : 'text-[#64748B] hover:bg-[#F1F5F9]'
@@ -2088,7 +2057,7 @@ export default function ClassTasks({
         <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-10 text-center shadow-2xs">
           <EmptyState
             variant={statusFilter === 'submitted' ? 'completed' : 'tasks'}
-            title="Tidak Ada Tugas yang Cocok"
+            title={statusFilter === 'today' ? 'Tidak ada tugas tertunda yang cocok untuk hari ini' : 'Tidak Ada Tugas yang Cocok'}
             description="Semua tugas sudah dikumpulkan atau tidak ada tugas yang cocok dengan filter pencarian dan status saat ini."
             actionLabel={statusFilter !== 'all' ? 'Reset Semua Filter' : undefined}
             onAction={statusFilter !== 'all' ? () => { setStatusFilter('all'); setCourseFilter('all'); setSearchQuery(''); } : undefined}

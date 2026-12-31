@@ -1,3 +1,4 @@
+import { isTaskOverdue } from '../utils/taskStatus';
 import React, { useState, useMemo } from 'react';
 import { 
   Calendar, 
@@ -99,18 +100,6 @@ const COURSE_PALETTES = [
   }
 ];
 
-// Helper to check if a task deadline has passed
-const isTaskOverdue = (dueDate, dueTime = '23:59') => {
-  if (!dueDate) return false;
-  try {
-    const [year, month, day] = dueDate.split('-').map(Number);
-    const [hours, minutes] = (dueTime || '23:59').split(':').map(Number);
-    const dueDateTime = new Date(year, month - 1, day, hours || 23, minutes || 59, 59);
-    return new Date() > dueDateTime;
-  } catch {
-    return false;
-  }
-};
 
 const hasUserSubmitted = (task, user) => {
   if (!task?.submissions || !Array.isArray(task.submissions)) return false;
