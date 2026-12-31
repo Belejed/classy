@@ -1,211 +1,25 @@
 import {useConfirmation} from './useConfirmation';
 import ProfileCard from './ProfileCard';
-import React, { useState, useRef, useEffect } from 'react';
-import { 
-  Users, 
-  Search, 
-  Shield, 
-  GraduationCap, 
-  User, 
-  UserCheck, 
-  MoreVertical, 
-  Trash2, 
-  Copy, 
-  Check, 
-  Mail, 
-  Crown,
-  AlertCircle,
-  Settings, 
-  X, 
-  LogOut,
-  History,
-  Phone,
-  Layers,
-  KeyRound,
-  ArrowUpDown,
-  MessageCircle,
-  FileSpreadsheet,
-  ExternalLink,
-  Filter,
-  ChevronDown,
-  Flame
+import React, { useState } from 'react';
+import {
+  Users, Search, GraduationCap, UserCheck, Copy, Check, Mail, Settings, X, LogOut,
+  History, Phone, Layers, KeyRound, MessageCircle, Flame
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import ModalPortal from './ModalPortal';
-import EmptyState from './EmptyState';
+
 import { isSuperAdminEmail, authService } from '../utils/db';
-import { 
-  ROLES, 
-  normalizeRole, 
+import {
+  normalizeRole,
   isClassManager, 
   canDeleteAnything,
   getRoleDisplayName 
 } from '../utils/permissions';
 
-function MemberRoleDropdown({ 
-  currentRole, 
-  onSelectRole, 
-  disabled, 
-  isProcessing 
-}) {
-  const [isOpen, setIsOpen] = useState(false);
-  const [openUpwards, setOpenUpwards] = useState(false);
-  const dropdownRef = useRef(null);
+import { directory, filterMembers, roles } from '../utils/memberDirectory';
 
-  const toggleOpen = () => {
-    if (!isOpen && dropdownRef.current) {
-      const rect = dropdownRef.current.getBoundingClientRect();
-      const spaceBelow = window.innerHeight - rect.bottom;
-      setOpenUpwards(spaceBelow < 290);
-    }
-    setIsOpen(!isOpen);
-  };
-
-  useEffect(() => {
-    const handleClickOutside = (e) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
-        setIsOpen(false);
-      }
-    };
-    if (isOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [isOpen]);
-
-  const roleOptions = [
-    {
-      id: 'student',
-      label: 'Mahasiswa',
-      desc: 'Tugas, berkas & forum',
-      icon: User,
-      badgeColor: 'bg-slate-100 text-slate-700 border-slate-200',
-      iconColor: 'text-slate-600'
-    },
-    {
-      id: 'komti',
-      label: 'Komti (Ketua)',
-      desc: 'Akses penuh 100% semua fitur',
-      icon: Crown,
-      badgeColor: 'bg-amber-50 text-amber-800 border-amber-200',
-      iconColor: 'text-amber-600'
-    },
-    {
-      id: 'vice_komti',
-      label: 'Wakil Komti',
-      desc: 'Kelola semua fitur (tanpa hapus)',
-      icon: Shield,
-      badgeColor: 'bg-indigo-50 text-indigo-800 border-indigo-200',
-      iconColor: 'text-indigo-600'
-    },
-    {
-      id: 'division_head',
-      label: 'Kepala Divisi',
-      desc: 'Input berkas materi & tugas saja',
-      icon: Layers,
-      badgeColor: 'bg-violet-50 text-violet-800 border-violet-200',
-      iconColor: 'text-violet-600'
-    },
-    {
-      id: 'lecturer',
-      label: 'Dosen Pengajar',
-      desc: 'Wewenang pengajar & materi',
-      icon: GraduationCap,
-      badgeColor: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-      iconColor: 'text-emerald-600'
-    }
-  ];
-
-  const norm = normalizeRole(currentRole);
-  const activeOption = roleOptions.find(opt => opt.id === norm) || roleOptions[0];
-  const ActiveIcon = activeOption.icon;
-
-  return (
-    <div className={`relative inline-block text-left ${isOpen ? 'z-[60]' : 'z-10'}`} ref={dropdownRef}>
-      <button
-        type="button"
-        disabled={disabled || isProcessing}
-        onClick={toggleOpen}
-        className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all shadow-2xs hover:shadow-xs cursor-pointer disabled:opacity-50 min-h-[34px] ${
-          activeOption.id === 'komti'
-            ? 'bg-amber-50/90 text-amber-950 border-amber-300/80 hover:bg-amber-100/80'
-            : activeOption.id === 'vice_komti'
-            ? 'bg-indigo-50/90 text-indigo-950 border-indigo-300/80 hover:bg-indigo-100/80'
-            : activeOption.id === 'division_head'
-            ? 'bg-violet-50/90 text-violet-950 border-violet-300/80 hover:bg-violet-100/80'
-            : activeOption.id === 'lecturer'
-            ? 'bg-emerald-50/90 text-emerald-950 border-emerald-300/80 hover:bg-emerald-100/80'
-            : 'bg-slate-100/90 text-slate-800 border-slate-200 hover:bg-slate-200/70'
-        }`}
-      >
-        {isProcessing ? (
-          <span className="w-3.5 h-3.5 border-2 border-slate-400 border-t-slate-800 rounded-full animate-spin shrink-0" />
-        ) : (
-          <ActiveIcon size={13} className={activeOption.iconColor} />
-        )}
-        <span className="truncate max-w-[100px] sm:max-w-none">{activeOption.label}</span>
-        <ChevronDown size={13} className={`text-slate-400 transition-transform duration-150 shrink-0 ${isOpen ? 'rotate-180' : ''}`} />
-      </button>
-
-      {isOpen && (
-        <div className={`absolute right-0 w-64 rounded-2xl bg-white border border-slate-200/90 shadow-2xl p-1.5 z-[100] animate-in fade-in zoom-in-95 duration-100 ${
-          openUpwards ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
-        }`}>
-          <div className="px-2.5 py-1.5 border-b border-slate-100 flex items-center justify-between">
-            <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-              Pilih Peran Anggota
-            </span>
-            <span className="text-[10px] font-medium text-slate-400">Hak Akses</span>
-          </div>
-
-          <div className="py-1 space-y-0.5">
-            {roleOptions.map((opt) => {
-              const Icon = opt.icon;
-              const isSelected = opt.id === activeOption.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => {
-                    setIsOpen(false);
-                    if (!isSelected) {
-                      onSelectRole(opt.id);
-                    }
-                  }}
-                  className={`w-full flex items-center justify-between p-2 rounded-xl text-left transition-all cursor-pointer group ${
-                    isSelected 
-                      ? 'bg-slate-900 text-white font-bold' 
-                      : 'hover:bg-slate-50 text-slate-800'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border ${
-                      isSelected ? 'bg-white/15 text-white border-white/20' : `${opt.badgeColor}`
-                    }`}>
-                      <Icon size={14} className={isSelected ? 'text-white' : opt.iconColor} />
-                    </div>
-                    <div className="min-w-0">
-                      <p className={`text-xs font-bold truncate leading-tight ${isSelected ? 'text-white' : 'text-slate-900'}`}>
-                        {opt.label}
-                      </p>
-                      <p className={`text-[10px] truncate leading-tight mt-0.5 ${isSelected ? 'text-slate-300' : 'text-slate-400'}`}>
-                        {opt.desc}
-                      </p>
-                    </div>
-                  </div>
-
-                  {isSelected && (
-                    <Check size={14} className="text-white shrink-0 ml-2" />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
+const action = 'inline-flex items-center justify-center gap-1.5 rounded-xl bg-white border border-stone-200 hover:bg-stone-50 text-xs font-semibold px-3 py-2.5 disabled:opacity-50';
+const primary = 'rounded-xl bg-slate-900 text-white text-xs font-semibold px-4 py-3 disabled:opacity-50';
 
 export default function ClassMembers({
   onOpenProfile,
@@ -247,64 +61,23 @@ export default function ClassMembers({
   const rawMembers = currentClass?.members || [];
 
   const myRole = currentClass?.userRole || 'student';
-  const isOwner = currentClass?.ownerId === currentUser?.uid;
+  const isOwner = !!currentUser?.uid && currentClass?.ownerId === currentUser?.uid;
   const isManager = isClassManager(myRole, isOwner);
   const canKickMember = canDeleteAnything(myRole, isOwner);
 
-  const members = rawMembers.filter(m => m && m.role !== 'superadmin' && !isSuperAdminEmail(m.email))
-    .map(m => isManager || m.userId === currentUser?.uid ? m : {...m, email:'', phoneNumber:''});
-  const viewed = profileId && members.find(m => m.userId === profileId && m.status !== 'pending');
-
-  // Separate pending join requests from approved members
-  const pendingMembers = members.filter(m => m && m.status === 'pending');
-  const approvedMembers = members.filter(m => m && (m.status || 'approved') === 'approved');
-
-  // Breakdown Counts
-  const komtiOnlyCount = approvedMembers.filter(m => m && ['komti', 'coordinator'].includes(m.role)).length;
-  const viceKomtiCount = approvedMembers.filter(m => m && ['vice_komti', 'wakil_komti'].includes(m.role)).length;
-  const divHeadCount = approvedMembers.filter(m => m && ['division_head', 'kadiv', 'kepala_divisi'].includes(m.role)).length;
-  const lecturerCount = approvedMembers.filter(m => m && (m.role === 'lecturer' || m.role === 'dosen')).length;
-  const studentCount = approvedMembers.filter(m => m && !['komti', 'coordinator', 'vice_komti', 'wakil_komti', 'division_head', 'kadiv', 'kepala_divisi', 'lecturer', 'dosen'].includes(m.role)).length;
-  const pendingCount = pendingMembers.length;
-
-  // Filter and Sort members list
-  const filteredMembers = (roleFilter === 'pending' ? pendingMembers : approvedMembers).filter(m => {
-    if (!m) return false;
-    const query = searchQuery.toLowerCase().trim();
-    const nameMatch = (m.name || '').toLowerCase().includes(query) ||
-                      (m.email || '').toLowerCase().includes(query) ||
-                      (m.phoneNumber || '').includes(query);
-    
-    if (roleFilter === 'pending') return nameMatch;
-    if (roleFilter === 'all') return nameMatch;
-
-    const role = normalizeRole(m.role);
-    return nameMatch && (role === roleFilter);
-  }).sort((a, b) => {
-    if (sortBy === 'name_asc') {
-      return (a.name || a.email || '').localeCompare(b.name || b.email || '');
-    }
-    if (sortBy === 'name_desc') {
-      return (b.name || b.email || '').localeCompare(a.name || a.email || '');
-    }
-    if (sortBy === 'role_hierarchy') {
-      const roleWeight = {
-        [ROLES.KOMTI]: 5,
-        [ROLES.VICE_KOMTI]: 4,
-        [ROLES.DIVISION_HEAD]: 3,
-        [ROLES.LECTURER]: 2,
-        [ROLES.STUDENT]: 1
-      };
-      const weightA = roleWeight[normalizeRole(a.role)] || 0;
-      const weightB = roleWeight[normalizeRole(b.role)] || 0;
-      if (weightB !== weightA) return weightB - weightA;
-      return (a.name || '').localeCompare(b.name || '');
-    }
-    if (sortBy === 'newest') {
-      return Number(b.joinedAt || 0) - Number(a.joinedAt || 0);
-    }
-    return 0;
-  });
+  const [manageId,setManageId] = useState(null);
+  const [nextRole,setNextRole] = useState('');
+  const members = directory(rawMembers.filter(m => m && normalizeRole(m.role) !== 'superadmin' && !isSuperAdminEmail(m.email)),
+    currentClass?.structure, currentUser?.uid, isManager);
+  const approvedMembers = members.filter(m => m.status !== 'pending');
+  const pendingMembers = members.filter(m => m.status === 'pending');
+  const viewed = profileId && approvedMembers.find(m => m.userId === profileId);
+  const managed = isManager && manageId && approvedMembers.find(m =>
+    m.userId === manageId && manageId !== currentClass.ownerId && manageId !== currentUser.uid);
+  const filteredMembers = filterMembers(members,searchQuery,roleFilter,sortBy);
+  function changeFilter(value) {
+    setRoleFilter(value);
+  }
 
   const handleToggleUTS = async () => {
     if (!onUpdateClassSettings || !currentClass?.id) return;
@@ -354,7 +127,7 @@ export default function ClassMembers({
     setTimeout(() => setCopiedPhoneId(null), 2000);
   };
 
-  const handleCopyMemberList = () => {
+  const handleCopyMemberList = async () => {
     if (!approvedMembers.length) {
       toast.error('Belum ada data anggota kelas.');
       return;
@@ -367,11 +140,15 @@ export default function ClassMembers({
       ...approvedMembers.map((m, idx) => {
         const roleLabel = getRoleDisplayName(m.role);
         const wa = m.phoneNumber ? ` | WA: ${m.phoneNumber}` : '';
-        return `${idx + 1}. ${m.name || 'Tanpa Nama'} (${m.email})${wa} [${roleLabel}]`;
+        return `${idx + 1}. ${m.name || 'Tanpa Nama'}${m.email ? ' ('+m.email+')' : ''}${wa} [${roleLabel}]`;
       })
     ];
-    navigator.clipboard.writeText(lines.join('\n'));
-    toast.success(`Daftar ${approvedMembers.length} anggota berhasil disalin! Siap dipaste ke WA/Excel.`);
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      toast.success(`Daftar ${approvedMembers.length} anggota disalin.`);
+    } catch {
+      toast.error('Tidak bisa menyalin daftar. Periksa izin clipboard.');
+    }
   };
 
   const handleOpenResetModal = (member) => {
@@ -479,7 +256,7 @@ export default function ClassMembers({
       await onApproveMember(currentClass.id, member.userId);
       toast.success(`${member.name || member.email} berhasil disetujui masuk kelas!`);
 
-      const cleanPhone = (member.phoneNumber || '').replace(/[^0-9]/g, '').replace(/^0/, '62');
+      const cleanPhone = String(member.phoneNumber || '').replace(/[^0-9]/g, '').replace(/^0/, '62');
       if (cleanPhone) {
         const waText = `Halo ${member.name || ''}! Permintaan pendaftaran Anda ke kelas *${currentClass?.name || 'Classy'}* telah DISETUJUI oleh Komti/Dosen. Silakan akses portal kelas: ${typeof window !== 'undefined' ? window.location.origin : ''}`;
         window.open(`https://wa.me/${cleanPhone}?text=${encodeURIComponent(waText)}`, '_blank');
@@ -497,6 +274,9 @@ export default function ClassMembers({
 
   const handleDeny = async (member) => {
     if (!isManager || !onDenyMember) return;
+    if (!await ask(`Tolak permintaan ${member.name || member.email} untuk masuk kelas?`, {
+      title:'Tolak permintaan?', confirmText:'Tolak'
+    })) return;
     setProcessingId(member.userId);
     try {
       await onDenyMember(currentClass.id, member.userId);
@@ -513,9 +293,14 @@ export default function ClassMembers({
       toast.error('Hanya Komti atau Dosen yang dapat mengubah peran.');
       return;
     }
+    if (!managed || managed.userId !== targetUserId || !roles[newRole]) return;
+    if (!await ask(`Ubah peran ${managed.name || managed.email} menjadi ${roles[newRole][0]}?`, {
+      title:'Konfirmasi perubahan peran',confirmText:'Ubah peran',type:'warning'
+    })) return;
     setProcessingId(targetUserId);
     try {
       await onUpdateMemberRole(currentClass.id, targetUserId, newRole);
+      setManageId(null);
       toast.success(`Peran anggota berhasil diubah ke ${getRoleDisplayName(newRole)}!`);
     } catch (err) {
       toast.error(err.message || 'Gagal memperbarui peran');
@@ -545,6 +330,7 @@ export default function ClassMembers({
     setProcessingId(member.userId);
     try {
       await onRemoveMember(currentClass.id, member.userId);
+      setManageId(null);
       toast.success(`${member.name || 'Anggota'} berhasil dikeluarkan`);
     } catch (err) {
       toast.error(err.message || 'Gagal mengeluarkan anggota');
@@ -568,639 +354,135 @@ export default function ClassMembers({
     }
   };
 
-  const getRoleBadge = (rawRole) => {
-    const role = normalizeRole(rawRole);
-    if (role === ROLES.KOMTI) {
-      return (
-        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
-          <Crown size={12} className="text-amber-600" />
-          <span>Komti</span>
-        </span>
-      );
-    }
-    if (role === ROLES.VICE_KOMTI) {
-      return (
-        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-bold bg-indigo-50 text-indigo-800 border border-indigo-200">
-          <Shield size={12} className="text-indigo-600" />
-          <span>Wakil Komti</span>
-        </span>
-      );
-    }
-    if (role === ROLES.DIVISION_HEAD) {
-      return (
-        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-bold bg-violet-50 text-violet-800 border border-violet-200">
-          <Layers size={12} className="text-violet-600" />
-          <span>Kepala Divisi</span>
-        </span>
-      );
-    }
-    if (role === ROLES.LECTURER) {
-      return (
-        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
-          <GraduationCap size={12} className="text-emerald-600" />
-          <span>Dosen</span>
-        </span>
-      );
-    }
-    return (
-      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
-        <User size={12} className="text-slate-500" />
-        <span>Mahasiswa</span>
-      </span>
-    );
-  };
-
-  const getRoleAvatarStyle = (rawRole) => {
-    const role = normalizeRole(rawRole);
-    if (role === ROLES.KOMTI) return 'bg-gradient-to-br from-amber-500 to-amber-600 text-white ring-2 ring-amber-300';
-    if (role === ROLES.VICE_KOMTI) return 'bg-gradient-to-br from-indigo-500 to-indigo-600 text-white ring-2 ring-indigo-300';
-    if (role === ROLES.DIVISION_HEAD) return 'bg-gradient-to-br from-violet-500 to-violet-600 text-white ring-2 ring-violet-300';
-    if (role === ROLES.LECTURER) return 'bg-gradient-to-br from-emerald-500 to-emerald-600 text-white ring-2 ring-emerald-300';
-    return 'bg-gradient-to-br from-slate-700 to-slate-900 text-white ring-1 ring-slate-200';
-  };
 
   return (<>
     <div className="space-y-4 sm:space-y-6 font-sans">
       
       {viewed && <ProfileCard key={viewed.userId} room={currentClass}
         member={{name:viewed.name,role:viewed.role,userId:viewed.userId}} onClose={()=>setProfileId(null)}/>}
-      {/* 1. Header & Quick Toolbar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#E2E8F0]">
+      <header className="flex flex-wrap gap-3 items-center justify-between">
         <div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-[#0F172A]">Anggota & Pengurus Kelas</h2>
-            {isManager && (
-              <button
-                type="button"
-                onClick={handleToggleUTS}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer active:scale-95 ${
-                  currentClass?.uts?.enabled 
-                    ? 'bg-gradient-to-r from-red-600 via-rose-600 to-orange-500 text-white hover:from-red-700 hover:to-rose-700 ring-2 ring-red-400/50 shadow-red-500/20' 
-                    : 'bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 hover:border-rose-300'
-                }`}
-                title="Khusus Komti: Aktifkan mode minggu UTS untuk menyalakan tema merah cerah, sepanduk berjalan, dan tab UTS"
-              >
-                <Flame size={14} className={currentClass?.uts?.enabled ? 'text-yellow-300 animate-bounce' : 'text-rose-600'} />
-                <span>{currentClass?.uts?.enabled ? 'Mode UTS: Aktif (Matikan)' : 'Masuk Minggu UTS'}</span>
-              </button>
-            )}
-            {isManager && (
-              <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-200 shrink-0">
-                Mode Pengelola
-              </span>
-            )}
-          </div>
-          <p className="text-xs text-[#64748B] mt-0.5">
-            Kelola peran anggota, verifikasi pendaftar, dan pantau kontak seluruh civitas kelas {currentClass?.name}.
-          </p>
+          <h2 className="font-bold text-2xl tracking-tight">Anggota kelas</h2>
+          <p className="text-sm text-slate-600">{currentClass.name} · {approvedMembers.length} anggota aktif</p>
         </div>
-
-        {/* Action Buttons: Log, Pengaturan, Salin Daftar, Kode */}
-        <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-          {/* Export / Copy Member List Button */}
-          <button
-            onClick={handleCopyMemberList}
-            className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] hover:border-indigo-400 hover:bg-indigo-50/50 text-[#0F172A] text-xs font-semibold shadow-2xs transition-all cursor-pointer whitespace-nowrap min-h-[38px]"
-            title="Salin seluruh data nama, email, dan WhatsApp anggota kelas untuk Excel / laporan"
-          >
-            <FileSpreadsheet size={14} className="text-emerald-600" />
-            <span className="hidden md:inline">Salin Format Excel / WA</span>
-            <span className="md:hidden">Salin Data</span>
-          </button>
-
-          {isManager && onNavigateTab && (
-            <button
-              onClick={() => onNavigateTab('logs')}
-              className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] hover:bg-slate-50 text-[#0F172A] text-xs font-semibold shadow-2xs transition-colors whitespace-nowrap min-h-[38px] cursor-pointer"
-              title="Lihat Log Riwayat & Audit Aktivitas Kelas"
-            >
-              <History size={14} className="text-indigo-600" />
-              <span className="hidden lg:inline">Log Aktivitas</span>
-            </button>
-          )}
-
-          {isManager && (
-            <button
-              onClick={handleOpenSettings}
-              className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#0F172A] hover:bg-[#1E293B] text-white text-xs font-bold shadow-2xs transition-colors whitespace-nowrap min-h-[38px] cursor-pointer"
-              title="Pengaturan Ruang Kelas (Nama, Periode, Dosen, Link WA)"
-            >
-              <Settings size={14} />
-              <span>Pengaturan</span>
-            </button>
-          )}
-
-          {/* Join Code Pill */}
-          <button
-            onClick={handleCopyCode}
-            className="w-full sm:w-auto flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-white border border-[#CBD5E1] hover:border-[#0F172A] text-xs font-mono font-bold text-[#0F172A] shadow-2xs transition-colors min-h-[38px] cursor-pointer"
-            title="Klik untuk salin kode undangan kelas"
-          >
-            <span className="font-sans text-[11px] text-[#64748B] font-normal">Kode:</span>
-            <span className="tracking-wider">{currentClass?.joinCode || '------'}</span>
-            {copiedCode ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} className="text-[#64748B]" />}
-          </button>
+        <div className="flex gap-2 flex-wrap">
+          {currentClass.joinCode && <button onClick={handleCopyCode} className={action}>
+            {copiedCode ? <Check size={15}/> : <Copy size={15}/>} {copiedCode ? 'Disalin' : currentClass.joinCode}
+          </button>}
+          <button className={action} onClick={handleCopyMemberList}><Copy size={15}/>Salin daftar</button>
+          {isManager && <button className={action} onClick={handleOpenSettings}><Settings size={15}/>Pengaturan</button>}
         </div>
+      </header>
+      <div className={'grid grid-cols-2 gap-2 sm:gap-3 '+(isManager?'md:grid-cols-4':'md:grid-cols-3')}>
+        {[
+          ['all','Anggota aktif',approvedMembers.length,Users,'bg-[#f9dfbd]'],
+          ['pj','Penanggung jawab',approvedMembers.filter(m=>m.pj).length,Layers,'bg-[#dcd2fa]'],
+          ['lecturer','Dosen',approvedMembers.filter(m=>m.role==='lecturer').length,GraduationCap,'bg-[#cddffa]'],
+          ...(isManager ? [['pending','Permintaan',pendingMembers.length,UserCheck,'bg-[#f9d4dc]']] : [])
+        ].map(([id,label,count,Icon,color])=>
+          <button key={id} aria-pressed={roleFilter===id} onClick={()=>changeFilter(id)}
+            className={(!isManager && id==='all'?'col-span-2 md:col-span-1 ':'')+'p-4 text-left rounded-3xl aria-pressed:ring-2 aria-pressed:ring-inset aria-pressed:ring-slate-800 '+color}>
+            <span className="flex items-center justify-between gap-1 font-bold text-2xl">{count}<Icon size={19}/></span>
+            <span className="mt-2 block text-xs font-semibold">{label}</span>
+          </button>)}
       </div>
-
-      {/* 2. Interactive Overview Stat Cards (Clickable Quick Filters) */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-3">
-        
-        {/* Total Anggota */}
-        <button
-          type="button"
-          onClick={() => setRoleFilter('all')}
-          className={`text-left p-3 sm:p-3.5 rounded-2xl border transition-all cursor-pointer shadow-2xs hover:shadow-md ${
-            roleFilter === 'all' 
-              ? 'bg-slate-900 text-white border-slate-900 ring-2 ring-slate-900/20' 
-              : 'bg-white hover:bg-slate-50/80 border-slate-200 text-slate-900'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className={`text-[10px] font-bold uppercase tracking-wider ${roleFilter === 'all' ? 'text-slate-300' : 'text-slate-500'}`}>
-              Total Anggota
-            </span>
-            <Users size={14} className={roleFilter === 'all' ? 'text-slate-300' : 'text-slate-400'} />
+      <div className="rounded-3xl bg-white/65 p-3 space-y-3">
+        <div className="flex flex-wrap gap-2">
+          <label className="bg-white rounded-xl px-3 flex flex-auto items-center gap-2 focus-within:ring-2 focus-within:ring-indigo-300">
+            <Search size={16}/>
+            <input className="py-3 w-full min-w-0 outline-none text-sm" aria-label="Cari anggota" type="search"
+              value={searchQuery} onChange={e=>setSearchQuery(e.target.value)} placeholder={isManager?'Cari nama, NIM, email, atau WA':'Cari nama anggota'}/>
+          </label>
+          <div className="flex gap-2 flex-auto sm:flex-initial">
+            <select className={action+' min-w-0 flex-1'} aria-label="Filter peran" value={roleFilter} onChange={e=>changeFilter(e.target.value)}>
+              <option value="all">Semua peran</option>
+              {Object.entries(roles).map(([id,[label]])=><option key={id} value={id}>{label}</option>)}
+              <option value="pj">PJ</option>
+              {isManager && <option value="pending">Permintaan</option>}
+            </select>
+            <select className={action+' min-w-0 flex-1'} aria-label="Urutan anggota" value={sortBy} onChange={e=>setSortBy(e.target.value)}>
+              <option value="name_asc">Nama A–Z</option><option value="name_desc">Nama Z–A</option>
+              <option value="role_hierarchy">Peran</option><option value="newest">Terbaru</option>
+            </select>
           </div>
-          <p className="text-xl sm:text-2xl font-black mt-1 tracking-tight">{approvedMembers.length}</p>
-        </button>
-
-        {/* Komti (Ketua) */}
-        <button
-          type="button"
-          onClick={() => setRoleFilter('komti')}
-          className={`text-left p-3 sm:p-3.5 rounded-2xl border transition-all cursor-pointer shadow-2xs hover:shadow-md ${
-            roleFilter === 'komti' 
-              ? 'bg-amber-600 text-white border-amber-600 ring-2 ring-amber-500/30' 
-              : 'bg-amber-50/50 hover:bg-amber-50 border-amber-200/80 text-amber-950'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className={`text-[10px] font-bold uppercase tracking-wider ${roleFilter === 'komti' ? 'text-amber-100' : 'text-amber-700'}`}>
-              Komti (Ketua)
-            </span>
-            <Crown size={14} className={roleFilter === 'komti' ? 'text-amber-200' : 'text-amber-600'} />
-          </div>
-          <p className="text-xl sm:text-2xl font-black mt-1 tracking-tight">{komtiOnlyCount}</p>
-        </button>
-
-        {/* Wakil Komti */}
-        <button
-          type="button"
-          onClick={() => setRoleFilter('vice_komti')}
-          className={`text-left p-3 sm:p-3.5 rounded-2xl border transition-all cursor-pointer shadow-2xs hover:shadow-md ${
-            roleFilter === 'vice_komti' 
-              ? 'bg-indigo-600 text-white border-indigo-600 ring-2 ring-indigo-500/30' 
-              : 'bg-indigo-50/50 hover:bg-indigo-50 border-indigo-200/80 text-indigo-950'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className={`text-[10px] font-bold uppercase tracking-wider ${roleFilter === 'vice_komti' ? 'text-indigo-100' : 'text-indigo-700'}`}>
-              Wakil Komti
-            </span>
-            <Shield size={14} className={roleFilter === 'vice_komti' ? 'text-indigo-200' : 'text-indigo-600'} />
-          </div>
-          <p className="text-xl sm:text-2xl font-black mt-1 tracking-tight">{viceKomtiCount}</p>
-        </button>
-
-        {/* Kepala Divisi */}
-        <button
-          type="button"
-          onClick={() => setRoleFilter('division_head')}
-          className={`text-left p-3 sm:p-3.5 rounded-2xl border transition-all cursor-pointer shadow-2xs hover:shadow-md ${
-            roleFilter === 'division_head' 
-              ? 'bg-violet-600 text-white border-violet-600 ring-2 ring-violet-500/30' 
-              : 'bg-violet-50/50 hover:bg-violet-50 border-violet-200/80 text-violet-950'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className={`text-[10px] font-bold uppercase tracking-wider ${roleFilter === 'division_head' ? 'text-violet-100' : 'text-violet-700'}`}>
-              Kepala Divisi
-            </span>
-            <Layers size={14} className={roleFilter === 'division_head' ? 'text-violet-200' : 'text-violet-600'} />
-          </div>
-          <p className="text-xl sm:text-2xl font-black mt-1 tracking-tight">{divHeadCount}</p>
-        </button>
-
-        {/* Dosen Pengajar */}
-        <button
-          type="button"
-          onClick={() => setRoleFilter('lecturer')}
-          className={`text-left p-3 sm:p-3.5 rounded-2xl border transition-all cursor-pointer shadow-2xs hover:shadow-md ${
-            roleFilter === 'lecturer' 
-              ? 'bg-emerald-600 text-white border-emerald-600 ring-2 ring-emerald-500/30' 
-              : 'bg-emerald-50/50 hover:bg-emerald-50 border-emerald-200/80 text-emerald-950'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className={`text-[10px] font-bold uppercase tracking-wider ${roleFilter === 'lecturer' ? 'text-emerald-100' : 'text-emerald-700'}`}>
-              Dosen
-            </span>
-            <GraduationCap size={14} className={roleFilter === 'lecturer' ? 'text-emerald-200' : 'text-emerald-600'} />
-          </div>
-          <p className="text-xl sm:text-2xl font-black mt-1 tracking-tight">{lecturerCount}</p>
-        </button>
-
-        {/* Mahasiswa */}
-        <button
-          type="button"
-          onClick={() => setRoleFilter('student')}
-          className={`text-left p-3 sm:p-3.5 rounded-2xl border transition-all cursor-pointer shadow-2xs hover:shadow-md ${
-            roleFilter === 'student' 
-              ? 'bg-slate-700 text-white border-slate-700 ring-2 ring-slate-600/30' 
-              : 'bg-slate-50 hover:bg-slate-100/80 border-slate-200 text-slate-800'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className={`text-[10px] font-bold uppercase tracking-wider ${roleFilter === 'student' ? 'text-slate-300' : 'text-slate-600'}`}>
-              Mahasiswa
-            </span>
-            <User size={14} className={roleFilter === 'student' ? 'text-slate-300' : 'text-slate-500'} />
-          </div>
-          <p className="text-xl sm:text-2xl font-black mt-1 tracking-tight">{studentCount}</p>
-        </button>
-
-      </div>
-
-      {/* 3. Search Bar, Filters & Sort Controls */}
-      <div className="bg-white p-3 sm:p-4 rounded-2xl border border-[#E2E8F0] shadow-2xs space-y-3">
-        
-        {/* Search & Sort Row */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
-          {/* Search Box */}
-          <div className="relative flex-1">
-            <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#94A3B8]" />
-            <input
-              type="text"
-              placeholder="Cari nama, email, atau nomor WhatsApp mahasiswa..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-9 py-2.5 rounded-xl border border-[#CBD5E1] text-xs font-medium text-[#0F172A] focus:outline-none focus:border-[#0F172A] focus:ring-2 focus:ring-[#0F172A]/5 bg-slate-50/50"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 rounded-full"
-                title="Hapus pencarian"
-              >
-                <X size={14} />
-              </button>
-            )}
-          </div>
-
-          {/* Sort Selector */}
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#CBD5E1] bg-white text-xs font-semibold text-slate-700">
-              <ArrowUpDown size={13} className="text-slate-500 shrink-0" />
-              <span className="hidden sm:inline text-[11px] text-slate-500">Urut:</span>
-              <select
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value)}
-                className="bg-transparent border-none text-xs font-bold text-slate-800 focus:outline-none cursor-pointer pr-1"
-              >
-                <option value="name_asc">Nama (A - Z)</option>
-                <option value="name_desc">Nama (Z - A)</option>
-                <option value="role_hierarchy">Peran Tertinggi</option>
-                <option value="newest">Terbaru Bergabung</option>
-              </select>
+        </div>
+        <div className="flex flex-wrap justify-between items-center gap-2 px-1">
+          <h3 className="text-sm font-bold">{roleFilter==='pending'?'Permintaan masuk':'Direktori'} · {filteredMembers.length}</h3>
+          {onNavigateTab && <button className="text-indigo-800 text-xs font-semibold py-2" onClick={()=>onNavigateTab('structure')}>Struktur kelas ↗</button>}
+        </div>
+        {!filteredMembers.length && <div className="p-5 text-center text-sm">
+          <p>{roleFilter==='pending' && !pendingMembers.length?'Tidak ada permintaan masuk.':'Tidak ada anggota yang cocok.'}</p>
+          <button className="text-indigo-800 py-3 font-semibold" onClick={()=>{changeFilter('all');setSearchQuery('');}}>Lihat semua anggota</button>
+        </div>}
+        {filteredMembers.map(member=>{
+          const id=member.userId;
+          const me=id===currentUser.uid;
+          const owner=id===currentClass.ownerId;
+          const pending=member.status==='pending';
+          const canManage=isManager && !me && !owner && id;
+          const label=member.name || member.email || 'Anggota';
+          return <article key={id || member.email} className="rounded-2xl bg-white p-3 sm:p-4 flex items-center flex-wrap gap-3">
+            <div className={'h-10 w-10 rounded-full grid place-items-center font-bold '+(member.pj?'bg-violet-100 text-violet-900':me?'bg-orange-100':'bg-blue-100 text-blue-900')}>
+              {label[0].toUpperCase()}
             </div>
-
-            {/* WA Group Shortcut Button */}
-            {currentClass?.waGroupLink && (
-              <a
-                href={currentClass.waGroupLink}
-                target="_blank"
-                rel="noreferrer"
-                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold transition-all shadow-2xs"
-                title="Buka Grup WhatsApp Kelas"
-              >
-                <MessageCircle size={14} className="text-emerald-600" />
-                <span className="hidden md:inline">Grup WA</span>
-              </a>
-            )}
-          </div>
-        </div>
-
-        {/* Filter Pills Row */}
-        <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 flex-wrap">
-          <div className="flex items-center gap-1.5 text-xs overflow-x-auto pb-1 sm:pb-0 no-scrollbar">
-            <button
-              onClick={() => setRoleFilter('all')}
-              className={`px-3 py-1.5 rounded-xl font-bold transition-all shrink-0 cursor-pointer flex items-center gap-1.5 ${
-                roleFilter === 'all' 
-                  ? 'bg-slate-900 text-white shadow-2xs' 
-                  : 'text-slate-600 hover:bg-slate-100 border border-slate-200/80 bg-white'
-              }`}
-            >
-              <span>Semua</span>
-              <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                roleFilter === 'all' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-700'
-              }`}>
-                {approvedMembers.length}
-              </span>
-            </button>
-
-            {/* Pending Requests Tab */}
-            {isManager && (
-              <button
-                onClick={() => setRoleFilter('pending')}
-                className={`px-3 py-1.5 rounded-xl font-bold transition-all shrink-0 flex items-center gap-1.5 cursor-pointer ${
-                  roleFilter === 'pending' 
-                    ? 'bg-rose-600 text-white shadow-2xs' 
-                    : pendingCount > 0 
-                    ? 'bg-rose-50 text-rose-700 border border-rose-300 hover:bg-rose-100 animate-pulse' 
-                    : 'text-slate-600 hover:bg-slate-100 border border-slate-200/80 bg-white'
-                }`}
-              >
-                <span>Permintaan Masuk</span>
-                {pendingCount > 0 && (
-                  <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                    roleFilter === 'pending' ? 'bg-white text-rose-700' : 'bg-rose-600 text-white'
-                  }`}>
-                    {pendingCount}
-                  </span>
-                )}
-              </button>
-            )}
-
-            <button
-              onClick={() => setRoleFilter('komti')}
-              className={`px-3 py-1.5 rounded-xl font-bold transition-all shrink-0 cursor-pointer flex items-center gap-1.5 ${
-                roleFilter === 'komti' 
-                  ? 'bg-amber-600 text-white shadow-2xs' 
-                  : 'text-slate-600 hover:bg-slate-100 border border-slate-200/80 bg-white'
-              }`}
-            >
-              <span>👑 Komti</span>
-              <span className="text-[10px] font-bold opacity-75">({komtiOnlyCount})</span>
-            </button>
-
-            <button
-              onClick={() => setRoleFilter('vice_komti')}
-              className={`px-3 py-1.5 rounded-xl font-bold transition-all shrink-0 cursor-pointer flex items-center gap-1.5 ${
-                roleFilter === 'vice_komti' 
-                  ? 'bg-indigo-600 text-white shadow-2xs' 
-                  : 'text-slate-600 hover:bg-slate-100 border border-slate-200/80 bg-white'
-              }`}
-            >
-              <span>🛡️ Wakil Komti</span>
-              <span className="text-[10px] font-bold opacity-75">({viceKomtiCount})</span>
-            </button>
-
-            <button
-              onClick={() => setRoleFilter('division_head')}
-              className={`px-3 py-1.5 rounded-xl font-bold transition-all shrink-0 cursor-pointer flex items-center gap-1.5 ${
-                roleFilter === 'division_head' 
-                  ? 'bg-violet-600 text-white shadow-2xs' 
-                  : 'text-slate-600 hover:bg-slate-100 border border-slate-200/80 bg-white'
-              }`}
-            >
-              <span>🗂️ Kepala Divisi</span>
-              <span className="text-[10px] font-bold opacity-75">({divHeadCount})</span>
-            </button>
-
-            <button
-              onClick={() => setRoleFilter('lecturer')}
-              className={`px-3 py-1.5 rounded-xl font-bold transition-all shrink-0 cursor-pointer flex items-center gap-1.5 ${
-                roleFilter === 'lecturer' 
-                  ? 'bg-emerald-600 text-white shadow-2xs' 
-                  : 'text-slate-600 hover:bg-slate-100 border border-slate-200/80 bg-white'
-              }`}
-            >
-              <span>🎓 Dosen</span>
-              <span className="text-[10px] font-bold opacity-75">({lecturerCount})</span>
-            </button>
-
-            <button
-              onClick={() => setRoleFilter('student')}
-              className={`px-3 py-1.5 rounded-xl font-bold transition-all shrink-0 cursor-pointer flex items-center gap-1.5 ${
-                roleFilter === 'student' 
-                  ? 'bg-slate-700 text-white shadow-2xs' 
-                  : 'text-slate-600 hover:bg-slate-100 border border-slate-200/80 bg-white'
-              }`}
-            >
-              <span>👤 Mahasiswa</span>
-              <span className="text-[10px] font-bold opacity-75">({studentCount})</span>
-            </button>
-          </div>
-
-          <div className="text-[11px] font-semibold text-slate-500 shrink-0">
-            Menampilkan <span className="font-bold text-slate-800">{filteredMembers.length}</span> dari {roleFilter === 'pending' ? pendingMembers.length : approvedMembers.length} anggota
-          </div>
-        </div>
-
+            <div className="min-w-0 flex-1 basis-36">
+              <button className="font-bold text-sm text-left [overflow-wrap:anywhere] enabled:hover:underline" disabled={pending || !id}
+                onClick={()=>me ? onOpenProfile() : setProfileId(id)}>{label}{me && ' (kamu)'}</button>
+              <div className="flex gap-1.5 flex-wrap mt-1 text-[11px] font-semibold">
+                <span className="px-2 py-1 rounded-lg bg-stone-100">{pending?'Menunggu':roles[member.role]?.[0] || 'Mahasiswa'}</span>
+                {owner && <span className="px-2 py-1 bg-amber-100 rounded-lg">Pemilik</span>}
+                {member.pj && <span className="px-2 py-1 bg-violet-100 text-violet-900 rounded-lg">PJ</span>}
+                {member.nim && <span className="py-1 text-slate-600">{member.nim}</span>}
+              </div>
+              {(member.email || member.phoneNumber) && <div className="mt-1 flex flex-wrap gap-x-3 text-xs text-slate-600">
+                {member.email && <button className="flex items-center gap-1 min-w-0 py-1" onClick={e=>handleCopyEmail(member.email,id,e)}>
+                  {copiedEmailId===id?<Check size={13}/>:<Mail size={13}/>}<span className="truncate">{member.email}</span></button>}
+                {member.phoneNumber && <button className="flex items-center gap-1 py-1" onClick={e=>handleCopyPhone(member.phoneNumber,id,e)}>
+                  {copiedPhoneId===id?<Check size={13}/>:<Phone size={13}/>}{member.phoneNumber}</button>}
+              </div>}
+            </div>
+            <div className="flex flex-wrap gap-2 items-center ml-auto">
+              {pending && isManager ? <>
+                <button className={action+' text-rose-700'} disabled={!!processingId || !id} onClick={()=>handleDeny(member)}>Tolak</button>
+                <button className={primary} disabled={!!processingId || !id} onClick={()=>handleApprove(member)}>Setujui</button>
+              </> : <>
+                {member.phoneNumber && <a className={action} aria-label={'WhatsApp '+label} href={'https://wa.me/'+String(member.phoneNumber).replace(/\D/g,'').replace(/^0/,'62')} target="_blank" rel="noreferrer"><MessageCircle size={16}/></a>}
+                {member.email && <a className={action} aria-label={'Email '+label} href={'mailto:'+member.email}><Mail size={16}/></a>}
+                {canManage && <button className={action} disabled={!!processingId} onClick={()=>{setManageId(id);setNextRole(member.role);}}>Kelola</button>}
+              </>}
+            </div>
+          </article>;
+        })}
+      </div>
+      <div className="flex gap-2 flex-wrap">
+        {currentClass.waGroupLink && <a className={action} href={currentClass.waGroupLink} target="_blank" rel="noreferrer"><MessageCircle size={15}/>Grup WhatsApp</a>}
+        {isManager && onNavigateTab && <button className={action} onClick={()=>onNavigateTab('logs')}><History size={15}/>Log kelas</button>}
+        {isManager && <button className={action} onClick={handleToggleUTS}><Flame size={15}/>{currentClass.uts?.enabled?'Matikan mode UTS':'Aktifkan mode UTS'}</button>}
       </div>
 
-      {/* 4. Members List Table/Cards */}
-      {filteredMembers.length === 0 ? (
-        <EmptyState
-          variant="tasks"
-          title="Tidak ada anggota yang cocok"
-          description="Coba gunakan kata kunci pencarian yang lain atau ganti filter peran di atas."
-        />
-      ) : (
-        <div className="bg-white border border-[#E2E8F0] rounded-2xl shadow-2xs divide-y divide-[#F1F5F9]">
-          {filteredMembers.map((member, index) => {
-            const isMe = member.userId === currentUser?.uid;
-            const isOwner = member.userId === currentClass?.ownerId;
-            const rawRole = member.role === 'coordinator' ? 'komti' : (member.role || 'student');
-            const isTargetSelfOrOwner = isMe || isOwner;
-            const isPendingMember = member.status === 'pending';
-            const memberInitial = member.name ? member.name[0].toUpperCase() : (member.email ? member.email[0].toUpperCase() : 'U');
-
-            return (
-              <div 
-                key={member.userId || member.email}
-                className={`p-3.5 sm:p-4.5 flex flex-col md:flex-row md:items-center justify-between gap-3 transition-colors first:rounded-t-2xl last:rounded-b-2xl ${
-                  isMe ? 'bg-amber-50/20' : 'hover:bg-slate-50/70'
-                }`}
-              >
-                {/* Left Side: Avatar + Details */}
-                <div className="flex items-center gap-3.5 min-w-0 flex-1">
-                  
-                  {/* Numbering Badge (Desktop) */}
-                  <span className="hidden sm:inline-block w-5 text-center text-xs font-mono font-bold text-slate-400 shrink-0">
-                    {index + 1}
-                  </span>
-
-                  {/* Avatar Circle with Role Ring */}
-                  <div className={`w-11 h-11 rounded-2xl flex items-center justify-center font-bold text-base shadow-xs shrink-0 transition-transform ${getRoleAvatarStyle(rawRole)}`}>
-                    {memberInitial}
-                  </div>
-
-                  {/* Identity and Contacts */}
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h4 className="font-bold text-sm sm:text-base text-[#0F172A] truncate">
-                        <button disabled={isPendingMember || !member.userId} className="hover:underline"
-                          onClick={() => isMe ? onOpenProfile() : setProfileId(member.userId)}>
-                          {member.name || 'Mahasiswa'}
-                        </button>
-                      </h4>
-                      {isMe && (
-                        <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-md bg-slate-900 text-white shadow-2xs">
-                          Anda
-                        </span>
-                      )}
-                      {isOwner && (
-                        <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300">
-                          👑 Pembuat Kelas
-                        </span>
-                      )}
-                      {isPendingMember && (
-                        <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 border border-rose-300">
-                          ⏳ Menunggu Persetujuan
-                        </span>
-                      )}
-                    </div>
-
-                    {(isManager || isMe) && (
-                    <div className="flex items-center gap-2.5 sm:gap-4 text-xs text-[#64748B] flex-wrap mt-1">
-                      
-                      {/* Email pill with copy */}
-                      {member.email && (
-                        <button
-                          type="button"
-                          onClick={(e) => handleCopyEmail(member.email, member.userId, e)}
-                          title="Klik untuk salin email"
-                          className="flex items-center gap-1 hover:text-slate-900 transition-colors group cursor-pointer"
-                        >
-                          <Mail size={12} className="text-slate-400 group-hover:text-slate-600 shrink-0" />
-                          <span className="truncate max-w-[180px] sm:max-w-[260px] font-medium">{member.email}</span>
-                          {copiedEmailId === member.userId ? (
-                            <Check size={11} className="text-emerald-600 shrink-0" />
-                          ) : (
-                            <Copy size={11} className="text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
-                          )}
-                        </button>
-                      )}
-
-                      {/* WhatsApp pill with copy */}
-                      {member.phoneNumber ? (
-                        <button
-                          type="button"
-                          onClick={(e) => handleCopyPhone(member.phoneNumber, member.userId, e)}
-                          title="Klik untuk salin nomor WhatsApp"
-                          className="flex items-center gap-1 font-mono text-[11px] text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-lg border border-emerald-200/60 hover:bg-emerald-100 transition-colors group cursor-pointer"
-                        >
-                          <Phone size={10} className="text-emerald-600 shrink-0" />
-                          <span>{member.phoneNumber}</span>
-                          {copiedPhoneId === member.userId ? (
-                            <Check size={10} className="text-emerald-600 shrink-0" />
-                          ) : (
-                            <Copy size={10} className="text-emerald-500 opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
-                          )}
-                        </button>
-                      ) : (
-                        <span className="text-[11px] text-slate-400 italic">No. WA belum diisi</span>
-                      )}
-
-                    </div>)}
-                  </div>
-                </div>
-
-                {/* Right Side: Role Selector & Action Buttons */}
-                <div className="flex items-center justify-between md:justify-end gap-2.5 shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-slate-100">
-                  
-                  {isPendingMember ? (
-                    // Approvals
-                    <div className="flex items-center gap-2 w-full md:w-auto">
-                      <button
-                        disabled={processingId === member.userId}
-                        onClick={() => handleDeny(member)}
-                        className="flex-1 md:flex-initial px-4 py-2 rounded-xl border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 text-center"
-                      >
-                        Tolak
-                      </button>
-                      <button
-                        disabled={processingId === member.userId}
-                        onClick={() => handleApprove(member)}
-                        className="flex-1 md:flex-initial px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 text-center"
-                      >
-                        <Check size={14} />
-                        <span>Setujui Masuk</span>
-                      </button>
-                    </div>
-                  ) : (
-                    <>
-                      {/* Role Dropdown (Managers) or Static Badge (Students) */}
-                      {isManager && !isTargetSelfOrOwner ? (
-                        <MemberRoleDropdown
-                          currentRole={rawRole}
-                          isProcessing={processingId === member.userId}
-                          onSelectRole={(newRole) => handleRoleChange(member.userId, newRole)}
-                        />
-                      ) : (
-                        <div>
-                          {getRoleBadge(rawRole)}
-                        </div>
-                      )}
-
-                      {/* Action Buttons Toolbar */}
-                      <div className="flex items-center gap-1">
-                        
-                        {/* Direct WhatsApp Chat */}
-                        {member.phoneNumber && (
-                          <a
-                            href={`https://wa.me/${(member.phoneNumber || '').replace(/[^0-9]/g, '').replace(/^0/, '62')}?text=${encodeURIComponent(`Halo ${member.name || ''}, saya ${currentUser?.displayName || 'Komti'} dari kelas ${currentClass?.name || ''}...`)}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            title={`Kirim Pesan WhatsApp ke ${member.phoneNumber}`}
-                            className="w-8 h-8 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 flex items-center justify-center transition-all cursor-pointer shadow-2xs hover:scale-105 active:scale-95"
-                          >
-                            <Phone size={13} className="text-emerald-600" />
-                          </a>
-                        )}
-
-                        {/* Direct Email */}
-                        {member.email && (
-                          <a
-                            href={`mailto:${member.email}?subject=${encodeURIComponent(`[Kelas ${currentClass?.name || ''}] Informasi Perkuliahan`)}`}
-                            title={`Kirim Email ke ${member.email}`}
-                            className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 flex items-center justify-center transition-all cursor-pointer shadow-2xs hover:scale-105 active:scale-95"
-                          >
-                            <Mail size={13} className="text-slate-600" />
-                          </a>
-                        )}
-
-                        {/* Send Password Reset Link (Komti & Wakil Komti only) */}
-                        {isManager && member.email && !isTargetSelfOrOwner && (
-                          <button
-                            type="button"
-                            disabled={processingId === member.userId}
-                            onClick={() => handleOpenResetModal(member)}
-                            title={`Kirim link perubahan password ke ${member.name || member.email}`}
-                            className="w-8 h-8 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200/80 flex items-center justify-center transition-all cursor-pointer shadow-2xs hover:scale-105 active:scale-95 disabled:opacity-50"
-                          >
-                            <KeyRound size={13} className="text-amber-600" />
-                          </button>
-                        )}
-
-                        {/* Kick Member (Komti & Owner only) */}
-                        {canKickMember && !isTargetSelfOrOwner && (
-                          <button
-                            type="button"
-                            disabled={processingId === member.userId}
-                            onClick={() => handleKickMember(member)}
-                            title="Keluarkan dari kelas"
-                            className="w-8 h-8 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/80 flex items-center justify-center transition-all cursor-pointer shadow-2xs hover:scale-105 active:scale-95 disabled:opacity-50"
-                          >
-                            <Trash2 size={13} className="text-rose-600" />
-                          </button>
-                        )}
-
-                      </div>
-                    </>
-                  )}
-
-                </div>
-
-              </div>
-            );
-          })}
+      {managed && <ModalPortal onClose={processingId?undefined:()=>setManageId(null)} maxWidth="max-w-md">
+        <div className="bg-white overflow-hidden flex flex-col">
+          <div className="bg-gradient-to-r from-blue-100 to-purple-100 p-5 flex items-center justify-between gap-2">
+            <div className="min-w-0"><h3 className="text-lg font-bold truncate">{managed.name || managed.email}</h3>
+              <p className="text-xs">Peran saat ini · {roles[managed.role]?.[0] || 'Mahasiswa'}</p></div>
+            <button className={action} aria-label="Tutup" disabled={!!processingId} onClick={()=>setManageId(null)}><X size={16}/></button>
+          </div>
+          <div className="overflow-auto p-4 space-y-2 text-sm">
+            <h4 className="font-bold">Pilih peran</h4>
+            {Object.entries(roles).map(([id,[label,desc]])=><button key={id} aria-pressed={nextRole===id} disabled={!!processingId}
+              onClick={()=>setNextRole(id)} className="block w-full rounded-xl border border-stone-200 aria-pressed:border-indigo-400 aria-pressed:bg-indigo-50 p-3 text-left">
+              <strong>{label}</strong><span className="block text-xs text-slate-600">{desc}</span>
+            </button>)}
+            <div className="flex flex-wrap gap-2 pt-2">
+              {managed.email && <button className={action} disabled={!!processingId} onClick={()=>{setManageId(null); handleOpenResetModal(managed);}}><KeyRound size={14}/>Reset kata sandi</button>}
+              {canKickMember && <button disabled={!!processingId} className={action+' text-rose-700'} onClick={()=>handleKickMember(managed)}>Keluarkan</button>}
+            </div>
+          </div>
+          <div className="p-4 border-t border-stone-200 flex justify-end">
+            <button className={primary} disabled={!!processingId || nextRole===managed.role} onClick={()=>handleRoleChange(managed.userId,nextRole)}>Simpan peran</button>
+          </div>
         </div>
-      )}
+      </ModalPortal>}
 
       {/* 5. Leave Class Option for Non-Owners */}
       {currentUser?.uid !== currentClass?.ownerId && (
@@ -1222,32 +504,10 @@ export default function ClassMembers({
         </div>
       )}
 
-      {/* 6. Comprehensive Role Permissions Guide */}
-      <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs text-[#475569] space-y-2">
-        <div className="flex items-center gap-2">
-          <AlertCircle size={16} className="text-slate-600 shrink-0" />
-          <p className="font-extrabold text-[#0F172A]">Panduan Pembagian Wewenang & Hak Akses:</p>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-[11px] text-slate-600">
-          <div className="p-2.5 rounded-xl bg-white border border-slate-200/70">
-            <span className="font-bold text-amber-800">👑 Komti (Ketua):</span>
-            <p className="mt-0.5 text-slate-500">Akses penuh 100% mengelola tugas, berkas, jadwal, pengumuman, PIN rapikan tugas, kick anggota, dan ubah pengaturan kelas.</p>
-          </div>
-          <div className="p-2.5 rounded-xl bg-white border border-slate-200/70">
-            <span className="font-bold text-indigo-800">🛡️ Wakil Komti:</span>
-            <p className="mt-0.5 text-slate-500">Akses manajer membuat dan mengedit jadwal, tugas, berkas, pengumuman, dan host panggung suara, namun <strong>tidak dapat menghapus data apapun</strong> atau kick anggota.</p>
-          </div>
-          <div className="p-2.5 rounded-xl bg-white border border-slate-200/70">
-            <span className="font-bold text-violet-800">🗂️ Kepala Divisi:</span>
-            <p className="mt-0.5 text-slate-500">Fokus pada pengelolaan <strong>input tugas dan berkas</strong> materi perkuliahan kelas (tanpa izin menghapus).</p>
-          </div>
-          <div className="p-2.5 rounded-xl bg-white border border-slate-200/70">
-            <span className="font-bold text-emerald-800">🎓 Dosen Pengajar:</span>
-            <p className="mt-0.5 text-slate-500">Memiliki wewenang akademik penuh untuk menerbitkan materi, mengatur jadwal kuliah, dan mengecek hasil tugas mahasiswa.</p>
-          </div>
-        </div>
-      </div>
-
+      <details className="rounded-2xl bg-white/70 p-4 text-sm">
+        <summary className="font-semibold cursor-pointer">Panduan peran kelas</summary>
+        {Object.values(roles).map(([label,desc])=><p key={label} className="mt-2"><strong>{label}</strong> · {desc}</p>)}
+      </details>
       {/* 7. Settings Modal (Komti & Dosen only) */}
       {showSettingsModal && isManager && (
         <ModalPortal onClose={() => !savingSettings && setShowSettingsModal(false)} maxWidth="max-w-lg">
