@@ -376,9 +376,9 @@ export default function ClassMembers({
       </header>
       <div className={'grid grid-cols-2 gap-2 sm:gap-3 '+(isManager?'md:grid-cols-4':'md:grid-cols-3')}>
         {[
-          ['all','Anggota aktif',approvedMembers.length,Users,'bg-[#f9dfbd]'],
-          ['pj','Penanggung jawab',approvedMembers.filter(m=>m.pj).length,Layers,'bg-[#dcd2fa]'],
-          ['lecturer','Dosen',approvedMembers.filter(m=>m.role==='lecturer').length,GraduationCap,'bg-[#cddffa]'],
+          ['all','Anggota aktif',approvedMembers.length,Users,'bg-[var(--cl-gold)]'],
+          ['pj','Penanggung jawab',approvedMembers.filter(m=>m.pj).length,Layers,'bg-[var(--cl-lilac)]'],
+          ['lecturer','Dosen',approvedMembers.filter(m=>m.role==='lecturer').length,GraduationCap,'bg-[var(--cl-blue)]'],
           ...(isManager ? [['pending','Permintaan',pendingMembers.length,UserCheck,'bg-[#f9d4dc]']] : [])
         ].map(([id,label,count,Icon,color])=>
           <button key={id} aria-pressed={roleFilter===id} onClick={()=>changeFilter(id)}

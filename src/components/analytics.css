@@ -1,5 +1,5 @@
 .usage-charts{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px}
-.usage-charts section{min-width:0;background:white;border-radius:24px;padding:20px}
+.usage-charts section{min-width:0;background:var(--cl-paper);border-radius:24px;padding:20px}
 .usage-charts .wide{grid-column:1/-1}
 .usage-charts h3{display:flex;align-items:center;gap:9px;font-weight:700}
 .usage-charts h3 svg{width:19px}

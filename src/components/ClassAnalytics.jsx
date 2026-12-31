@@ -38,7 +38,7 @@ export default function ClassAnalytics({classId,uid,load=requestAnalytics}) {
     {error ? <div role="alert">{error} <button className="underline" onClick={()=>setRefresh(n=>n+1)}>Coba lagi</button></div> :
       !report ? <p>Memuat analitik…</p> : !users.length ? <p>Belum ada aktivitas yang dibagikan pada periode ini.</p> : <>
         <div className="grid gap-3 sm:grid-cols-3">
-          {[['Anggota aktif',users.length,'bg-[#a6c5f1]'],['Kunjungan',sum('visits'),'bg-[#f3d09d]'],['Total waktu aktif',duration(sum('seconds')),'bg-[#cea9eb]']].map(([label,value,color])=>
+          {[['Anggota aktif',users.length,'bg-[var(--cl-blue)]'],['Kunjungan',sum('visits'),'bg-[var(--cl-gold)]'],['Total waktu aktif',duration(sum('seconds')),'bg-[var(--cl-lilac)]']].map(([label,value,color])=>
             <div key={label} className={color+' rounded-3xl p-5 text-sm'}>{label}<strong className="block mt-3 text-2xl">{value}</strong></div>)}
         </div>
         <UsageCharts key={days} report={report}/>

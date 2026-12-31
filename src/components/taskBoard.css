@@ -2,23 +2,23 @@
 .task-board button,.task-board summary,.task-board select{cursor:pointer}
 .tb-stats,.tb-tools{display:grid;gap:12px}
 .tb-stats{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:16px}
-.tb-stats button{padding:17px 20px;text-align:left;border-radius:22px;transition:box-shadow .15s;background:#b1cef7}
-.tb-stats button:nth-child(2){background:#f6d49d}
+.tb-stats button{padding:17px 20px;text-align:left;border-radius:22px;transition:box-shadow .15s;background:var(--cl-blue)}
+.tb-stats button:nth-child(2){background:var(--cl-gold)}
 .tb-stats button:nth-child(3){background:#f4bbcb}
-.tb-stats button:nth-child(4){background:#d6b7f2}
+.tb-stats button:nth-child(4){background:var(--cl-lilac)}
 .tb-stats button[aria-pressed=true]{box-shadow:inset 0 0 0 2px #292534}
 .tb-stats button:hover{filter:brightness(.97)}
 .tb-stats strong{display:block;font-size:30px;font-weight:600;margin-top:10px;letter-spacing:-1px}
 .tb-stats span,.tb-tools label,.tb-options,.tb-options button,.tb-list summary,.tb-due span,.tb-meta,.tb-meta span,.tb-actions,.tb-actions :is(button,a),.tb-jump{display:flex;align-items:center;gap:7px}
 .tb-stats svg,.tb-tools svg,.tb-list summary svg{flex:none}
-.tb-list{background:#fffdfa;border-radius:26px;padding:20px}
+.tb-list{background:var(--cl-paper);border-radius:26px;padding:20px}
 .tb-tools{grid-template-columns:2fr 1fr 1fr}
 .tb-tools label,.tb-tools select,.tb-jump{border-radius:15px;background:white;border:1px solid #e5e0e8;padding:0 13px;min-height:44px;min-width:0;color:#393541}
 .tb-tools input{background:transparent;min-width:0;width:100%;outline:none}
 .tb-tools label:focus-within{outline:2px solid #7357a6}
 .tb-options{flex-wrap:wrap;margin:14px 0 9px;color:#625e6d;font-size:13px}
 .tb-options button{border-radius:25px;min-height:38px;padding:0 12px;background:#f4effb}
-.tb-options button[aria-pressed=true]{background:#242331;color:white}
+.tb-options button[aria-pressed=true]{background:var(--cl-selected);color:var(--cl-selected-text)}
 .tb-options>span{margin-left:auto}
 .tb-list summary{padding:14px 0;font-size:17px;letter-spacing:-.3px;list-style:none;overflow-wrap:anywhere}
 .tb-list summary::-webkit-details-marker{display:none}

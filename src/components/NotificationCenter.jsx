@@ -79,7 +79,7 @@ export default function NotificationCenter({user,classId,semester=1,tasks,schedu
           </div>
           <div className="flex gap-1 flex-wrap">
             {Object.entries(tabs).map(([key,label])=><button key={key} aria-pressed={key===filter} onClick={()=>setFilter(key)}
-              className="flex-auto rounded-xl bg-white/70 text-xs font-semibold px-2 py-2.5 aria-pressed:bg-slate-900 aria-pressed:text-white">{label}</button>)}
+              className="flex-auto rounded-xl bg-white/70 text-xs font-semibold px-2 py-2.5 cl-filter">{label}</button>)}
           </div>
         </header>
         <div className="flex justify-between flex-wrap items-center px-4 sm:px-5 py-2 gap-1 border-b border-stone-100 text-xs">

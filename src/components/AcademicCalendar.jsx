@@ -63,7 +63,7 @@ export default function AcademicCalendar({day,select,schedules,tasks,exams,user,
             const colors=[...new Set(list.map(e=>e.kind))];
             return <button key={cell.id} aria-label={fullDate(cell.id)+', '+list.length+' agenda'} aria-current={cell.id===today?'date':undefined}
               aria-pressed={cell.id===day} onClick={()=>select(cell.id)}
-              className={'min-w-0 min-h-11 sm:min-h-[82px] rounded-xl py-1 sm:p-1 flex flex-col gap-1 items-center sm:items-stretch hover:ring-1 hover:ring-indigo-400 aria-pressed:bg-slate-900 aria-pressed:text-white '+(cell.inMonth?'bg-stone-100/80':'text-slate-500')}>
+              className={'min-w-0 min-h-11 sm:min-h-[82px] rounded-xl py-1 sm:p-1 flex flex-col gap-1 items-center sm:items-stretch hover:ring-1 hover:ring-indigo-400 cl-filter '+(cell.inMonth?'bg-stone-100/80':'text-slate-500')}>
               <span className={'grid place-items-center w-6 h-6 rounded-full font-semibold '+(cell.id===today?'bg-indigo-200 text-indigo-950':'')}>{cell.number}</span>
               <span className="flex gap-0.5 sm:hidden">{colors.map(k=><span key={k} className={'size-1.5 rounded-full '+kinds[k][2]}/>)}</span>
               {list.slice(0,2).map(e=><span key={e.key} className={'hidden sm:block truncate px-1 py-0.5 rounded-md text-left text-[10px] font-semibold '+kinds[e.kind][1]}>{e.done?'✓ ':''}{e.title}</span>)}

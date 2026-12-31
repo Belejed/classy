@@ -73,7 +73,7 @@ export default function ClassTopHeader({
   const userInitial = currentUser?.displayName ? currentUser.displayName[0].toUpperCase() : 'U';
 
   return (
-    <header className="sticky top-0 z-20 w-full bg-[#F6EDE5]/90 backdrop-blur-md border-b border-[#317873]/15 transition-colors">
+    <header className="sticky top-0 z-20 w-full classy-chrome backdrop-blur-md border-b transition-colors">
       <div className="max-w-[1600px] mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3">
         
         {/* Left Side: Breadcrumb Context */}
@@ -90,7 +90,7 @@ export default function ClassTopHeader({
             <span className="text-slate-300 hidden sm:inline">/</span>
             
             <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0">
+              <div className="w-7 h-7 rounded-lg bg-[var(--cl-ink)] text-white flex items-center justify-center shrink-0">
                 <TabIcon size={14} />
               </div>
               <h1 className="text-sm sm:text-base font-extrabold text-slate-900 tracking-tight truncate">
@@ -145,7 +145,7 @@ export default function ClassTopHeader({
             className="flex items-center gap-2 p-1 pl-1.5 sm:pr-2.5 rounded-full bg-slate-100/90 hover:bg-slate-200/80 border border-slate-200/80 transition-all cursor-pointer group shadow-2xs"
             title="Buka Pengaturan Profil & Notifikasi"
           >
-            <div className="w-6 h-6 rounded-full bg-slate-900 text-white flex items-center justify-center text-[10px] font-bold shrink-0">
+            <div className="w-6 h-6 rounded-full bg-[var(--cl-ink)] text-white flex items-center justify-center text-[10px] font-bold shrink-0">
               {userInitial}
             </div>
             <div className="hidden sm:block text-left pr-0.5 leading-tight">

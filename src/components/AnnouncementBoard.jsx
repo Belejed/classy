@@ -9,7 +9,7 @@ const visuals = {
   schedule: [Calendar, 'bg-blue-100 text-blue-900'],
   assignment: [FileText, 'bg-amber-100 text-amber-900']
 };
-const chip = 'text-xs font-semibold rounded-xl px-3 py-2.5 bg-white/80 aria-pressed:bg-slate-900 aria-pressed:text-white';
+const chip = 'text-xs font-semibold rounded-xl px-3 py-2.5 bg-white/80 cl-filter';
 
 export default function AnnouncementBoard({ items, storageKey, create, open }) {
   const [query,setQuery] = useState('');

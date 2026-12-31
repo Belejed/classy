@@ -1,12 +1,12 @@
 .weekly-agenda {container-type:inline-size;font:500 14px/1.45 Outfit,sans-serif;color:#262332;overflow-wrap:anywhere}
-.weekly-agenda section{padding:20px;background:#fffdfa;border-radius:24px;margin-bottom:12px;min-width:0}
+.weekly-agenda section{padding:20px;background:var(--cl-paper);border-radius:24px;margin-bottom:12px;min-width:0}
 .weekly-agenda h3{font:600 19px Outfit,sans-serif;letter-spacing:-.5px;margin-right:auto}
 .wa-head,.wa-filter,.wa-key,.wa-label,.wa-entry,.wa-week button span{display:flex;align-items:center;gap:8px}
 .wa-head{flex-wrap:wrap}
 .wa-filter{padding:4px;background:#f0edf0;border-radius:24px;gap:2px}
 .wa-filter button,.wa-head>button,.wa-add button{font:500 13px Outfit,sans-serif;border-radius:24px;min-height:38px;padding:0 13px}
 .wa-head>button,.wa-add button{background:#f1edf6}
-.wa-filter button[aria-pressed=true]{background:#262333;color:white}
+.wa-filter button[aria-pressed=true]{background:var(--cl-selected);color:var(--cl-selected-text)}
 .wa-week,.wa-stats,.wa-layout{display:grid;gap:10px}
 .wa-week{grid-template-columns:repeat(7,minmax(0,1fr));margin:18px 0 12px}
 .wa-week button{padding:12px 0;border-radius:17px;background:#f6f4f3;color:#514e59}
@@ -30,8 +30,8 @@
 .wa-label{font-size:13px}
 .wa-label svg{flex:none}
 .wa-stats{grid-template-columns:1fr 1fr;margin:15px 0}
-.wa-stats div{background:#d7bcf5;border-radius:15px;padding:14px;font-size:13px}
-.wa-stats div+div{background:#f7d5a4}
+.wa-stats div{background:var(--cl-lilac);border-radius:15px;padding:14px;font-size:13px}
+.wa-stats div+div{background:var(--cl-gold)}
 .wa-stats strong{margin-top:10px}
 .wa-task{display:block;width:100%;text-align:left;padding:13px 0;border-bottom:1px solid #ebe7ec}
 .wa-add{display:grid;margin-top:14px;gap:6px}

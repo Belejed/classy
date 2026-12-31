@@ -261,7 +261,7 @@ export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
   );
 
   return (
-    <div className="min-h-screen w-full bg-[#F6EDE5] text-[#17383A] flex flex-col justify-between p-4 sm:p-6 font-sans">
+    <div className="min-h-screen w-full classy-canvas flex flex-col justify-between p-4 sm:p-6 font-sans">
       <div className="w-full max-w-md mx-auto my-auto py-6">
         <div className="bg-white border border-[#E2E8F0] rounded-3xl p-8 sm:p-10 shadow-sm space-y-6">
           {/* VIEW 3: FORGOT PASSWORD (REQUEST RESET LINK) */}

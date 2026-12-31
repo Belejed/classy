@@ -206,7 +206,7 @@ export default function ClassWorkspace({
 
   if (!currentClass || currentClass.id!==classId) {
     return (
-      <div className="h-screen w-screen bg-[#FDFBF7] flex items-center justify-center font-sans select-none">
+      <div className="h-screen w-screen classy-canvas flex items-center justify-center font-sans select-none">
         <div className="w-20 h-20 flex items-center justify-center animate-classy-breathing">
           <img src="/icon-192.png" alt="Classy" className="w-full h-full object-contain" />
         </div>
@@ -232,9 +232,7 @@ export default function ClassWorkspace({
 
   return (
     <FocusProvider key={user.uid} uid={user.uid}>
-    <div className={`classy-dashboard ${activeTab === 'dashboard' ? 'pastel-home' : ''} min-h-screen w-full text-[#17383A] flex flex-col md:flex-row font-sans overflow-x-hidden transition-colors duration-300 ${
-      isUtsActive ? 'bg-[#F6EDE5] selection:bg-[#317873] selection:text-white' : 'bg-[#F6EDE5]'
-    }`}>
+    <div className="classy-dashboard min-h-screen w-full flex flex-col md:flex-row font-sans overflow-x-hidden">
       {term.number===term.active && currentClass.id === classId && <ClassReminder uid={user.uid} classId={classId} schedules={schedules}/>}
       {/* Left Navigation Sidebar */}
       <ClassSidebar
@@ -256,9 +254,7 @@ export default function ClassWorkspace({
       />
 
       {/* Main Workspace Content Column */}
-      <div className={`flex-1 min-w-0 min-h-screen flex flex-col transition-colors duration-300 ${
-        isUtsActive ? 'bg-[#F6EDE5]' : 'bg-[#F6EDE5]'
-      }`}>
+      <div className="classy-canvas flex-1 min-w-0 min-h-screen flex flex-col">
         {/* Sticky Superadmin Block/Unblock Control Banner */}
         {isSuperAdmin(user) && (
           <div className={`w-full px-4 sm:px-6 py-2.5 border-b flex items-center justify-between gap-3 flex-wrap text-xs font-semibold z-30 transition-colors ${
@@ -591,7 +587,7 @@ function ClassBlockedScreen({ currentClass, user, onBackToLobby }) {
   const mailtoHref = `mailto:arya@exars.my.id?subject=${encodeURIComponent(`Permintaan Buka Blokir Kelas: ${currentClass?.name || ''} (${currentClass?.classIdentifier || ''})`)}&body=${encodeURIComponent(`Halo Superadmin Arya,\n\nSaya ingin mengajukan pembukaan blokir / aktivasi kelas berikut di Classy:\n- Nama Kelas: ${currentClass?.name || '-'}\n- Kode/Rombel: ${currentClass?.classIdentifier || '-'}\n- Dosen: ${currentClass?.lecturer || '-'}\n- Pemohon: ${user?.displayName || '-'} (${user?.email || '-'})\n\nMohon bantuannya untuk memeriksa dan membuka blokir kelas ini agar kami dapat mengakses ruang kelas. Terima kasih.`)}`;
 
   return (
-    <div className="min-h-screen w-screen bg-[#FDFBF7] dark:bg-[#0B0F19] text-[#1E293B] dark:text-slate-100 flex flex-col items-center justify-center p-4 sm:p-6 font-sans">
+    <div className="min-h-screen w-screen classy-canvas dark:bg-[#0B0F19] text-[#1E293B] dark:text-slate-100 flex flex-col items-center justify-center p-4 sm:p-6 font-sans">
       <div className="max-w-md w-full bg-white dark:bg-[#151D2F] border border-rose-200 dark:border-rose-900/60 rounded-3xl p-6 sm:p-8 shadow-xl text-center space-y-6 relative overflow-hidden">
         {/* Top accent line */}
         <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-rose-500 via-red-500 to-amber-500" />

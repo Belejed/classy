@@ -30,9 +30,9 @@
 .mat-icon,.mat-download{background:var(--surface);width:44px;height:44px;border-radius:15px;display:grid;place-items:center}
 .mat-download{border-radius:50%}
 .mat-library button:disabled,.mat-dialog button:disabled{opacity:.42;cursor:default}
-.mat-dialog{display:flex;flex-direction:column;background:#fffdf9;--muted:#625d6a;color:#282432;overflow:hidden;overflow-wrap:anywhere;font:500 14px/1.5 Outfit,sans-serif}
+.mat-dialog{display:flex;flex-direction:column;background:var(--cl-paper);--muted:#625d6a;color:#282432;overflow:hidden;overflow-wrap:anywhere;font:500 14px/1.5 Outfit,sans-serif}
 .mat-dialog header,.mat-dialog footer{padding:16px 20px;flex:none}
-.mat-dialog header{background:linear-gradient(110deg,#dceafb,#f1e4fb);flex-wrap:nowrap;max-height:25dvh;overflow:auto}
+.mat-dialog header{background:var(--cl-dialog);flex-wrap:nowrap;max-height:25dvh;overflow:auto}
 .mat-dialog header>div{flex:1;min-width:0}
 .mat-dialog header button{flex:none}
 .mat-dialog footer{border-top:1px solid #e8e1ed}

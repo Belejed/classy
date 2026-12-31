@@ -171,8 +171,8 @@ export default function ClassSidebar({
         onSelectTab(id);
         if (mobileMenuOpen) handleCloseMobileMenu();
       }}
-      className={`w-full flex items-center gap-3 min-h-11 px-3 rounded-2xl text-sm font-medium text-left transition-colors ${
-        activeTab === id ? 'bg-[#a9c8f4] text-slate-900' :
+      className={`cl-sidebar-link w-full flex items-center gap-3 min-h-11 px-3 rounded-2xl text-sm font-medium text-left transition-colors ${
+        activeTab === id ? 'text-slate-900' :
         id === 'uts' ? 'bg-rose-100 text-rose-900' :
         'text-slate-700 dark:text-slate-200 hover:bg-white/60 dark:hover:bg-slate-800'
       }`}>
@@ -317,7 +317,7 @@ export default function ClassSidebar({
                         setShowSwitcher(false);
                       }}
                       className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs text-left transition-colors ${
-                        isSelected ? 'bg-[#F1F5F9] dark:bg-slate-700 text-[#0F172A] dark:text-white font-bold' : 'text-[#475569] dark:text-slate-300 hover:bg-[#F8FAFC] dark:hover:bg-slate-700/60 hover:text-[#0F172A]'
+                        isSelected ? 'bg-[var(--cl-selected)] dark:bg-slate-700 text-[#0F172A] dark:text-white font-bold' : 'text-[#475569] dark:text-slate-300 hover:bg-[#F8FAFC] dark:hover:bg-slate-700/60 hover:text-[#0F172A]'
                       }`}
                     >
                       <div className="min-w-0 pr-2">
@@ -394,7 +394,7 @@ export default function ClassSidebar({
   return (
     <>
       {/* Mobile Bottom Navigation Bar (Single Unified Navigation on Mobile) */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#0D111C]/95 backdrop-blur-md border-t border-[#E2E8F0] dark:border-slate-800 shadow-lg px-2 pt-1 pb-[calc(0.45rem+env(safe-area-inset-bottom,0px))] flex items-center justify-around select-none transition-colors">
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 classy-chrome dark:bg-[#0D111C]/95 backdrop-blur-md border-t dark:border-slate-800 shadow-lg px-2 pt-1 pb-[calc(0.45rem+env(safe-area-inset-bottom,0px))] flex items-center justify-around select-none transition-colors">
         {primary.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
@@ -403,12 +403,12 @@ export default function ClassSidebar({
               key={item.id}
               aria-current={isActive ? "page" : undefined}
               onClick={() => onSelectTab(item.id)}
-              className={`flex flex-col items-center justify-center flex-1 min-h-[44px] py-1 rounded-xl transition-all active:scale-90 duration-150 ease-out cursor-pointer ${
+              className={`cl-mobile-tab flex flex-col items-center justify-center flex-1 min-h-[44px] py-1 rounded-xl transition-all active:scale-90 duration-150 ease-out cursor-pointer ${
                 isActive ? 'text-[#0F172A] dark:text-white' : 'text-[#64748B] dark:text-slate-400 hover:text-[#0F172A]'
               }`}
             >
               <div className={`p-1.5 rounded-xl transition-all duration-200 ${
-                isActive ? 'bg-[#0F172A] dark:bg-indigo-600 text-white shadow-2xs scale-105' : 'bg-transparent'
+                isActive ? 'shadow-2xs scale-105' : 'bg-transparent'
               }`}>
                 <Icon size={17} />
               </div>
@@ -425,14 +425,14 @@ export default function ClassSidebar({
           const isOtherTabActive = [...extras, ...management, uts].some(link => link.id === activeTab) || mobileMenuOpen;
           return (
             <button
-              aria-expanded={mobileMenuOpen}
+              data-active={isOtherTabActive} aria-expanded={mobileMenuOpen}
               onClick={() => setMobileMenuOpen(true)}
-              className={`flex flex-col items-center justify-center flex-1 min-h-[44px] py-1 rounded-xl transition-all active:scale-90 duration-150 ease-out cursor-pointer ${
+              className={`cl-mobile-tab flex flex-col items-center justify-center flex-1 min-h-[44px] py-1 rounded-xl transition-all active:scale-90 duration-150 ease-out cursor-pointer ${
                 isOtherTabActive ? 'text-[#0F172A]' : 'text-[#64748B] hover:text-[#0F172A]'
               }`}
             >
               <div className={`p-1.5 rounded-xl transition-all duration-200 ${
-                isOtherTabActive ? 'bg-[#0F172A] text-white shadow-2xs scale-105' : 'bg-transparent'
+                isOtherTabActive ? 'shadow-2xs scale-105' : 'bg-transparent'
               }`}>
                 <Menu size={17} />
               </div>
@@ -460,7 +460,7 @@ export default function ClassSidebar({
 
           {/* Bottom Sheet Container */}
           <div 
-            className={`relative w-full bg-white dark:bg-[#151D2F] border-t border-slate-200 dark:border-slate-800 rounded-t-[28px] shadow-2xl z-10 max-h-[85vh] flex flex-col overflow-hidden pb-[calc(0.85rem+env(safe-area-inset-bottom,0px))] transition-colors ${
+            className={`relative w-full classy-chrome dark:bg-[#151D2F] border-t dark:border-slate-800 rounded-t-[28px] shadow-2xl z-10 max-h-[85vh] flex flex-col overflow-hidden pb-[calc(0.85rem+env(safe-area-inset-bottom,0px))] transition-colors ${
               isClosingMobileMenu && dragOffset === 0 ? 'animate-bottom-sheet-out' : !isDragging && dragOffset === 0 && !isClosingMobileMenu ? 'animate-bottom-sheet-in' : ''
             }`}
             style={{
@@ -617,7 +617,7 @@ export default function ClassSidebar({
       )}
 
       {/* Desktop Fixed Left Sidebar (Does not scroll with the main content) */}
-      <aside className="hidden md:flex flex-col w-64 shrink-0 bg-[#F1E1D2] dark:bg-[#0D111C] border-r border-[#317873]/20 dark:border-slate-800 fixed top-0 left-0 bottom-0 z-30 h-screen overflow-y-auto transition-colors">
+      <aside className="hidden md:flex flex-col w-64 shrink-0 classy-chrome dark:bg-[#0D111C] border-r dark:border-slate-800 fixed top-0 left-0 bottom-0 z-30 h-screen overflow-y-auto transition-colors">
         <NavContent />
       </aside>
       {/* Spacer to keep flex layout width intact on desktop */}

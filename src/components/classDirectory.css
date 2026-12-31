@@ -1,4 +1,4 @@
-.cd-page{--ink:#282432;--muted:#686370;--paper:#fffdfa;--surface:#f3f0ef;--line:#e7e1de;container-type:inline-size;color:var(--ink);font:500 14px/1.45 Outfit,sans-serif;overflow-wrap:anywhere;padding-bottom:32px}
+.cd-page{--ink:#282432;--muted:#686370;--paper:var(--cl-paper);--surface:#f3f0ef;--line:#e7e1de;container-type:inline-size;color:var(--ink);font:500 14px/1.45 Outfit,sans-serif;overflow-wrap:anywhere;padding-bottom:32px}
 .cd-page>*+*{margin-top:16px}
 .cd-page :is(button,a),.cd-primary,.cd-steps button{cursor:pointer;transition:background-color .15s,box-shadow .15s}
 .cd-page :is(button,a):hover,.cd-primary:hover{filter:brightness(.95)}
@@ -8,7 +8,8 @@
 .cd-heading p,.cd-card p,.cd-id small,.cd-caption,.cd-contact>span{font-size:13px;color:var(--muted)}
 .cd-heading p{margin-top:4px}
 .cd-primary,.cd-link,.cd-contact :is(a,button),.cd-pills button,.cd-online{min-height:42px;border-radius:24px;font:600 13px Outfit,sans-serif;justify-content:center;padding:8px 15px;gap:6px}
-.cd-primary,.cd-pills button[aria-pressed=true]{background:#282432;color:white}
+.cd-primary{background:var(--cl-ink);color:white}
+.cd-pills button[aria-pressed=true]{background:var(--cl-selected);color:var(--cl-selected-text)}
 .cd-link,.cd-bar,.cd-card,.cd-empty{background:var(--paper)}
 .cd-coordinator,.cd-bar,.cd-card,.cd-empty{border-radius:23px;padding:18px}
 .cd-bar{padding:10px;gap:8px}
@@ -87,9 +88,9 @@
   .cd-edit .grid{grid-template-columns:minmax(0,1fr)}
 }
 .lecturer-action{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--surface);flex:none}
-.lecturer-form{display:flex;flex-direction:column;overflow:hidden;background:#fffdfa;color:#282432;font:500 14px/1.5 Outfit,sans-serif;overflow-wrap:anywhere}
+.lecturer-form{display:flex;flex-direction:column;overflow:hidden;background:var(--cl-paper);color:#282432;font:500 14px/1.5 Outfit,sans-serif;overflow-wrap:anywhere}
 .lecturer-form header,.lecturer-form footer{display:flex;justify-content:space-between;align-items:center;padding:16px 20px;gap:10px}
-.lecturer-form header{background:linear-gradient(110deg,#dceafb,#f1e4fb)}
+.lecturer-form header{background:var(--cl-dialog)}
 .lecturer-form h2,.lecturer-form h3{font-size:20px;font-weight:600}
 .lecturer-form section{padding:20px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;overflow:auto}
 .lecturer-form input{display:block;width:100%;margin-top:5px;padding:10px 12px;border:1px solid #ded9e5;background:white;font-size:16px}

@@ -1,9 +1,4 @@
-.pastel-home > div.flex-1 { background:linear-gradient(125deg,#eeebeb,#f8edd2 75%,#f6e3ce) }
-.pastel-home > aside,.pastel-home header,.pastel-home > nav { background:#fffcf7; border-color:#2418110c }
-.pastel-home aside button[aria-current=page],.pastel-home nav button[aria-current=page] > div { background:#a9c8f4; color:#1c263a }
-.pastel-home aside button[aria-current=page] svg { color:inherit }
-.pastel-home aside button[aria-current] { border-radius:16px }
-.daily { container-type:inline-size; color:#201e22; font:500 14px/1.45 Outfit,sans-serif; overflow-wrap:anywhere; --surface:#fffdf9ca; --quiet:#65615c; --rule:#24181112 }
+.daily { container-type:inline-size; color:var(--cl-ink); font:500 14px/1.45 Outfit,sans-serif; overflow-wrap:anywhere; --surface:#fffdf9ca; --quiet:#65615c; --rule:var(--cl-rule) }
 .daily h2 { font-size:clamp(24px,3.5cqw,32px); line-height:1.25; letter-spacing:-.035em }
 .daily small { display:block; font-size:12px; color:var(--quiet); font-family:'Plus Jakarta Sans',sans-serif }
 .daily button,.daily summary { cursor:pointer; text-align:left }
@@ -13,17 +8,17 @@
 .daily > section:first-of-type { margin-top:20px }
 .daily h3,.daily .label,.daily .entry,.daily summary,.daily .more,.daily .lecturer { display:flex; align-items:center; gap:10px }
 .daily h3 { font:500 17px Outfit,sans-serif; letter-spacing:-.025em; min-height:42px }
-.daily .orb,.daily .jump { display:grid; place-items:center; border-radius:50%; width:32px; height:32px; flex:none; background:#201e22; color:white }
+.daily .orb,.daily .jump { display:grid; place-items:center; border-radius:50%; width:32px; height:32px; flex:none; background:var(--cl-ink); color:white }
 .daily .jump { margin-left:auto; background:transparent; color:inherit; border:1px solid var(--rule); width:44px; height:44px }
 .daily .jump:hover { background:#a6c5f143 }
 .daily .overview,.daily .duo { display:grid; gap:10px; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) }
 .daily .overview { grid-template-columns:minmax(0,1.7fr) minmax(0,1fr); margin-top:10px; color:#1c1920; --quiet:#39323f }
 .daily .lesson,.daily .metric { border-radius:19px; padding:14px 18px; display:flex; flex-direction:column; justify-content:center; gap:4px; min-width:0 }
-.daily .lesson { grid-row:span 2; background:#a6c5f1; padding:22px; gap:10px }
+.daily .lesson { grid-row:span 2; background:var(--cl-blue); padding:22px; gap:10px }
 .daily .lesson button { margin-top:auto; display:grid; gap:8px }
 .daily .label { flex-wrap:wrap; gap:7px }
-.daily .metric { background:#f3d09d }
-.daily .metric:last-child { background:#cea9eb }
+.daily .metric { background:var(--cl-gold) }
+.daily .metric:last-child { background:var(--cl-lilac) }
 .daily strong { font-size:23px; font-weight:600; line-height:1.2; letter-spacing:-.035em }
 .daily .lesson strong { font-size:clamp(27px,4cqw,42px); margin-bottom:6px }
 .daily progress { width:100%; border:none; height:6px; border-radius:5px; overflow:hidden; accent-color:#523964; background:#ffffff80 }
@@ -67,7 +62,5 @@
   .daily .lesson .label { font-size:12px }
   .daily h3 { font-size:16px }
 }
-.theme-dark .pastel-home > div.flex-1 { background:#18171d }
-.theme-dark .pastel-home > aside,.theme-dark .pastel-home > nav { background:#19181f }
 .theme-dark .daily { color:#faf6ef; --surface:#28262e; --quiet:#cec9d5; --rule:#ffffff20 }
 .daily .urgent { display:flex; align-items:center; gap:7px; padding:10px 12px; margin-top:8px; border-radius:14px; font-size:13px; color:#733124; background:#ffdfcf; width:100% }

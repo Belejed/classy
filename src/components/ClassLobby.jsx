@@ -177,10 +177,10 @@ export default function ClassLobby({
   };
 
   return (
-    <div className="min-h-screen w-screen bg-[#FDFBF7] dark:bg-[#0B0F19] text-[#1E293B] dark:text-slate-100 flex flex-col font-sans transition-colors">
+    <div className="classy-lobby classy-canvas min-h-screen w-full dark:bg-[#0B0F19] text-[#1E293B] dark:text-slate-100 flex flex-col font-sans transition-colors">
       
       {/* Top Navbar */}
-      <header className="w-full border-b border-[#E2E8F0] dark:border-slate-800 bg-white/90 dark:bg-[#0B0F19]/90 backdrop-blur-md sticky top-0 z-20 transition-colors">
+      <header className="w-full border-b classy-chrome dark:border-slate-800 dark:bg-[#0B0F19]/90 backdrop-blur-md sticky top-0 z-20 transition-colors">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <img src="/icon-192.png" alt="Classy" className="w-8 h-8 object-contain shrink-0" />

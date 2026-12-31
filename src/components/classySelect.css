@@ -11,7 +11,7 @@ select.cl-choice {
 }
 select.cl-choice:disabled {cursor:not-allowed;opacity:.6}
 select.cl-choice:is(:focus-visible,[aria-expanded=true]),.semester-choice:focus-within {
-  outline:2px solid #8569bb;outline-offset:2px
+  outline:2px solid var(--cl-focus);outline-offset:2px
 }
 .semester-choice {cursor:pointer}
 .semester-choice select.cl-choice {
@@ -21,7 +21,7 @@ select.cl-choice:is(:focus-visible,[aria-expanded=true]),.semester-choice:focus-
 .cl-options {
   position:fixed;z-index:2147483000;box-sizing:border-box;
   padding:6px;border:1px solid #e2deea;border-radius:18px;
-  background:#fffefa;color:#302842;box-shadow:0 12px 36px #29233d20,0 2px 6px #29233d0a;
+  background:var(--cl-paper);color:#302842;box-shadow:0 12px 36px #29233d20,0 2px 6px #29233d0a;
   overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
   font:500 14px/1.35 Outfit,'Plus Jakarta Sans',sans-serif;text-align:left;
 }
@@ -31,12 +31,12 @@ select.cl-choice:is(:focus-visible,[aria-expanded=true]),.semester-choice:focus-
   overflow-wrap:anywhere;user-select:none
 }
 .cl-options svg {flex:none}
-.cl-options [aria-selected=true] {background:#eae3fc;color:#493078;font-weight:600}
+.cl-options [aria-selected=true] {background:var(--cl-selected);color:var(--cl-selected-text);font-weight:600}
 .cl-options [data-current=true]:not([aria-selected=true]) {background:#f4f1fa}
 .cl-options [aria-disabled=true] {opacity:.55;cursor:not-allowed}
 .cl-group {font-size:12px;font-weight:600;padding:10px 12px 5px;color:#706681}
 @media(hover:hover){
-  .cl-options [role=option]:hover:not([aria-disabled=true]) {background:#eee9f8}
+  .cl-options [role=option]:hover:not([aria-disabled=true],[aria-selected=true]) {background:#eee9f8}
 }
 @media(pointer:coarse){
   .cl-options [role=option] {min-height:46px;font-size:15px}

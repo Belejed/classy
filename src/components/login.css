@@ -1,4 +1,4 @@
-.cl-login{min-height:100dvh;display:grid;position:relative;isolation:isolate;overflow:hidden;place-items:center;background:#f6ede5;color:#17383a;padding:36px 6vw}
+.cl-login{min-height:100dvh;display:grid;position:relative;isolation:isolate;overflow:hidden;place-items:center;background:var(--cl-canvas);color:var(--cl-ink);padding:36px 6vw}
 .cl-login::before{content:"";position:absolute;inset:0;background:url('/icon-512.png') no-repeat 4% 54% / min(71vw,106vh);opacity:.068;transform:rotate(-9deg);z-index:-1}
 .cl-login-inner{display:grid;grid-template-columns:1fr minmax(385px,440px);align-items:center;width:min(100%,1060px);gap:5vw}
 .cl-brand{display:flex;align-items:center;gap:16px;font:700 clamp(62px,8vw,116px)/1 Outfit,sans-serif;letter-spacing:-.065em}
@@ -9,12 +9,12 @@
 .cl-login label,.cl-login .cl-line{font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:space-between;margin:22px 0 8px}
 .cl-login .cl-line label{margin:0}
 .cl-login .cl-field{display:flex;align-items:center;gap:12px;padding:0 14px;background:white;border:1px solid #d9dfdb;border-radius:15px;color:#557470}
-.cl-login .cl-field:focus-within{border-color:#317873;box-shadow:0 0 0 3px #3178731c}
+.cl-login .cl-field:focus-within{border-color:var(--cl-focus);box-shadow:0 0 0 3px #654a991c}
 .cl-login .cl-field input{border:0;outline:none;box-shadow:none;padding:0;width:100%;min-width:0;height:52px;font-size:16px}
 .cl-field svg{flex:none}
-.cl-login button{cursor:pointer;color:#256961;font-weight:700;font-size:13px}
-.cl-login .cl-submit{width:100%;padding:16px;margin:24px 0 4px;background:#205e58;color:white;border-radius:16px;font-size:15px}
-.cl-login .cl-submit:hover{background:#173f3c}
+.cl-login button{cursor:pointer;color:var(--cl-focus);font-weight:700;font-size:13px}
+.cl-login .cl-submit{width:100%;padding:16px;margin:24px 0 4px;background:var(--cl-ink);color:white;border-radius:16px;font-size:15px}
+.cl-login .cl-submit:hover{background:#393441}
 .cl-login button:disabled{opacity:.65;cursor:wait}
 .cl-login .cl-privacy{font-size:12px;border-top:1px solid #e4e5de;padding-top:16px;margin-top:18px}
 .cl-login .cl-alt{display:block;margin:12px auto 0;padding:5px}

@@ -8,11 +8,11 @@
   max-height:calc(100dvh - 3rem);overscroll-behavior:contain;
 }
 :is(.classy-panel,.classy-standalone)>.bg-white {
-  background:linear-gradient(145deg,#fffdf9 45%,#faf5ed);
+  background:var(--cl-paper);
   color:#242132
 }
 .classy-panel>.bg-white>div:first-child.border-b {
-  background:linear-gradient(115deg,#e0edff,#f1e6fc);
+  background:var(--cl-dialog);
   border:0;border-radius:20px;padding:16px
 }
 .classy-panel>.bg-white.overflow-hidden>div:first-child.border-b {border-radius:0;padding:20px}
@@ -26,7 +26,7 @@
 :is(.classy-panel,.classy-standalone) :is(input:not([type=radio],[type=checkbox],[type=range],[type=color],[type=file]),textarea,select):not(.hidden) {
   max-width:100%;min-width:0;border-radius:14px;border-color:#ded9e5
 }
-.classy-panel :is(input,textarea,select,button):focus-visible {outline:3px solid #795cb8;outline-offset:2px}
+.classy-panel :is(input,textarea,select,button):focus-visible {outline:3px solid var(--cl-focus);outline-offset:2px}
 .classy-panel :is(button[type=submit],button.bg-slate-900,button.bg-indigo-600) {
   border-radius:16px;min-height:42px
 }

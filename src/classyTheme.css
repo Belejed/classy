@@ -1,0 +1,39 @@
+/* Shared with popups and listboxes rendered into document.body. */
+:root {
+  --cl-canvas:linear-gradient(125deg,#eeebeb,#f8edd2 75%,#f6e3ce);
+  --cl-chrome:#fffcf7;
+  --cl-paper:#fffdf9;
+  --cl-ink:#201e22;
+  --cl-rule:#24181112;
+  --cl-blue:#a6c5f1;
+  --cl-gold:#f3d09d;
+  --cl-lilac:#cea9eb;
+  --cl-selected:#a9c8f4;
+  --cl-selected-text:#1c263a;
+  --cl-focus:#654a99;
+  --cl-dialog:linear-gradient(115deg,#e0edff,#f1e6fc);
+}
+
+.classy-dashboard > div.flex-1,.classy-canvas {background:var(--cl-canvas);color:var(--cl-ink)}
+.classy-dashboard {background:var(--cl-chrome);color:var(--cl-ink)}
+.classy-chrome {background:var(--cl-chrome);border-color:var(--cl-rule)}
+.cl-filter[aria-pressed=true],.cl-sidebar-link[aria-current=page],
+.cl-mobile-tab[aria-current=page] > div,.cl-mobile-tab[aria-expanded=true] > div,
+.cl-mobile-tab[data-active=true] > div {
+  background:var(--cl-selected);color:var(--cl-selected-text)
+}
+.classy-dashboard aside button[aria-current=page] svg {color:inherit}
+
+:is(.classy-dashboard,.classy-lobby) :is(.rounded-3xl.bg-white,article.rounded-2xl.bg-white) {
+  background-color:var(--cl-paper);border-color:var(--cl-rule)
+}
+:is(.classy-dashboard,.classy-lobby,.classy-panel,.classy-standalone) button:is(.bg-slate-900,.bg-\[\#0F172A\],.bg-\[\#292534\],.bg-indigo-600).text-white {
+  background-color:var(--cl-ink)
+}
+:is(.classy-dashboard,.classy-lobby,.classy-panel,.classy-standalone) button:is(.bg-slate-900,.bg-\[\#0F172A\],.bg-\[\#292534\],.bg-indigo-600).text-white:hover:not(:disabled) {
+  background-color:#393441
+}
+:is(.classy-dashboard,.classy-lobby,.classy-panel,.classy-standalone) :is(button,a,summary):focus-visible {
+  outline:3px solid var(--cl-focus);outline-offset:2px
+}
+.classy-canvas ::selection {background:var(--cl-selected);color:var(--cl-selected-text)}
