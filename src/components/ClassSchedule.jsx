@@ -1,9 +1,8 @@
 import AcademicCalendar from './AcademicCalendar';
 import { examSlots } from '../utils/academicCalendar';
 import { useNotificationTarget } from './useNotificationTarget';
-import {useConfirmation} from './useConfirmation';
+import ScheduleWizard from './ScheduleWizard';
 import Timetable from './Timetable';
-import {conflicts,validTime} from '../utils/scheduleTools';
 import WeeklyAgenda from './WeeklyAgenda';
 import {localDay,isUserMatchingSubmission} from '../utils/taskStatus';
 import { isTaskOverdue } from '../utils/taskStatus';
@@ -57,7 +56,6 @@ export default function ClassSchedule({
   onDeleteSchedule,
   onNavigateToTask
 }) {
-  const [ask,confirmation] = useConfirmation();
   // Calendar View State
   const [selectedCalendarDateStr, setSelectedCalendarDateStr] = useState(() => localDay());
   const exams = useMemo(()=>examSlots(currentClass?.uts?.examSchedule),[currentClass?.uts?.examSchedule]);
@@ -66,160 +64,38 @@ export default function ClassSchedule({
   const [eventToDelete, setEventToDelete] = useState(null);
   const [isDeletingEvent, setIsDeletingEvent] = useState(false);
 
-  const selectedDay = DAYS_OF_WEEK[(new Date(selectedCalendarDateStr+'T12:00:00').getDay()+6)%7];
   const [view,setView] = useState('Agenda');
   const selectDate = setSelectedCalendarDateStr;
 
   const [selectedEvent, setSelectedEvent] = useState(null);
   useNotificationTarget(notificationTarget, schedules, setSelectedEvent);
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [editingSchedule, setEditingSchedule] = useState(null);
-
-  // Form State for Add / Edit Event
-  const [eventTitle, setEventTitle] = useState('');
-  const [eventType, setEventType] = useState('class'); // 'class' | 'assignment' | 'deadline' | 'other'
-  const [eventDay, setEventDay] = useState(selectedDay);
-  const [eventStartTime, setEventStartTime] = useState('08:00');
-  const [eventEndTime, setEventEndTime] = useState('09:40');
-  const [eventRoom, setEventRoom] = useState('');
-  const [eventLecturer, setEventLecturer] = useState(currentClass?.lecturer || '');
-  const [eventLecturerPhone, setEventLecturerPhone] = useState('');
-  const [eventDesc, setEventDesc] = useState('');
-
-  // Temporary Schedule specific states
-  const [isTemporary, setIsTemporary] = useState(false);
-  const [temporaryType, setTemporaryType] = useState('Kuliah Pengganti');
-  const [temporaryScope, setTemporaryScope] = useState('specific_date'); // 'specific_date' | 'weekly'
-  const [temporaryDate, setTemporaryDate] = useState(() => {
-    const today = new Date();
-    const y = today.getFullYear();
-    const m = String(today.getMonth() + 1).padStart(2, '0');
-    const d = String(today.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
-  });
-  const [temporaryReason, setTemporaryReason] = useState('');
+  const [draft,setDraft] = useState(null);
 
   const role = currentClass?.userRole;
   const isOwner = !!currentUser?.uid && currentClass?.ownerId === currentUser?.uid;
   const isManager = canManageSchedule(role, isOwner);
   const canDeleteSchedule = canDeleteAnything(role, isOwner);
 
-  const handleStartEdit = (schedule) => {
-    setEditingSchedule(schedule);
-    setEventTitle(schedule.title || schedule.course || '');
-    setEventType(schedule.type || 'class');
-    setEventDay(schedule.day || selectedDay);
-    setEventStartTime(schedule.startTime || '08:00');
-    setEventEndTime(schedule.endTime || '09:40');
-    setEventRoom(schedule.room || '');
-    const parsed = parseLecturerInfo(schedule.lecturer || '', schedule.description || '', schedule.lecturerPhone || '');
-    setEventLecturer(parsed.lecturerName || schedule.lecturer || '');
-    setEventLecturerPhone(schedule.lecturerPhone || parsed.lecturerPhone || '');
-    setEventDesc(schedule.description || '');
-    setIsTemporary(Boolean(schedule.isTemporary));
-    setTemporaryType(schedule.temporaryType || 'Kuliah Pengganti');
-    setTemporaryScope(schedule.temporaryDate ? 'specific_date' : 'weekly');
-    setTemporaryDate(schedule.temporaryDate || selectedCalendarDateStr || '');
-    setTemporaryReason(schedule.temporaryReason || '');
+  function handleStartEdit(schedule) {
+    const info = parseLecturerInfo(schedule.lecturer || '', schedule.description || '', schedule.lecturerPhone || '');
+    setDraft({date:selectedCalendarDateStr,event:{
+      ...schedule, lecturer:info.lecturerName || schedule.lecturer || '',
+      lecturerPhone:schedule.lecturerPhone || info.lecturerPhone || ''
+    }});
     setSelectedEvent(null);
-    setShowAddModal(true);
-  };
+  }
 
-  const handleOpenAdd = (dayOverride, startTimeOverride, endTimeOverride, isTempOverride = false) => {
-    setEditingSchedule(null);
-    setEventTitle('');
-    setEventType('class');
-    const defaultDate = selectedCalendarDateStr || new Date().toISOString().split('T')[0];
-    let resolvedDay = dayOverride || selectedDay;
-    if (isTempOverride && defaultDate) {
-      try {
-        const [y, m, d] = defaultDate.split('-').map(Number);
-        const dt = new Date(y, m - 1, d);
-        const dayIdx = (dt.getDay() + 6) % 7;
-        const dayName = DAYS_OF_WEEK[dayIdx];
-        if (dayName) resolvedDay = dayName;
-      } catch {}
-    }
-    setEventDay(resolvedDay);
-    setEventStartTime(startTimeOverride || '08:00');
-    setEventEndTime(endTimeOverride || '09:40');
-    setEventRoom('');
-    setEventLecturer(currentClass?.lecturer || '');
-    setEventLecturerPhone('');
-    setEventDesc('');
-    setIsTemporary(Boolean(isTempOverride));
-    setTemporaryType('Kuliah Pengganti');
-    setTemporaryScope('specific_date');
-    setTemporaryDate(defaultDate);
-    setTemporaryReason('');
-    setShowAddModal(true);
-  };
+  function startSchedule(kind, date=selectedCalendarDateStr, hour) {
+    setDraft({kind,date,hour,lecturer:currentClass?.lecturer});
+  }
 
-  const handleTemporaryDateChange = (dateVal) => {
-    setTemporaryDate(dateVal);
-    if (dateVal) {
-      try {
-        const [y, m, d] = dateVal.split('-').map(Number);
-        const dt = new Date(y, m - 1, d);
-        const dayIdx = (dt.getDay() + 6) % 7;
-        const dayName = DAYS_OF_WEEK[dayIdx];
-        if (dayName) setEventDay(dayName);
-      } catch {}
-    }
-  };
-
-  const draftSlot = {
-    day:eventDay, startTime:eventStartTime, endTime:eventEndTime,
-    temporaryDate:isTemporary && temporaryScope==='specific_date' ? temporaryDate : null
-  };
-  const collisions = showAddModal ? conflicts([...(schedules || []),...exams],draftSlot,editingSchedule?.id) : [];
-
-  const handleFormSubmit = async (e) => {
-    e.preventDefault();
-    if (!eventTitle.trim()) {
-      toast.error('Judul mata kuliah / agenda wajib diisi');
-      return;
-    }
-    if (!validTime(draftSlot)) return toast.error('Jam selesai harus setelah jam mulai.');
-    if (collisions.length && !await ask('Bentrok dengan '+collisions.map(s=>s.title).join(', ')+'. Tetap simpan jadwal?', {title:'Jadwal bentrok',type:'warning',confirmText:'Tetap simpan'})) return;
-    const schedulePayload = {
-      title: eventTitle.trim(),
-      course: eventTitle.trim(),
-      type: eventType,
-      day: eventDay,
-      startTime: eventStartTime,
-      endTime: eventEndTime,
-      room: eventRoom.trim(),
-      lecturer: eventLecturer.trim(),
-      lecturerPhone: eventLecturerPhone.trim(),
-      description: eventDesc.trim(),
-      isTemporary: Boolean(isTemporary),
-      temporaryType: isTemporary ? temporaryType : null,
-      temporaryDate: isTemporary && temporaryScope === 'specific_date' ? temporaryDate : null,
-      temporaryReason: isTemporary ? temporaryReason.trim() : null
-    };
-
-    try {
-      if (editingSchedule) {
-        await onUpdateSchedule(editingSchedule.id, schedulePayload);
-        toast.success(isTemporary ? 'Jadwal sementara berhasil diperbarui!' : 'Jadwal berhasil diperbarui!');
-      } else {
-        await onAddSchedule(schedulePayload);
-        toast.success(isTemporary ? 'Jadwal sementara berhasil ditambahkan!' : 'Jadwal berhasil ditambahkan!');
-      }
-      if (schedulePayload.temporaryDate) selectDate(schedulePayload.temporaryDate);
-      setShowAddModal(false);
-      setEditingSchedule(null);
-      setEventTitle('');
-      setEventRoom('');
-      setEventLecturerPhone('');
-      setEventDesc('');
-      setIsTemporary(false);
-      setTemporaryReason('');
-    } catch (err) {
-      toast.error(err.message || 'Gagal menyimpan jadwal');
-    }
-  };
+  async function saveSchedule(payload) {
+    if (draft.event) await onUpdateSchedule(draft.event.id,payload);
+    else await onAddSchedule(payload);
+    if (payload.temporaryDate) selectDate(payload.temporaryDate);
+    toast.success(draft.event?'Jadwal diperbarui':'Jadwal ditambahkan');
+    setDraft(null);
+  }
 
   const handleConfirmDeleteEvent = async () => {
     if (!eventToDelete) return;
@@ -255,30 +131,22 @@ export default function ClassSchedule({
         schedules={schedules || []} tasks={tasks || []}
         openTask={setSelectedTaskDetail} openEvent={setSelectedEvent}
         submitted={task=>hasUserSubmitted(task,currentUser)}
-        add={isManager ? temporary=>handleOpenAdd(selectedDay,undefined,undefined,temporary) : null}
+        add={isManager ? temporary=>startSchedule(temporary?'temporary':'regular') : null}
       /> : view==='Tabel' ? <Timetable
         day={selectedCalendarDateStr} select={selectDate}
         schedules={schedules || []} tasks={tasks || []}
         openTask={setSelectedTaskDetail} openEvent={setSelectedEvent}
         agenda={id=>{selectDate(id);setView('Agenda');}}
-        add={isManager ? temporary=>handleOpenAdd(selectedDay,undefined,undefined,temporary) : null}
+        add={isManager ? temporary=>startSchedule(temporary?'temporary':'regular') : null}
         slot={isManager ? (w,hour)=>{
           selectDate(w.id);
-          handleOpenAdd(w.day,String(hour).padStart(2,'0')+':00',hour>=22?'23:59':String(hour+2).padStart(2,'0')+':00');
-          setTemporaryDate(w.id);
+          startSchedule('regular',w.id,hour);
         } : null}
       /> : <AcademicCalendar
         day={selectedCalendarDateStr} select={selectDate}
         tasks={tasks || []} schedules={schedules || []} exams={exams} user={currentUser}
         openEvent={setSelectedEvent} openTask={setSelectedTaskDetail}
-        add={isManager ? kind=>{
-          handleOpenAdd(selectedDay,undefined,undefined,kind!=='regular');
-          if (kind==='exam' || kind==='activity') {
-            setEventType(kind==='exam'?'deadline':'other');
-            setTemporaryType(kind==='exam'?'Jadwal Ujian / Kuis':'Lainnya');
-            setEventLecturer('');
-          }
-        } : null}
+        add={isManager ? startSchedule : null}
       />}
       {/* MODAL 1: EVENT DETAIL MODAL */}
       {selectedEvent && (() => {
@@ -532,267 +400,10 @@ export default function ClassSchedule({
         </ModalPortal>
       )}
 
-      {/* MODAL 2: ADD / EDIT EVENT MODAL (Komti / Dosen) */}
-      {showAddModal && (
-        <ModalPortal onClose={() => { setShowAddModal(false); setEditingSchedule(null); }} maxWidth="max-w-md">
-          <div className="bg-white border border-[#E2E8F0] rounded-3xl w-full p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-2 border-b border-[#F1F5F9]">
-              <div>
-                <h3 className="font-bold text-base text-[#0F172A]">
-                  {editingSchedule ? 'Edit' : 'Tambah'} {eventType==='deadline'?'ujian':eventType==='other'?'kegiatan':'jadwal kuliah'}
-                </h3>
-                {editingSchedule && (
-                  <p className="text-[11px] text-[#64748B]">Perbarui informasi slot mata kuliah atau agenda</p>
-                )}
-              </div>
-              <button 
-                onClick={() => { setShowAddModal(false); setEditingSchedule(null); }} 
-                className="min-w-[40px] min-h-[40px] flex items-center justify-center p-2 rounded-xl text-[#94A3B8] hover:text-[#0F172A] hover:bg-slate-100 transition-colors cursor-pointer"
-                title="Tutup"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <form onSubmit={handleFormSubmit} className="space-y-3">
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-[#334155]">Mata Kuliah / Judul Agenda</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Pemrograman Berorientasi Objek"
-                  value={eventTitle}
-                  onChange={(e) => setEventTitle(e.target.value)}
-                  required
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-xs sm:text-sm text-[#0F172A] placeholder-[#94A3B8] focus:outline-none focus:border-[#0F172A] focus:ring-2 focus:ring-[#0F172A]/10 shadow-2xs transition-all"
-                />
-              </div>
-
-              {/* Temporary / Makeup Schedule Section */}
-              <div className={`p-3.5 rounded-2xl border transition-all ${
-                isTemporary 
-                  ? 'border-amber-300 bg-amber-50/60 shadow-2xs' 
-                  : 'border-slate-200 bg-slate-50/60 hover:bg-slate-50'
-              }`}>
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-start gap-2.5">
-                    <div className={`p-1.5 rounded-xl shrink-0 ${isTemporary ? 'bg-amber-100 text-amber-700' : 'bg-slate-200/70 text-slate-500'}`}>
-                      <Zap size={15} className={isTemporary ? 'fill-amber-500 text-amber-600' : ''} />
-                    </div>
-                    <div>
-                      <label htmlFor="toggle-temporary-schedule" className="text-xs font-bold text-slate-800 cursor-pointer block">
-                        Jadwal Sementara / Pengganti
-                      </label>
-                      <p className="text-[11px] text-slate-500 leading-snug">
-                        Untuk kuliah pengganti, perubahan jam darurat, atau jadwal khusus
-                      </p>
-                    </div>
-                  </div>
-                  <input
-                    id="toggle-temporary-schedule"
-                    type="checkbox"
-                    checked={isTemporary}
-                    onChange={(e) => setIsTemporary(e.target.checked)}
-                    className="w-4 h-4 text-amber-600 rounded border-slate-300 focus:ring-amber-500 cursor-pointer accent-amber-600 shrink-0"
-                  />
-                </div>
-
-                {isTemporary && (
-                  <div className="space-y-3 pt-3 mt-2.5 border-t border-amber-200/70">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-semibold text-slate-700">Tipe Perubahan</label>
-                        <select
-                          value={temporaryType}
-                          onChange={e=>{
-                            const value=e.target.value;
-                            setTemporaryType(value);
-                            setEventType(value==='Jadwal Ujian / Kuis'?'deadline':value==='Lainnya'?'other':'class');
-                          }}
-                          className="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white text-xs text-slate-800 focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 shadow-2xs cursor-pointer"
-                        >
-                          <option value="Kuliah Pengganti">Kuliah Pengganti</option>
-                          <option value="Jadwal Sementara">Jadwal Sementara</option>
-                          <option value="Kelas Tambahan">Kelas Tambahan</option>
-                          <option value="Jadwal Ujian / Kuis">Jadwal Ujian / Kuis</option>
-                          <option value="Lainnya">Lainnya</option>
-                        </select>
-                      </div>
-
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-semibold text-slate-700">Cakupan Jadwal</label>
-                        <select
-                          value={temporaryScope}
-                          onChange={(e) => setTemporaryScope(e.target.value)}
-                          className="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white text-xs text-slate-800 focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 shadow-2xs cursor-pointer"
-                        >
-                          <option value="specific_date">Khusus Tanggal Tertentu</option>
-                          <option value="weekly">Berlaku Mingguan Sementara</option>
-                        </select>
-                      </div>
-                    </div>
-
-                    {temporaryScope === 'specific_date' && (
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between">
-                          <label className="text-[11px] font-semibold text-slate-700">Tanggal Pelaksanaan</label>
-                          <span className="text-[10px] text-amber-700 font-medium">Hari otomatis terisi</span>
-                        </div>
-                        <input
-                          type="date"
-                          value={temporaryDate}
-                          onChange={(e) => handleTemporaryDateChange(e.target.value)}
-                          required={temporaryScope === 'specific_date'}
-                          className="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white text-xs text-slate-800 focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 shadow-2xs"
-                        />
-                      </div>
-                    )}
-
-                    <div className="space-y-1">
-                      <label className="text-[11px] font-semibold text-slate-700">Keterangan / Alasan (Opsional)</label>
-                      <input
-                        type="text"
-                        placeholder="Contoh: Dosen berhalangan di hari reguler, dimajukan"
-                        value={temporaryReason}
-                        onChange={(e) => setTemporaryReason(e.target.value)}
-                        className="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 shadow-2xs"
-                      />
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-[#334155]">Tipe Agenda</label>
-                  <select
-                    value={eventType}
-                    onChange={e=>{
-                      const value=e.target.value;
-                      setEventType(value);
-                      if (value==='deadline') setTemporaryType('Jadwal Ujian / Kuis');
-                      else if (value==='other') setTemporaryType('Lainnya');
-                      else if (['Jadwal Ujian / Kuis','Lainnya'].includes(temporaryType)) setTemporaryType('Jadwal Sementara');
-                    }}
-                    className="w-full px-3.5 py-2 rounded-xl border border-[#CBD5E1] text-xs text-[#0F172A] bg-white focus:outline-none focus:border-[#0F172A] focus:ring-2 focus:ring-[#0F172A]/10 shadow-2xs transition-all cursor-pointer"
-                  >
-                    <option value="class">Kuliah (Class)</option>
-                    <option value="assignment">Tugas / Praktikum</option>
-                    <option value="deadline">Deadline / Ujian</option>
-                    <option value="other">Agenda Lainnya</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-[#334155]">Hari</label>
-                  <select
-                    value={eventDay}
-                    disabled={isTemporary && temporaryScope==='specific_date'}
-                    onChange={(e) => setEventDay(e.target.value)}
-                    className="w-full px-3.5 py-2 rounded-xl border border-[#CBD5E1] text-xs text-[#0F172A] bg-white focus:outline-none focus:border-[#0F172A] focus:ring-2 focus:ring-[#0F172A]/10 shadow-2xs transition-all cursor-pointer"
-                  >
-                    {DAYS_OF_WEEK.map(d => (
-                      <option key={d} value={d}>{d}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-[#334155]">Jam Mulai</label>
-                  <input
-                    type="time"
-                    value={eventStartTime}
-                    onChange={(e) => setEventStartTime(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] bg-white text-xs text-[#0F172A] focus:outline-none focus:border-[#0F172A] focus:ring-2 focus:ring-[#0F172A]/10 shadow-2xs transition-all"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-[#334155]">Jam Selesai</label>
-                  <input
-                    type="time"
-                    value={eventEndTime}
-                    onChange={(e) => setEventEndTime(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] bg-white text-xs text-[#0F172A] focus:outline-none focus:border-[#0F172A] focus:ring-2 focus:ring-[#0F172A]/10 shadow-2xs transition-all"
-                  />
-                </div>
-              </div>
-
-              {!validTime(draftSlot) && <p role="alert" className="text-sm text-rose-800">Jam selesai harus setelah jam mulai.</p>}
-              {collisions.length>0 && <div role="alert" className="rounded-xl bg-amber-100 text-amber-950 text-sm p-3">
-                <strong>Jadwal bentrok</strong>
-                {collisions.map(s=><p key={s.id}>{s.title} · {s.temporaryDate || s.day} · {s.startTime}–{s.endTime}</p>)}
-              </div>}
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-[#334155]">Ruangan / Lab</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Lab Komputer 2"
-                  value={eventRoom}
-                  onChange={(e) => setEventRoom(e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-xl border border-[#CBD5E1] bg-white text-xs text-[#0F172A] placeholder-[#94A3B8] focus:outline-none focus:border-[#0F172A] focus:ring-2 focus:ring-[#0F172A]/10 shadow-2xs transition-all"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-[#334155]">Dosen Pengajar</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Dr. Budi Santoso, M.Kom."
-                    value={eventLecturer}
-                    onChange={(e) => setEventLecturer(e.target.value)}
-                    className="w-full px-3.5 py-2 rounded-xl border border-[#CBD5E1] bg-white text-xs text-[#0F172A] placeholder-[#94A3B8] focus:outline-none focus:border-[#0F172A] focus:ring-2 focus:ring-[#0F172A]/10 shadow-2xs transition-all"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-[#334155] flex items-center justify-between">
-                    <span>No. WhatsApp Dosen</span>
-                    <span className="text-[10px] text-[#64748B] font-normal">Opsional</span>
-                  </label>
-                  <div className="relative">
-                    <Phone className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={13} />
-                    <input
-                      type="tel"
-                      placeholder="e.g. 081234567890"
-                      value={eventLecturerPhone}
-                      onChange={(e) => setEventLecturerPhone(e.target.value)}
-                      className="w-full pl-8 pr-3 py-2 rounded-xl border border-[#CBD5E1] bg-white text-xs text-[#0F172A] placeholder-[#94A3B8] focus:outline-none focus:border-[#0F172A] focus:ring-2 focus:ring-[#0F172A]/10 shadow-2xs transition-all font-mono"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-[#334155]">Catatan Tambahan (Opsional)</label>
-                <textarea
-                  rows={2}
-                  placeholder="e.g. Membawa laptop dan install Node.js..."
-                  value={eventDesc}
-                  onChange={(e) => setEventDesc(e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-xl border border-[#CBD5E1] bg-white text-xs text-[#0F172A] placeholder-[#94A3B8] focus:outline-none focus:border-[#0F172A] focus:ring-2 focus:ring-[#0F172A]/10 shadow-2xs transition-all"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#F1F5F9]">
-                <button
-                  type="button"
-                  onClick={() => { setShowAddModal(false); setEditingSchedule(null); }}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-[#64748B] hover:bg-[#F1F5F9] cursor-pointer"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-xl bg-[#0F172A] text-white text-xs font-semibold hover:bg-[#1E293B] shadow-2xs transition-colors cursor-pointer"
-                >
-                  {editingSchedule ? 'Simpan Perubahan' : 'Simpan Jadwal'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </ModalPortal>
-      )}
+      {draft && isManager && <ScheduleWizard
+        initial={draft} slots={[...(schedules || []),...exams]}
+        close={()=>setDraft(null)} save={saveSchedule}
+      />}
 
       {/* CONFIRM DELETE MODAL (In-App, Non-native) */}
       <ConfirmModal
@@ -808,7 +419,6 @@ export default function ClassSchedule({
       />
 
     </div>
-    {confirmation}
     </>
   );
 }
