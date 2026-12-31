@@ -1718,6 +1718,7 @@ function ClassWorkspace({
 
         {/* Sticky Top Workspace Header */}
         <ClassTopHeader
+          onAnnouncements={() => navigate(`/class/${currentClass.id}/announcements`)}
           currentClass={currentClass}
           activeTab={activeTab}
           currentUser={user}

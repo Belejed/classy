@@ -5,7 +5,7 @@ import {
   CheckSquare, 
   Folder, 
   Megaphone, 
-  MessageSquare, 
+  Dices, Bell,
   Phone, 
   Users, 
   History, 
@@ -23,18 +23,19 @@ export default function ClassTopHeader({
   currentClass,
   activeTab,
   currentUser,
-  onOpenProfile
+  onOpenProfile,
+  onAnnouncements
 }) {
   const [copiedCode, setCopiedCode] = useState(false);
 
   // Tab metadata
   const tabMeta = {
-    dashboard: { label: 'Dashboard', icon: LayoutDashboard },
+    dashboard: { label: 'Beranda', icon: LayoutDashboard },
     schedule: { label: 'Jadwal Kuliah', icon: Calendar },
     tasks: { label: 'Tugas & Deadline', icon: CheckSquare },
-    files: { label: 'Berkas & Drive', icon: Folder },
+    files: { label: 'Materi', icon: Folder },
     announcements: { label: 'Pengumuman', icon: Megaphone },
-    forum: { label: 'Forum Diskusi', icon: MessageSquare },
+    forum: { label: 'Tools Kelas', icon: Dices },
     structure: { label: 'Struktur Organisasi Kelas', icon: Network },
     contacts: { label: 'Kontak Dosen', icon: Phone },
     members: { label: 'Anggota Kelas', icon: Users },
@@ -98,6 +99,10 @@ export default function ClassTopHeader({
         {/* Right Side: Quick Actions & Profile */}
         <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
           
+          <button aria-label="Pengumuman" title="Pengumuman" onClick={onAnnouncements}
+            className="h-11 w-11 flex items-center justify-center rounded-full hover:bg-white text-slate-800">
+            <Bell size={18}/>
+          </button>
           {/* Today date pill */}
           <div className="hidden md:flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100/80 border border-slate-200/60 text-[11px] font-semibold text-slate-600">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
