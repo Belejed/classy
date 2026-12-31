@@ -7,7 +7,7 @@ const panel = 'rounded-3xl border border-slate-200 bg-white p-4 sm:p-5 dark:bg-s
 const input = 'w-full rounded-xl border border-slate-300 bg-transparent p-3 mt-2 text-base dark:bg-slate-800';
 const format = n => Number(n).toLocaleString('id-ID');
 const initial = {enabled:false,provider:'dots',permissions:{},monthly_requests:0,monthly_idr:0};
-const offline = 'Pengaturan belum terhubung. Periksa konfigurasi server dan migrasi Supabase, lalu coba lagi.';
+const offline = 'Pengaturan belum terhubung. Periksa koneksi server ke Firestore, lalu coba lagi.';
 
 async function request(settings, signal) {
   const token = await auth.currentUser?.getIdToken();
