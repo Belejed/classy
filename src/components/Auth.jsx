@@ -255,7 +255,7 @@ export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
       {/* Top Brand Bar */}
       <div className="w-full max-w-5xl mx-auto flex items-center justify-between py-2">
         <div className="flex items-center gap-2.5">
-          <img src="/logo.png" alt="Classy" className="w-10 h-10 object-contain shrink-0" />
+          <img src="/icon-192.png" alt="Classy" className="w-10 h-10 object-contain shrink-0" />
           <span className="font-bold text-xl tracking-tight text-[#0F172A]">Classy</span>
         </div>
         <span className="text-xs text-[#64748B] font-medium hidden sm:inline-block">

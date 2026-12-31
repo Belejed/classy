@@ -232,7 +232,7 @@ export default function ClassSidebar({
             title="Kembali ke Class Lobby"
           >
             <img 
-              src="/logo.png" 
+              src="/icon-192.png"
               alt="Classy" 
               className="w-9 h-9 object-contain shrink-0 transition-transform group-hover:scale-105" 
             />

@@ -167,7 +167,12 @@ class FirestoreQueryBuilder {
       let q;
       const wsFilter = this.filters.find(f => f.field === 'workspace_id' && f.op === 'eq');
       if (wsFilter) {
-        q = query(collection(db, this.tableName), where('workspace_id', '==', wsFilter.value));
+        const constraints = [where('workspace_id', '==', wsFilter.value)];
+        const category = this.filters.find(f => f.field === 'category' && f.op === 'eq');
+        if (this.tableName === 'notes' && category?.value) {
+          constraints.push(where('category', '==', category.value));
+        }
+        q = query(collection(db, this.tableName), ...constraints);
       } else {
         q = collection(db, this.tableName);
       }
@@ -177,7 +182,12 @@ class FirestoreQueryBuilder {
         snapshot = await getDocs(q);
       } catch (err1) {
         console.warn(`[FirestoreQueryBuilder] Initial query on ${this.tableName} failed, retrying...`, err1);
-        await new Promise(r => setTimeout(r, 400));
+        if (err1.code === 'failed-precondition' && wsFilter && this.tableName === 'notes') {
+          // Older deployments may lack the category index. Local filters still apply.
+          q = query(collection(db, this.tableName), where('workspace_id', '==', wsFilter.value));
+        } else {
+          await new Promise(r => setTimeout(r, 400));
+        }
         snapshot = await getDocs(q);
       }
       let records = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -1847,12 +1857,9 @@ export const dbService = {
 
   // 4. FILES (Central Library, stored in Notes table)
   files: {
-    list: async (classId) => {
-      const [notesRes, tasksRes] = await Promise.all([
-        supabase.from('notes').select('*').eq('workspace_id', classId).eq('category', 'file').order('updated_at', { ascending: false }),
-        supabase.from('tasks').select('*').eq('workspace_id', classId)
-      ]);
-
+    listMaterials: async (classId) => {
+      const notesRes = await supabase.from('notes').select('*').eq('workspace_id', classId)
+        .eq('category', 'file').order('updated_at', { ascending: false });
       const filesData = (notesRes.data || []).map(f => {
         let meta = {};
         try {
@@ -1878,87 +1885,7 @@ export const dbService = {
         };
       });
 
-      // Extract all student submissions from tasks table
-      const submissionFiles = [];
-      (tasksRes.data || []).forEach(t => {
-        let meta = {};
-        try {
-          meta = typeof t.description === 'string' && t.description.startsWith('{') ? JSON.parse(t.description) : {};
-        } catch {
-          meta = {};
-        }
-        const subs = meta.submissions || [];
-        subs.forEach(s => {
-          const groupNames = Array.isArray(s.groupMembers) && s.groupMembers.length > 0
-            ? s.groupMembers.map(m => m.userName || m.name).filter(Boolean).join(', ')
-            : '';
-
-          const subFilesList = Array.isArray(s.files) && s.files.length > 0
-            ? s.files
-            : (s.fileUrl ? [{ name: s.fileName, url: s.fileUrl, size: s.fileSize }] : []);
-
-          subFilesList.forEach((fileItem, fileIdx) => {
-            if (!fileItem.url) return; // ignore paper/empty fileUrl
-            submissionFiles.push({
-              id: 'sub_' + (s.id || `${s.userId}_${t.id}`) + (fileIdx > 0 ? `_${fileIdx}` : ''),
-              classId: t.workspace_id,
-              name: fileItem.name || s.fileName || `${s.userName} - Submission`,
-              category: 'Submission',
-              folder: `Tugas: ${t.title}`,
-              course: t.subject || '',
-              groupName: groupNames ? `Kelompok: ${groupNames}` : t.title,
-              uploadedBy: s.userName || 'Mahasiswa',
-              fileSize: fileItem.size || s.fileSize || '1.2 MB',
-              fileType: (fileItem.name || s.fileName || '').split('.').pop()?.toLowerCase() || 'pdf',
-              storageUrl: fileItem.url || s.fileUrl || '',
-              createdAt: s.submittedAt || t.created_at,
-              isSubmission: true,
-              isGroup: Boolean(s.isGroup),
-              groupMembers: s.groupMembers || [],
-              taskId: t.id,
-              userId: s.userId,
-              userEmail: s.userEmail || s.email || ''
-            });
-          });
-        });
-
-        // Also extract task instructor attachments (soal/materi panduan)
-        const taskAttachments = Array.isArray(t.attachments) && t.attachments.length > 0
-          ? t.attachments
-          : (Array.isArray(meta.attachments) ? meta.attachments : []);
-
-        taskAttachments.forEach((att, attIdx) => {
-          if (att?.url || att?.storageUrl) {
-            submissionFiles.push({
-              id: `task_att_${t.id}_${attIdx}`,
-              classId: t.workspace_id,
-              name: att.name || `Lampiran Soal: ${t.title}`,
-              category: 'Assignments',
-              folder: `Tugas: ${t.title}`,
-              course: t.subject || '',
-              groupName: t.title,
-              uploadedBy: meta.lecturer || 'Dosen/Komti',
-              fileSize: att.size || '1.0 MB',
-              fileType: (att.name || '').split('.').pop()?.toLowerCase() || 'pdf',
-              storageUrl: att.url || att.storageUrl || '',
-              driveFileId: att.fileId || att.driveFileId || '',
-              createdAt: t.created_at,
-              isTaskAttachment: true,
-              taskId: t.id
-            });
-          }
-        });
-      });
-
-      // Combine and filter duplicates
-      const allFiles = [...filesData];
-      submissionFiles.forEach(sf => {
-        if (!allFiles.some(f => f.name === sf.name && f.uploadedBy === sf.uploadedBy)) {
-          allFiles.push(sf);
-        }
-      });
-
-      return allFiles.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+      return filesData;
     },
 
     create: async (classId, fileItem) => {
@@ -2644,7 +2571,7 @@ export const dbService = {
       return payload;
     },
 
-    subscribeToMaintenance: (callback) => {
+    subscribeToMaintenance: (callback, onError) => {
       try {
         const unsub = onSnapshot(doc(db, 'notes', 'system_maintenance'), (snap) => {
           if (snap.exists()) {
@@ -2675,11 +2602,13 @@ export const dbService = {
           }
         }, (err) => {
           console.warn('Firestore maintenance snapshot error:', err);
+          onError?.();
         });
 
         return () => unsub();
       } catch (err) {
         console.warn('Error establishing maintenance listener:', err);
+        onError?.();
         return () => {};
       }
     },

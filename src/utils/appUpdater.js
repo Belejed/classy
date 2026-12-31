@@ -123,19 +123,18 @@ export const checkAppUpdate = async () => {
  * Quietly syncs fresh Supabase data in the background without reloading the page.
  */
 export const setupGlobalUpdateListeners = ({ onRefreshData } = {}) => {
-  // Purge legacy storage & unregister old service workers once
-  purgeLegacyStorage();
-  unregisterServiceWorkersAndCaches();
+  // Legacy storage cleanup runs once in main.jsx.
 
   // Check version once quietly on initial load
   checkAppUpdate();
 
   // Vite Preload Error Handler (only reloads if dynamic chunks 404 after a deployment)
-  window.addEventListener('vite:preloadError', (event) => {
+  const onPreloadError = event => {
     event.preventDefault();
     console.warn('[AppUpdater] Vite preload chunk error detected. Reloading for latest bundle...');
     window.location.reload();
-  });
+  };
+  window.addEventListener('vite:preloadError', onPreloadError);
 
   // Handle visibility: whenever user returns to the tab, quietly sync data from Supabase
   let lastRefreshTime = Date.now();
@@ -169,5 +168,6 @@ export const setupGlobalUpdateListeners = ({ onRefreshData } = {}) => {
 
   return () => {
     document.removeEventListener('visibilitychange', onVisibilityChange);
+    window.removeEventListener('vite:preloadError', onPreloadError);
   };
 };
