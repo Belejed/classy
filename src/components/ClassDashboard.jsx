@@ -24,7 +24,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { parseLecturerInfo } from '../utils/db';
-import { isTaskOverdue, isUserMatchingSubmission } from './ClassTasks';
+import { isTaskOverdue, isUserMatchingSubmission } from '../utils/taskStatus';
 import EmptyState from './EmptyState';
 
 export default function ClassDashboard({

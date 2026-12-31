@@ -10,15 +10,8 @@ import { Lock, ShieldCheck, Mail, ArrowLeft, ArrowRight, ShieldAlert, Copy, Chec
 import Auth from './components/Auth';
 import ClassLobby from './components/ClassLobby';
 import ClassSidebar from './components/ClassSidebar';
-import ClassMembers from './components/ClassMembers';
-import ClassUTS from './components/ClassUTS';
 import ClassDashboard from './components/ClassDashboard';
-import ClassSchedule from './components/ClassSchedule';
-import ClassTasks from './components/ClassTasks';
-import ClassFiles from './components/ClassFiles';
-import ClassAnnouncements from './components/ClassAnnouncements';
 import ClassForum from './components/ClassForum';
-import ClassContacts from './components/ClassContacts';
 import ErrorBoundary from './components/ErrorBoundary';
 import ClassTopHeader from './components/ClassTopHeader';
 import { DashboardSkeleton, TasksSkeleton, ScheduleSkeleton } from './components/SkeletonLoader';
@@ -28,6 +21,14 @@ import { shouldShowChangelogAuto, markChangelogSeen } from './utils/changelogHel
 import ChangeTemporaryPasswordModal from './components/ChangeTemporaryPasswordModal';
 import InputNimModal from './components/InputNimModal';
 import { setupIdleSessionWatcher, resetActivityEpoch, clearActivityEpoch } from './utils/sessionTimeout';
+
+const ClassMembers = lazy(() => import('./components/ClassMembers'));
+const ClassUTS = lazy(() => import('./components/ClassUTS'));
+const ClassSchedule = lazy(() => import('./components/ClassSchedule'));
+const ClassTasks = lazy(() => import('./components/ClassTasks'));
+const ClassFiles = lazy(() => import('./components/ClassFiles'));
+const ClassAnnouncements = lazy(() => import('./components/ClassAnnouncements'));
+const ClassContacts = lazy(() => import('./components/ClassContacts'));
 
 // Heavy modals and non-critical sub-tabs: Lazy loaded for optimal mobile performance and small bundle
 const ClassMemberTasks = lazy(() => import('./components/ClassMemberTasks'));
@@ -1761,7 +1762,10 @@ function ClassWorkspace({
               activeTab === 'schedule' ? <ScheduleSkeleton /> :
               <DashboardSkeleton />
             ) : (
-              <>
+              <Suspense fallback={
+                activeTab === 'tasks' ? <TasksSkeleton /> :
+                activeTab === 'schedule' ? <ScheduleSkeleton /> : <DashboardSkeleton />
+              }>
                 {activeTab === 'dashboard' && (
                   <ClassDashboard
                     currentClass={currentClass}
@@ -1941,7 +1945,7 @@ function ClassWorkspace({
                 )}
               </Suspense>
             )}
-              </>
+              </Suspense>
             )}
           </main>
         </ErrorBoundary>
