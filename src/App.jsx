@@ -1635,7 +1635,7 @@ function ClassWorkspace({
   const isUtsActive = Boolean(currentClass?.uts?.enabled);
 
   return (
-    <div className={`classy-dashboard min-h-screen w-full text-[#17383A] flex flex-col md:flex-row font-sans overflow-x-hidden transition-colors duration-300 ${
+    <div className={`classy-dashboard ${activeTab === 'dashboard' ? 'pastel-home' : ''} min-h-screen w-full text-[#17383A] flex flex-col md:flex-row font-sans overflow-x-hidden transition-colors duration-300 ${
       isUtsActive ? 'bg-[#F6EDE5] selection:bg-[#317873] selection:text-white' : 'bg-[#F6EDE5]'
     }`}>
       {/* Left Navigation Sidebar */}
@@ -1774,7 +1774,7 @@ function ClassWorkspace({
                     tasks={tasks}
                     announcements={announcements}
                     onNavigateTab={(targetTab) => navigate(`/class/${currentClass.id}/${targetTab}`)}
-                    onOpenTaskDetail={() => navigate(`/class/${currentClass.id}/tasks`)}
+                    onOpenTaskDetail={id => navigate(`/class/${currentClass.id}/tasks?task=${encodeURIComponent(id)}`)}
                     onOpenAnnouncementDetail={() => navigate(`/class/${currentClass.id}/announcements`)}
                   />
                 )}

@@ -342,6 +342,7 @@ export default function ClassSidebar({
             return (
               <button
                 key={tab.id}
+                aria-current={isActive ? 'page' : undefined}
                 onClick={() => {
                   onSelectTab(tab.id);
                   handleCloseMobileMenu();
@@ -453,6 +454,7 @@ export default function ClassSidebar({
           return (
             <button
               key={item.id}
+              aria-current={isActive ? "page" : undefined}
               onClick={() => onSelectTab(item.id)}
               className={`flex flex-col items-center justify-center flex-1 min-h-[44px] py-1 rounded-xl transition-all active:scale-90 duration-150 ease-out cursor-pointer ${
                 isActive ? 'text-[#0F172A] dark:text-white' : 'text-[#64748B] dark:text-slate-400 hover:text-[#0F172A]'
