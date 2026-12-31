@@ -42,6 +42,7 @@ const FOLDER_PRESETS = [
 
 export default function ClassFiles({
   currentClass,
+  semester=1,
   currentUser,
   files = [],
   schedules = [],
@@ -520,7 +521,7 @@ export default function ClassFiles({
       });
 
       if (changedCount > 0) {
-        await dbService.files.syncDriveFileNames(currentClass.id, updates);
+        await dbService.files.syncDriveFileNames(currentClass.id, updates,semester);
         if (onRefreshFiles) {
           await onRefreshFiles();
         }

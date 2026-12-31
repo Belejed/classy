@@ -1,3 +1,4 @@
+import {useSemester} from './utils/useSemester';
 import {classFiles} from './utils/classFiles';
 import {classResource} from './utils/classResource';
 import React, { useState, useEffect, useRef, useMemo, lazy, Suspense } from 'react';
@@ -315,6 +316,11 @@ export default function App() {
   }, [user]);
 
   // Core data powers the dashboard, the notification bell and schedule reminders.
+  const term=useSemester(location.pathname.startsWith('/class/') ? currentClass?.id : null,user?.uid);
+  const semester=term.number;
+  const scope=JSON.stringify([currentClass?.id,user?.uid,semester]);
+  const scopeRef=useRef(scope);
+  React.useLayoutEffect(()=>{scopeRef.current=scope;},[scope]);
   const contentRequest = useRef(0);
   const [loadedClass,setLoadedClass] = useState(null);
   const [refreshExtra,setRefreshExtra] = useState(0);
@@ -323,21 +329,21 @@ export default function App() {
     ? classFiles(materials,tasks) : null, [extra,materials,tasks]);
 
   const loadClassContent = async (cls, silent = false) => {
-    if (!cls?.id) return;
+    if (!cls?.id || !semester || scopeRef.current!==scope) return;
     const request = ++contentRequest.current;
     if (!silent) setContentLoading(true);
     try {
       const result = await Promise.allSettled([
-        dbService.schedules.list(cls.id),
-        dbService.tasks.list(cls.id),
-        dbService.announcements.list(cls.id)
+        dbService.schedules.list(cls.id,semester),
+        dbService.tasks.list(cls.id,semester),
+        dbService.announcements.list(cls.id,semester)
       ]);
       if (request !== contentRequest.current) return;
       [setSchedules,setTasks,setAnnouncements].forEach((set,i)=>{
         if (result[i].status === 'fulfilled') set(result[i].value || []);
         else if (!silent) set([]);
       });
-      setLoadedClass(cls.id);
+      setLoadedClass(scope);
       if (silent) setRefreshExtra(n=>n+1);
       if (user?.uid && user.phoneNumber && cls.members?.find(m=>m.userId===user.uid)?.phoneNumber !== user.phoneNumber) {
         dbService.classes.syncMemberPhone(cls.id,user.uid,user.phoneNumber).catch(()=>{});
@@ -358,27 +364,27 @@ export default function App() {
     setAnnouncements(null);
     if (currentClass?.id) loadClassContent(currentClass);
     return ()=>{contentRequest.current++;};
-  },[currentClass?.id,user?.uid]);
+  },[currentClass?.id,user?.uid,semester]);
 
   // Discard stale requests on navigation. Background refresh leaves the active page mounted.
   useEffect(()=>{
     setMaterials(null);
     setLogs(null);
-  },[extra,currentClass?.id,user?.uid]);
+  },[extra,currentClass?.id,user?.uid,semester]);
 
   useEffect(()=>{
     const id=currentClass?.id;
-    if (!id || !extra) return;
+    if (!id || !extra || !semester) return;
     let active=true;
     const set=extra==='files'?setMaterials:setLogs;
     const load=extra==='files'?dbService.files.listMaterials:dbService.logs.list;
-    load(id).then(rows=>{if(active) set(rows || []);}).catch(err=>{
+    load(id,semester).then(rows=>{if(active) set(rows || []);}).catch(err=>{
       if (!active) return;
       console.warn('Class resource unavailable',err);
       set(prev=>prev || []);
     });
     return ()=>{active=false;};
-  },[extra,currentClass?.id,user?.uid,refreshExtra]);
+  },[extra,currentClass?.id,user?.uid,semester,refreshExtra]);
 
   // Auto-Update & Background Refresh on Tab Focus / Entry
   useEffect(() => {
@@ -394,10 +400,11 @@ export default function App() {
       }
     });
     return () => { active = false; cleanup(); };
-  }, [user, currentClass?.id]);
+  }, [user, currentClass?.id,semester]);
 
   // Helper to send class notifications via serverless Resend endpoint
   const sendClassNotificationEmail = async ({ subject, type = 'announcement', title, subtitle, message, metaRows = [], photoUrl = null, sendIndividual = true }) => {
+    if (semester!==term.active) return;
     try {
       if (isClassBlocked(currentClass)) {
         console.warn('[sendClassNotificationEmail] Pengiriman email di-pause karena kelas terblokir:', currentClass?.name);
@@ -433,8 +440,8 @@ export default function App() {
 
   // Handlers for Data Mutations
   const handleAddSchedule = async (item) => {
-    const created = await dbService.schedules.create(currentClass.id, item);
-    setSchedules(prev => [...prev, created]);
+    const created = await dbService.schedules.create(currentClass.id, item,semester);
+    if (scopeRef.current===scope) setSchedules(prev => [...prev, created]);
 
     const isTemp = Boolean(created.isTemporary);
     const tempType = created.temporaryType || 'Jadwal Sementara';
@@ -482,7 +489,7 @@ export default function App() {
 
   const handleUpdateSchedule = async (scheduleId, updates) => {
     const updated = await dbService.schedules.update(scheduleId, updates);
-    setSchedules(prev => prev.map(s => s.id === scheduleId ? { ...s, ...updated } : s));
+    if (scopeRef.current===scope) setSchedules(prev => prev.map(s => s.id === scheduleId ? { ...s, ...updated } : s));
 
     const isTemp = Boolean(updated.isTemporary);
     const tempType = updated.temporaryType || 'Jadwal Sementara';
@@ -523,12 +530,12 @@ export default function App() {
       return;
     }
     await dbService.schedules.delete(scheduleId);
-    setSchedules(prev => prev.filter(s => s.id !== scheduleId));
+    if (scopeRef.current===scope) setSchedules(prev => prev.filter(s => s.id !== scheduleId));
   };
 
   const handleCreateTask = async (item) => {
-    const created = await dbService.tasks.create(currentClass.id, item);
-    setTasks(prev => [created, ...prev]);
+    const created = await dbService.tasks.create(currentClass.id, item,semester);
+    if (scopeRef.current===scope) setTasks(prev => [created, ...prev]);
 
     // Automatically create designated task folder in Google Drive
     ensureDriveTaskFolder(item.title, currentClass?.name || 'M.Log B').catch(err => {
@@ -581,7 +588,7 @@ export default function App() {
 
   const handleUpdateTask = async (taskId, updates) => {
     const updated = await dbService.tasks.update(taskId, updates);
-    setTasks(prev => prev.map(t => t.id === taskId ? { ...t, ...updated } : t));
+    if (scopeRef.current===scope) setTasks(prev => prev.map(t => t.id === taskId ? { ...t, ...updated } : t));
 
     try {
       const typeLabel = updated.submissionType === 'group' ? ' (Tugas Kelompok)' : '';
@@ -621,8 +628,8 @@ export default function App() {
       }
     }
 
-    const refreshed = await dbService.tasks.list(currentClass.id);
-    setTasks(refreshed);
+    const refreshed = await dbService.tasks.list(currentClass.id,semester);
+    if (scopeRef.current===scope) setTasks(refreshed);
 
     try {
       const targetTask = refreshed.find(t => t.id === taskId);
@@ -675,8 +682,8 @@ export default function App() {
     }
 
     await dbService.tasks.unsubmit(taskId, userId);
-    const refreshed = await dbService.tasks.list(currentClass.id);
-    setTasks(refreshed);
+    const refreshed = await dbService.tasks.list(currentClass.id,semester);
+    if (scopeRef.current===scope) setTasks(refreshed);
 
     try {
       await dbService.logs.create(currentClass.id, {
@@ -693,8 +700,8 @@ export default function App() {
 
   const handleAdminUpdateSubmission = async (taskId, submissionId, updates) => {
     await dbService.tasks.updateSubmission(taskId, submissionId, updates);
-    const refreshed = await dbService.tasks.list(currentClass.id);
-    setTasks(refreshed);
+    const refreshed = await dbService.tasks.list(currentClass.id,semester);
+    if (scopeRef.current===scope) setTasks(refreshed);
 
     try {
       const targetTask = refreshed.find(t => t.id === taskId);
@@ -715,8 +722,8 @@ export default function App() {
 
   const handleAdminMoveSubmission = async (fromTaskId, toTaskId, submissionId) => {
     await dbService.tasks.moveSubmission(fromTaskId, toTaskId, submissionId);
-    const refreshed = await dbService.tasks.list(currentClass.id);
-    setTasks(refreshed);
+    const refreshed = await dbService.tasks.list(currentClass.id,semester);
+    if (scopeRef.current===scope) setTasks(refreshed);
 
     try {
       const toTask = refreshed.find(t => t.id === toTaskId);
@@ -733,8 +740,8 @@ export default function App() {
   };
 
   const handleRefreshSubmissionsData = async () => {
-    const refreshedTasks = await dbService.tasks.list(currentClass.id);
-    setTasks(refreshedTasks);
+    const refreshedTasks = await dbService.tasks.list(currentClass.id,semester);
+    if (scopeRef.current===scope) setTasks(refreshedTasks);
   };
 
   const handleDeleteTask = async (taskId) => {
@@ -766,7 +773,7 @@ export default function App() {
     }
 
     await dbService.tasks.delete(taskId);
-    setTasks(prev => prev.filter(t => t.id !== taskId));
+    if (scopeRef.current===scope) setTasks(prev => prev.filter(t => t.id !== taskId));
 
     try {
       await dbService.logs.create(currentClass.id, {
@@ -782,8 +789,8 @@ export default function App() {
   };
 
   const handleUploadFile = async (fileData) => {
-    const created = await dbService.files.create(currentClass.id, fileData);
-    setMaterials(prev => prev ? [created, ...prev] : prev);
+    const created = await dbService.files.create(currentClass.id, fileData,semester);
+    if (scopeRef.current===scope) setMaterials(prev => prev ? [created, ...prev] : prev);
     return created;
   };
 
@@ -811,13 +818,13 @@ export default function App() {
     const idToDelete = typeof fileId === 'string' ? fileId : targetFile?.id;
     if (idToDelete) {
       await dbService.files.delete(idToDelete);
-      setMaterials(prev => prev?.filter(f => f.id !== idToDelete) ?? null);
+      if (scopeRef.current===scope) setMaterials(prev => prev?.filter(f => f.id !== idToDelete) ?? null);
 
       // If deleted file was a task submission, refresh tasks so task cards reflect it immediately!
       if (targetFile?.isSubmission || (typeof idToDelete === 'string' && idToDelete.startsWith('sub_'))) {
         try {
-          const freshTasks = await dbService.tasks.list(currentClass.id);
-          setTasks(freshTasks);
+          const freshTasks = await dbService.tasks.list(currentClass.id,semester);
+          if (scopeRef.current===scope) setTasks(freshTasks);
         } catch (taskErr) {
           console.warn('Could not refresh tasks after submission file deletion:', taskErr);
         }
@@ -841,11 +848,13 @@ export default function App() {
     if (!currentClass?.id) return;
     try {
       const [freshFiles, freshTasks] = await Promise.all([
-        dbService.files.listMaterials(currentClass.id),
-        dbService.tasks.list(currentClass.id)
+        dbService.files.listMaterials(currentClass.id,semester),
+        dbService.tasks.list(currentClass.id,semester)
       ]);
-      setMaterials(freshFiles);
-      setTasks(freshTasks);
+      if (scopeRef.current===scope) {
+        setMaterials(freshFiles);
+        setTasks(freshTasks);
+      }
       return classFiles(freshFiles,freshTasks);
     } catch (err) {
       console.error('Error refreshing files:', err);
@@ -853,8 +862,8 @@ export default function App() {
   };
 
   const handleCreateAnnouncement = async (item) => {
-    const created = await dbService.announcements.create(currentClass.id, item);
-    setAnnouncements(prev => [created, ...prev]);
+    const created = await dbService.announcements.create(currentClass.id, item,semester);
+    if (scopeRef.current===scope) setAnnouncements(prev => [created, ...prev]);
 
     try {
       await dbService.logs.create(currentClass.id, {
@@ -876,7 +885,7 @@ export default function App() {
       throw new Error('Kamu tidak memiliki izin mengubah sematan.');
     }
     await dbService.announcements.pin(currentClass.id, id, pinned);
-    setAnnouncements(prev => prev?.map(a => a.id === id ? { ...a, pinned } : a));
+    if (scopeRef.current===scope) setAnnouncements(prev => prev?.map(a => a.id === id ? { ...a, pinned } : a));
   };
 
   const handleDeleteAnnouncement = async (id) => {
@@ -887,7 +896,7 @@ export default function App() {
     }
     const annToDelete = announcements?.find(a => a.id === id);
     await dbService.announcements.delete(id);
-    setAnnouncements(prev => prev.filter(a => a.id !== id));
+    if (scopeRef.current===scope) setAnnouncements(prev => prev.filter(a => a.id !== id));
 
     try {
       await dbService.logs.create(currentClass.id, {
@@ -1007,7 +1016,7 @@ export default function App() {
   };
 
   const handleUpdateClassSettings = async (classId, updates) => {
-    const updatedClass = await dbService.classes.update(classId, updates);
+    const updatedClass = await dbService.classes.update(classId, updates, semester);
     setCurrentClass(prev => {
       if (!prev) return null;
       return {
@@ -1299,15 +1308,16 @@ export default function App() {
               path="/class/:classId/:tab"
               element={
                 <ClassWorkspace
+                  term={term}
                   user={user}
                   classes={classes}
                   currentClass={currentClass}
                   setCurrentClass={setCurrentClass}
                   contentLoading={contentLoading}
-                  schedules={loadedClass===currentClass?.id?schedules:null}
-                  tasks={loadedClass===currentClass?.id?tasks:null}
+                  schedules={loadedClass===scope?schedules:null}
+                  tasks={loadedClass===scope?tasks:null}
                   files={files}
-                  announcements={loadedClass===currentClass?.id?announcements:null}
+                  announcements={loadedClass===scope?announcements:null}
                   onRefreshLogs={handleRefreshLogs}
                   handleAddSchedule={handleAddSchedule}
                   handleUpdateSchedule={handleUpdateSchedule}

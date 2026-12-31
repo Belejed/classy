@@ -1,3 +1,4 @@
+import {inSemester} from '../src/utils/semesters.js';
 import { initializeApp, getApps } from 'firebase/app';
 import { getFirestore, collection, getDocs, doc, getDoc, setDoc } from 'firebase/firestore';
 
@@ -346,12 +347,12 @@ export default async function handler(req, res) {
 
       // Filter today's schedules for this class
       const todaySchedules = (allSchedules || [])
-        .filter(s => s.workspace_id === classId && (s.day || '').trim().toLowerCase() === dayName.toLowerCase())
+        .filter(s => s.workspace_id === classId && inSemester(s,ws.activeSemester ?? 1) && (s.day || '').trim().toLowerCase() === dayName.toLowerCase())
         .sort((a, b) => (a.startTime || '').localeCompare(b.startTime || ''));
 
       // Filter upcoming tasks for this class (due today or within next 7 days)
       const upcomingTasks = (allTasks || [])
-        .filter(t => t.workspace_id === classId && t.due_date)
+        .filter(t => t.workspace_id === classId && inSemester(t,ws.activeSemester ?? 1) && t.due_date)
         .map(t => {
           const taskDate = new Date(t.due_date);
           const timeDiff = taskDate.getTime() - todayDate.getTime();
@@ -367,7 +368,7 @@ export default async function handler(req, res) {
         .sort((a, b) => a.daysDiff - b.daysDiff);
 
       // Latest announcement for this class
-      const classAnnouncements = (allAnnouncements || []).filter(a => a.workspace_id === classId);
+      const classAnnouncements = (allAnnouncements || []).filter(a => a.workspace_id === classId && inSemester(a,ws.activeSemester ?? 1));
       let latestAnnouncement = null;
       if (classAnnouncements.length > 0) {
         const top = classAnnouncements[0];

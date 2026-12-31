@@ -60,6 +60,8 @@
     color: #0F172A !important;
   }
 
+  .semester-choice select { background-color:transparent !important; cursor:pointer }
+
   input::placeholder,
   textarea::placeholder {
     color: #94A3B8 !important;

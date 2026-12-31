@@ -1,3 +1,4 @@
+import {semesterState,changeSemester,inSemester} from './semesters.js';
 import {changeContacts} from './lecturerContacts.js';
 import { revisionHistory } from './taskStatus.js';
 import { SUPERADMIN_EMAILS } from './adminEmails.js';
@@ -170,6 +171,9 @@ class FirestoreQueryBuilder {
       const wsFilter = this.filters.find(f => f.field === 'workspace_id' && f.op === 'eq');
       if (wsFilter) {
         const constraints = [where('workspace_id', '==', wsFilter.value)];
+        // Legacy documents have no semester field, so semester 1 also needs local filtering.
+        const term = this.filters.find(f=>f.field==='semester' && f.op==='eq');
+        if (term?.value>1) constraints.push(where('semester','==',term.value));
         const category = this.filters.find(f => f.field === 'category' && f.op === 'eq');
         if (this.tableName === 'notes' && category?.value) {
           constraints.push(where('category', '==', category.value));
@@ -184,7 +188,7 @@ class FirestoreQueryBuilder {
         snapshot = await getDocs(q);
       } catch (err1) {
         console.warn(`[FirestoreQueryBuilder] Initial query on ${this.tableName} failed, retrying...`, err1);
-        if (err1.code === 'failed-precondition' && wsFilter && this.tableName === 'notes') {
+        if (err1.code === 'failed-precondition' && wsFilter) {
           // Older deployments may lack the category index. Local filters still apply.
           q = query(collection(db, this.tableName), where('workspace_id', '==', wsFilter.value));
         } else {
@@ -195,7 +199,9 @@ class FirestoreQueryBuilder {
       let records = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
 
       for (const filter of this.filters) {
-        if (filter.op === 'eq') {
+        if (filter.field==='semester' && filter.op==='eq') {
+          records=records.filter(r=>inSemester(r,filter.value));
+        } else if (filter.op === 'eq') {
           records = records.filter(r => String(r[filter.field] ?? '') === String(filter.value ?? ''));
         } else if (filter.op === 'ilike') {
           const cleanVal = String(filter.value || '').toLowerCase().replace(/%/g, '');
@@ -739,6 +745,22 @@ function escapeRegExp(string) {
 
 // --- DATA SERVICE (CLASSY DOMAIN) ---
 export const dbService = {
+  semesters: {
+    subscribe(classId,receive,fail) {
+      return onSnapshot(doc(db,'workspaces',classId),snapshot=>{
+        if (!snapshot.exists()) return fail();
+        try { receive(semesterState(snapshot.data())); } catch { fail(); }
+      },fail);
+    },
+    activate(classId,expected,target) {
+      const ref=doc(db,'workspaces',classId);
+      return runTransaction(db,async tx=>{
+        const snapshot=await tx.get(ref);
+        if (!snapshot.exists()) throw Error('Kelas tidak ditemukan.');
+        tx.update(ref,changeSemester(snapshot.data(),auth.currentUser,expected,target));
+      });
+    }
+  },
   // 1. CLASSES (Workspaces Table)
   classes: {
     list: async (userId, userEmail, userPhone = null) => {
@@ -811,7 +833,8 @@ export const dbService = {
           waGroupLink: meta.waGroupLink || '',
           joinCode: c.invite_code,
           komtiPin: meta.komtiPin || '',
-         uts: meta.uts || { enabled: false, banner: 'Semangat menghadapi UTS!' },
+         semesterExams: meta.semesterExams || {},
+        uts: meta.uts || { enabled: false, banner: 'Semangat menghadapi UTS!' },
           ownerId: c.owner_id,
           userRole, // 'superadmin' | 'komti' | 'lecturer' | 'student'
           membershipStatus, // 'approved' | 'pending' | 'rejected'
@@ -851,6 +874,7 @@ export const dbService = {
         waGroupLink: meta.waGroupLink || '',
         joinCode: data.invite_code,
         komtiPin: meta.komtiPin || '',
+        semesterExams: meta.semesterExams || {},
         uts: meta.uts || { enabled: false, banner: 'Semangat menghadapi UTS!' },
         ownerId: data.owner_id,
         isBlocked,
@@ -1105,6 +1129,7 @@ export const dbService = {
         waGroupLink: meta.waGroupLink || '',
         joinCode: data.invite_code,
         komtiPin: meta.komtiPin || '',
+        semesterExams: meta.semesterExams || {},
         uts: meta.uts || { enabled: false, banner: 'Semangat menghadapi UTS!' },
         ownerId: data.owner_id,
         userRole,
@@ -1276,7 +1301,7 @@ export const dbService = {
       }
     },
 
-    update: async (classId, { name, classIdentifier, lecturer, academicPeriod, waGroupLink, komtiPin, uts }) => {
+    update: async (classId, { name, classIdentifier, lecturer, academicPeriod, waGroupLink, komtiPin, uts }, semester=1) => {
       const { data, error } = await supabase.from('workspaces').select('*').eq('id', classId).maybeSingle();
       if (error || !data) throw new Error('Kelas tidak ditemukan.');
 
@@ -1292,7 +1317,10 @@ export const dbService = {
       if (academicPeriod !== undefined) meta.academicPeriod = academicPeriod.trim();
       if (waGroupLink !== undefined) meta.waGroupLink = waGroupLink.trim();
       if (komtiPin !== undefined) meta.komtiPin = (komtiPin || '').trim();
-      if (uts !== undefined) meta.uts = uts;
+      if (uts !== undefined) {
+        if (semester===1) meta.uts=uts;
+        else meta.semesterExams={...meta.semesterExams,[semester]:uts};
+      }
 
       const updates = {
         description: JSON.stringify(meta)
@@ -1313,6 +1341,7 @@ export const dbService = {
         waGroupLink: meta.waGroupLink || '',
         joinCode: data.invite_code,
         komtiPin: meta.komtiPin || '',
+        semesterExams: meta.semesterExams || {},
         uts: meta.uts || { enabled: false, banner: 'Semangat menghadapi UTS!' },
         ownerId: data.owner_id,
         members: data.members || [],
@@ -1385,8 +1414,8 @@ export const dbService = {
 
   // 2. SCHEDULES (Schedules Table)
   schedules: {
-    list: async (classId) => {
-      const { data, error } = await supabase.from('schedules').select('*').eq('workspace_id', classId).order('start_time', { ascending: true });
+    list: async (classId, semester=1) => {
+      const { data, error } = await supabase.from('schedules').select('*').eq('workspace_id', classId).eq('semester',semester).order('start_time', { ascending: true });
       if (error) return [];
       return (data || []).map(s => {
         const parsed = parseLecturerInfo(s.lecturer, s.notes);
@@ -1415,7 +1444,7 @@ export const dbService = {
       });
     },
 
-    create: async (classId, item) => {
+    create: async (classId, item, semester=1) => {
       const id = 'sch_' + Math.random().toString(36).substr(2, 9);
       const lecturerName = (item.lecturer || '').trim();
       const lecturerPhone = (item.lecturerPhone || '').trim();
@@ -1427,6 +1456,7 @@ export const dbService = {
       const row = {
         id,
         workspace_id: classId,
+        semester,
         subject: (item.title || item.course || '').trim(),
         code: item.type || 'class',
         lecturer: formattedLecturer,
@@ -1522,8 +1552,8 @@ export const dbService = {
 
   // 3. TASKS & ASSIGNMENTS (Tasks Table)
   tasks: {
-    list: async (classId) => {
-      const { data, error } = await supabase.from('tasks').select('*').eq('workspace_id', classId).order('created_at', { ascending: false });
+    list: async (classId, semester=1) => {
+      const { data, error } = await supabase.from('tasks').select('*').eq('workspace_id', classId).eq('semester',semester).order('created_at', { ascending: false });
       if (error) return [];
       return (data || []).map(t => {
         let meta = {};
@@ -1563,7 +1593,7 @@ export const dbService = {
       });
     },
 
-    create: async (classId, item) => {
+    create: async (classId, item, semester=1) => {
       const id = 'task_' + Math.random().toString(36).substr(2, 9);
       const meta = {
         text: item.description || '',
@@ -1578,6 +1608,7 @@ export const dbService = {
       const row = {
         id,
         workspace_id: classId,
+        semester,
         title: item.title.trim(),
         subject: (item.course || '').trim(),
         due_date: item.dueDate || new Date().toISOString().split('T')[0],
@@ -1859,8 +1890,8 @@ export const dbService = {
 
   // 4. FILES (Central Library, stored in Notes table)
   files: {
-    listMaterials: async (classId) => {
-      const notesRes = await supabase.from('notes').select('*').eq('workspace_id', classId)
+    listMaterials: async (classId, semester=1) => {
+      const notesRes = await supabase.from('notes').select('*').eq('workspace_id', classId).eq('semester',semester)
         .eq('category', 'file').order('updated_at', { ascending: false });
       const filesData = (notesRes.data || []).map(f => {
         let meta = {};
@@ -1890,7 +1921,7 @@ export const dbService = {
       return filesData;
     },
 
-    create: async (classId, fileItem) => {
+    create: async (classId, fileItem, semester=1) => {
       const id = 'file_' + Math.random().toString(36).substr(2, 9);
       const meta = {
         category: fileItem.category || 'Material',
@@ -1906,6 +1937,7 @@ export const dbService = {
       const row = {
         id,
         workspace_id: classId,
+        semester,
         title: fileItem.name.trim(),
         subject: (fileItem.course || '').trim(),
         category: 'file',
@@ -1964,12 +1996,12 @@ export const dbService = {
       }
     },
 
-    syncDriveFileNames: async (classId, updatesByDriveId) => {
+    syncDriveFileNames: async (classId, updatesByDriveId, semester=1) => {
       if (!classId || !updatesByDriveId || Object.keys(updatesByDriveId).length === 0) return 0;
       let updatedCount = 0;
 
       // 1. Update task submissions and attachments in database
-      const { data: tasks, error: taskErr } = await supabase.from('tasks').select('*').eq('workspace_id', classId);
+      const { data: tasks, error: taskErr } = await supabase.from('tasks').select('*').eq('workspace_id', classId).eq('semester',semester);
       if (!taskErr && tasks) {
         for (const t of tasks) {
           let meta = {};
@@ -2025,7 +2057,7 @@ export const dbService = {
       }
 
       // 2. Update library notes (files)
-      const { data: notes, error: notesErr } = await supabase.from('notes').select('*').eq('workspace_id', classId).eq('category', 'file');
+      const { data: notes, error: notesErr } = await supabase.from('notes').select('*').eq('workspace_id', classId).eq('semester',semester).eq('category', 'file');
       if (!notesErr && notes) {
         for (const n of notes) {
           let meta = {};
@@ -2051,8 +2083,8 @@ export const dbService = {
 
   // 5. ANNOUNCEMENTS (Stored in Notes table with category = 'announcement')
   announcements: {
-    list: async (classId) => {
-      const { data, error } = await supabase.from('notes').select('*').eq('workspace_id', classId).eq('category', 'announcement').order('updated_at', { ascending: false });
+    list: async (classId, semester=1) => {
+      const { data, error } = await supabase.from('notes').select('*').eq('workspace_id', classId).eq('semester',semester).eq('category', 'announcement').order('updated_at', { ascending: false });
       if (error) return [];
       return (data || []).map(a => {
         let meta = {};
@@ -2076,7 +2108,7 @@ export const dbService = {
       });
     },
 
-    create: async (classId, item) => {
+    create: async (classId, item, semester=1) => {
       const id = 'ann_' + Math.random().toString(36).substr(2, 9);
       const meta = {
         author: item.author || 'Class Coordinator',
@@ -2086,6 +2118,7 @@ export const dbService = {
       const row = {
         id,
         workspace_id: classId,
+        semester,
         title: item.title.trim(),
         subject: item.type || 'general',
         category: 'announcement',

@@ -103,8 +103,8 @@ export default function ClassTopHeader({
         <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
           
           <FocusShortcut/>
-          <NotificationCenter key={JSON.stringify([currentUser.uid,currentClass.id])}
-            user={currentUser} classId={currentClass.id} tasks={tasks} schedules={schedules}
+          <NotificationCenter key={JSON.stringify([currentUser.uid,currentClass.id,currentClass.semester])}
+            user={currentUser} semester={currentClass.semester} classId={currentClass.id} tasks={tasks} schedules={schedules}
             announcements={announcements} visit={onNotification}/>
           {/* Today date pill */}
           <div className="hidden md:flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100/80 border border-slate-200/60 text-[11px] font-semibold text-slate-600">

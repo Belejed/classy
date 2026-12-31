@@ -15,7 +15,7 @@ function stored(key) {
   try {return JSON.parse(localStorage.getItem(key));} catch {return null;}
 }
 
-export default function NotificationCenter({user,classId,tasks,schedules,announcements,visit}) {
+export default function NotificationCenter({user,classId,semester=1,tasks,schedules,announcements,visit}) {
   const scope=user.uid+':'+classId;
   const [open,setOpen]=useState(false);
   const [filter,setFilter]=useState('all');
@@ -32,7 +32,7 @@ export default function NotificationCenter({user,classId,tasks,schedules,announc
       announcements:announcements?.filter(belongs) || []
     };
   },[tasks,schedules,announcements,classId]);
-  const snapshotKey='classy:lessons:'+scope;
+  const snapshotKey='classy:lessons:'+scope+(semester>1?':s'+semester:'');
   const [snapshot,setSnapshot]=useState(()=>stored(snapshotKey) || {});
   useEffect(()=>{
     if(!scoped.schedules.length) return;

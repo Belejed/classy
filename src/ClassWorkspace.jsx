@@ -1,3 +1,4 @@
+import SemesterBar from './components/SemesterBar';
 import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
@@ -35,7 +36,8 @@ const ClassStructure = lazy(() => import('./components/ClassStructure'));
 export default function ClassWorkspace({
   user,
   classes,
-  currentClass,
+  currentClass: baseClass,
+  term,
   setCurrentClass,
   contentLoading,
   schedules,
@@ -71,6 +73,11 @@ export default function ClassWorkspace({
   onOpenProfile,
   onLogout
 }) {
+  const currentClass=React.useMemo(()=>baseClass && ({
+    ...baseClass, semester:term.number,
+    uts:term.number===1 ? baseClass.uts : baseClass.semesterExams?.[term.number] || {enabled:false}
+  }),[baseClass,term.number]);
+
   const { classId, tab } = useParams();
   const notificationTarget = useLocation().state?.notification;
   const navigate = useNavigate();
@@ -96,7 +103,7 @@ export default function ClassWorkspace({
 
   const validTabs = ['dashboard', 'schedule', 'tasks', 'files', 'announcements', 'forum', 'structure', 'contacts', 'members', 'logs', 'submissions', 'member-tasks', 'uts'];
   if (canViewAnalytics(currentClass?.userRole)) validTabs.push('analytics');
-  const activeTab = validTabs.includes(tab) ? tab : 'dashboard';
+  const activeTab = validTabs.includes(tab) && (tab!=='uts' || currentClass?.uts?.enabled) ? tab : 'dashboard';
 
   const [toolsClass,setToolsClass]=useState(null);
   useEffect(()=>{
@@ -227,7 +234,7 @@ export default function ClassWorkspace({
     <div className={`classy-dashboard ${activeTab === 'dashboard' ? 'pastel-home' : ''} min-h-screen w-full text-[#17383A] flex flex-col md:flex-row font-sans overflow-x-hidden transition-colors duration-300 ${
       isUtsActive ? 'bg-[#F6EDE5] selection:bg-[#317873] selection:text-white' : 'bg-[#F6EDE5]'
     }`}>
-      {currentClass.id === classId && <ClassReminder uid={user.uid} classId={classId} schedules={schedules}/>}
+      {term.number===term.active && currentClass.id === classId && <ClassReminder uid={user.uid} classId={classId} schedules={schedules}/>}
       {/* Left Navigation Sidebar */}
       <ClassSidebar
         currentClass={currentClass}
@@ -318,6 +325,8 @@ export default function ClassWorkspace({
           onOpenProfile={onOpenProfile}
         />
 
+        {currentClass.id===classId && <SemesterBar key={classId} term={term} role={currentClass.userRole}/>}
+
         {/* Continuous Scrolling Banner for UTS Week */}
         {isUtsActive && (
           <div className="w-full bg-gradient-to-r from-red-600 via-rose-600 to-amber-600 text-white shadow-sm overflow-hidden relative z-20 border-b border-red-700/30 select-none py-2 px-3">
@@ -351,7 +360,15 @@ export default function ClassWorkspace({
 
         <ErrorBoundary>
           <main className={`flex-1 min-w-0 w-full pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:pb-8 px-3.5 sm:px-8 py-4 sm:py-6 mx-auto ${activeTab === 'schedule' ? 'max-w-[1500px]' : 'max-w-6xl'}`}>
-            {!isDataReady ? (
+            <Suspense fallback={<DashboardSkeleton/>}>
+            {toolsClass === classId && (
+              <div className={activeTab === 'forum' ? 'contents' : 'hidden'}>
+                <ClassForum key={classId} currentClass={currentClass} currentUser={user} schedules={schedules || []}/>
+              </div>
+            )}
+
+            </Suspense>
+            {term.failed ? null : !isDataReady ? (
               activeTab === 'tasks' ? <TasksSkeleton /> :
               activeTab === 'schedule' ? <ScheduleSkeleton /> :
               <DashboardSkeleton />
@@ -414,6 +431,7 @@ export default function ClassWorkspace({
 
             {activeTab === 'files' && (files===null ? <DashboardSkeleton/> :
               <ClassFiles
+                semester={term.number}
                 currentClass={currentClass}
                 currentUser={user}
                 files={files}
@@ -435,12 +453,6 @@ export default function ClassWorkspace({
                 onCreateAnnouncement={handleCreateAnnouncement}
                 onDeleteAnnouncement={handleDeleteAnnouncement}
               />
-            )}
-
-            {toolsClass === classId && (
-              <div className={activeTab === 'forum' ? 'contents' : 'hidden'}>
-                <ClassForum key={classId} currentClass={currentClass} currentUser={user} schedules={schedules}/>
-              </div>
             )}
 
             {activeTab === 'structure' && (

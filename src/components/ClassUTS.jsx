@@ -48,7 +48,7 @@ export default function ClassUTS({
   const isManager = isClassManager(role, isOwner);
 
   // Storage key prefix
-  const storagePrefix = `classy_uts_${currentClass?.id}_${currentUser?.uid || 'guest'}`;
+  const storagePrefix = `classy_uts_${currentClass?.id}_${currentUser?.uid || 'guest'}${currentClass?.semester>1?'-s'+currentClass.semester:''}`;
 
   // Topic progress checklist
   const [checkedTopics, setCheckedTopics] = useState(() => {
