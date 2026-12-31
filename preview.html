@@ -1,0 +1,12 @@
+<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Classy V2 · Demo Tugas</title>
+<body style="background:#f8fafc"><main class="max-w-6xl mx-auto p-4 sm:p-8"><p class="text-sm mb-5 text-slate-500">Classy V2 · Demo lokal dengan data contoh · Pengumpulan dinonaktifkan</p><div id="root"></div></main>
+<script type="module">
+import React from 'react'
+import {createRoot} from 'react-dom/client'
+import './src/index.css'
+import Tasks from './src/components/ClassTasks.jsx'
+import {localDay} from './src/utils/taskStatus.js'
+const user={uid:'demo',displayName:'Arya',role:'student'}
+const tasks=['Analisis kompleksitas algoritma','Laporan praktikum SQL','Rancangan antarmuka aplikasi'].map((title,i)=>({id:'demo'+i,title,course:['Algoritma','Basis Data','Interaksi Manusia dan Komputer'][i],dueDate:localDay(new Date(Date.now()+i*86400000)),dueTime:'23:59',description:'Tugas contoh untuk pratinjau lokal.',submissions:[],attachments:[],createdAt:new Date().toISOString()}))
+createRoot(document.getElementById('root')).render(React.createElement(Tasks,{currentClass:{id:'demo',name:'Informatika',members:[{...user,userId:'demo'}]},currentUser:user,tasks,onSubmitAssignment:()=>{throw Error('Demo')}}))
+</script></body></html>

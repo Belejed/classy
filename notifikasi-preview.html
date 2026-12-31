@@ -1,0 +1,38 @@
+<!doctype html><html lang="id"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="connect-src ws://127.0.0.1:5173; form-action 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Classy · Demo Notifikasi</title><div id="root"></div>
+<script type="module">
+import React from 'react'
+import {createRoot} from 'react-dom/client'
+import './src/index.css'
+import Sidebar from './src/components/ClassSidebar.jsx'
+import Header from './src/components/ClassTopHeader.jsx'
+import Tasks from './src/components/ClassTasks.jsx'
+import Schedule from './src/components/ClassSchedule.jsx'
+import Announcements from './src/components/ClassAnnouncements.jsx'
+import {localDay} from './src/utils/taskStatus.js'
+const h=React.createElement, now=new Date(), user={uid:'demo',displayName:'Arya Ghiffari',role:'student'}, cls={status:location.hash==='#aktif'?'active':'blocked',userRole:location.search==='?komti'?'komti':'student',uts:{enabled:location.search==='?komti'},id:'notifikasi-demo',name:'Informatika 3A',members:[{...user,userId:'demo'}]}
+const seed=[
+ ['important','Perubahan ruang ujian tengah semester','Ujian hari Senin pindah ke Gedung B, ruang 302. Harap hadir 15 menit sebelum ujian dimulai.','Nadia Putri'],
+ ['schedule','Praktikum basis data pindah ke Lab 2','Jadwal praktikum tetap pukul 10.00. Bawa laptop dan pastikan PostgreSQL sudah terpasang.','Arya Ghiffari'],
+ ['assignment','Pengumpulan laporan kelompok','Cukup satu perwakilan yang mengunggah laporan. Pastikan semua anggota tercantum.','Nadia Putri'],
+ ['general','Dokumentasi kegiatan kelas','Foto kegiatan sudah tersedia di folder kelas.','Arya Ghiffari']
+].map(([type,title,message,author],id)=>({id,type,title,message,author,pinned:!id,createdAt:new Date(+now-id*3600000).toISOString()}))
+const due=new Date(+now+2*3600000)
+const tasks=[{id:'sql',title:'Laporan praktikum SQL',course:'Basis Data',dueDate:localDay(due),dueTime:due.toTimeString().slice(0,5),createdAt:now.toISOString(),submissionType:'individual',submissions:[],attachments:[],description:'Kumpulkan hasil kueri dan laporan.'}]
+const later=new Date(+now+3600000+7*3600000)
+if(later.getUTCHours()===23)later.setUTCHours(0,15)
+if(+later<+now+7*3600000)later.setUTCDate(later.getUTCDate()+1)
+const schedules=[{id:'algo',title:'Algoritma',course:'Algoritma',room:'Lab 2',temporaryDate:later.toISOString().slice(0,10),isTemporary:true,startTime:later.toISOString().slice(11,16),endTime:new Date(+later+30*60000).toISOString().slice(11,16),day:later.toLocaleDateString('id-ID',{weekday:'long',timeZone:'UTC'}),type:'class'}]
+function Demo(){
+const [target,go]=React.useState(null)
+const activeTab=target?.tab || 'announcements'
+const Home={tasks:Tasks,schedule:Schedule,announcements:Announcements}[activeTab]
+const [announcements,set]=React.useState(seed)
+const props={currentUser:user,currentClass:cls,activeTab,classes:[cls],schedules,tasks,notificationTarget:target,onNotification:item=>go({...item}),announcements,
+onCreateAnnouncement:async data=>{const a={...data,id:Date.now(),createdAt:new Date().toISOString()};set([a,...announcements]);return a},
+onPinAnnouncement:async(id,pinned)=>set(announcements.map(a=>a.id===id?{...a,pinned}:a)),
+onDeleteAnnouncement:async id=>set(announcements.filter(a=>a.id!==id))}
+for (const key of ['onAnnouncements','onNavigateTab','onSelectTab','onOpenProfile','onBackToLobby','onOpenAnnouncementDetail','onOpenTaskDetail','onLogout','onSelectClass']) props[key]=()=>alert('Demo lokal · Buka aplikasi untuk menggunakan fitur ini.')
+return h('div',{className:'classy-dashboard pastel-home flex flex-col md:flex-row'},h(Sidebar,props),h('div',{className:'flex-1 min-w-0 min-h-screen'},h(Header,props),h('main',{className:'px-3.5 sm:px-8 py-4 max-w-6xl mx-auto pb-28'},h('p',{className:'text-xs mb-3'},'Demo lokal · Data contoh · Jangan unggah berkas pribadi'),h(Home,props))))
+}
+createRoot(document.querySelector('#root')).render(h(Demo))
+</script></html>

@@ -1,0 +1,27 @@
+<!doctype html><html lang="id"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="connect-src ws://127.0.0.1:5173; form-action 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Classy · Demo Tugas</title><div id="root"></div>
+<script type="module">
+import React from 'react'
+import {createRoot} from 'react-dom/client'
+import './src/index.css'
+import Sidebar from './src/components/ClassSidebar.jsx'
+import Header from './src/components/ClassTopHeader.jsx'
+import Home from './src/components/ClassTasks.jsx'
+import {localDay} from './src/utils/taskStatus.js'
+const h=React.createElement, now=new Date(), user={uid:'demo',displayName:'Arya Ghiffari',role:'student'}, cls={userRole:location.search==='?komti'?'komti':'student',uts:{enabled:location.search==='?komti'},id:'demo',name:'Informatika 3A',members:[{...user,userId:'demo'}]}
+const schedules=[]
+const tasks=[
+ ['Laporan praktikum SQL','Basis Data',0,'Buat laporan hasil kueri dan sertakan tangkapan layar.'],
+ ['Wireframe aplikasi kampus','Desain Interaksi',1,'Susun alur pengguna bersama tim.'],
+ ['Analisis kompleksitas algoritma','Algoritma',3,'Tulis jawaban di kertas dan bawa ke kelas.'],
+ ['Latihan normalisasi','Basis Data',-1,'Ubah tabel ke bentuk normal ketiga.'],
+ ['Evaluasi antarmuka','Desain Interaksi',-2,'Analisis halaman pendaftaran.'],
+ ['Pseudocode pencarian','Algoritma',-3,'Tuliskan langkah pencarian biner.']
+].map(([title,course,offset,description],i)=>({id:'demo'+i,title,course,description,dueDate:localDay(new Date(+now+offset*86400000)),dueTime:i===0?'23:59':'18:00',submissionType:i===1||i===4?'group':'individual',submissionRequired:i!==2,submissions:i<4?[]:[{id:'sub'+i,userId:i===4?'friend':'demo',isGroup:i===4,groupMembers:i===4?['demo']:[],userName:i===4?'Nadia':'Arya',submittedAt:new Date(+now-5*86400000).toISOString()}],attachments:[],createdAt:now.toISOString()}))
+cls.members[0].name=user.displayName
+cls.members.push({name:'Nadia',role:'student',userId:'friend'})
+const props={currentUser:user,currentClass:cls,activeTab:'tasks',classes:[cls],schedules,tasks,announcements:[{id:1,title:'Praktikum pindah ke Lab 2',message:'Jadwal praktikum tetap sama.'}]}
+for (const key of ['onAnnouncements','onNavigateTab','onSelectTab','onOpenProfile','onBackToLobby','onOpenAnnouncementDetail','onOpenTaskDetail','onLogout','onSelectClass']) props[key]=()=>alert('Demo lokal · Buka aplikasi untuk menggunakan fitur ini.')
+props.onSubmitAssignment=async (id,data)=>window.demoSubmission={...data,id:"demo-submit",submittedAt:new Date().toISOString()};
+props.onCreateTask=async data=>window.saved=data; props.onUpdateTask=async (id,data)=>window.saved=data;
+createRoot(document.querySelector('#root')).render(h('div',{className:'classy-dashboard pastel-home flex flex-col md:flex-row'},h(Sidebar,props),h('div',{className:'flex-1 min-w-0 min-h-screen'},h(Header,props),h('main',{className:'px-3.5 sm:px-8 py-4 max-w-6xl mx-auto pb-28'},h('p',{className:'text-xs mb-3'},'Demo lokal · Data contoh · Jangan unggah berkas pribadi'),h(Home,props)))))
+</script></html>

@@ -41,6 +41,22 @@ export default defineConfig(({ mode }) => {
         name: 'api-dev-routes',
         configureServer(server) {
           server.middlewares.use(async (req, res, next) => {
+            if (req.url === '/api/analytics') {
+              if (req.method !== 'POST') { res.writeHead(405); res.end(); return; }
+              let body = '';
+              for await (const chunk of req) {
+                body += chunk;
+                if (body.length > 2048) { res.writeHead(413); res.end(); return; }
+              }
+              try {
+                req.body = JSON.parse(body);
+                const { default: analytics } = await import('./api/analytics.js');
+                res.status = code => { res.statusCode = code; return res; };
+                res.json = data => { res.setHeader('Content-Type','application/json'); res.end(JSON.stringify(data)); };
+                await analytics(req,res);
+              } catch { res.writeHead(400); res.end(); }
+              return;
+            }
             const isUpload = req.url.startsWith('/api/upload-drive');
             const isCheck = req.url.startsWith('/api/check-drive-file');
             const isTrash = req.url.startsWith('/api/trash-drive-file');

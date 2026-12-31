@@ -1,5 +1,7 @@
+import {useConfirmation} from './useConfirmation';
 import React, { useState, useEffect } from 'react';
 import ModalPortal from './ModalPortal';
+import AIControlCenter from './AIControlCenter';
 import { dbService, authService, isProtectedClass } from '../utils/db';
 import toast from 'react-hot-toast';
 import { 
@@ -38,6 +40,7 @@ export default function SuperadminDashboardModal({
   onSelectClass,
   onRefreshParentClasses
 }) {
+  const [ask,confirmation] = useConfirmation();
   const [loading, setLoading] = useState(true);
   const [metrics, setMetrics] = useState(null);
   
@@ -73,7 +76,7 @@ export default function SuperadminDashboardModal({
   const [isResettingAllSessions, setIsResettingAllSessions] = useState(false);
 
   const handleTriggerGlobalForceLogout = async () => {
-    const confirm = window.confirm(
+    const confirm = await ask(
       'PERINGATAN KEAMANAN:\\n\\nApakah Anda yakin ingin melakukan Force Logout untuk SEMUA sesi pengguna aktif?\\n\\nSemua sesi pengguna di browser mana pun akan segera dikeluarkan dan mereka harus login kembali menggunakan password mereka.'
     );
     if (!confirm) return;
@@ -267,7 +270,7 @@ export default function SuperadminDashboardModal({
     return true;
   });
 
-  return (
+  return (<>
     <ModalPortal onClose={onClose} maxWidth="max-w-5xl">
       <div className="bg-[#FDFBF7] dark:bg-[#0B0F19] text-[#1E293B] dark:text-slate-100 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[90vh] font-sans">
         
@@ -437,6 +440,10 @@ export default function SuperadminDashboardModal({
             >
               <Users size={15} />
               <span>Direktori Pengguna ({metrics?.totalUsers ?? 0})</span>
+            </button>
+
+            <button type="button" onClick={() => setActiveTab('ai-office')} className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 ${activeTab === 'ai-office' ? 'bg-indigo-600 text-white' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
+              <Sparkles size={15} /> AI Office
             </button>
 
             <button
@@ -910,6 +917,8 @@ export default function SuperadminDashboardModal({
             </div>
           )}
 
+          {activeTab === 'ai-office' && <AIControlCenter />}
+
           {/* TAB 3: MAINTENANCE MODE CONTROL */}
           {activeTab === 'maintenance' && (
             <div className="space-y-6 animate-in fade-in duration-150">
@@ -1263,5 +1272,7 @@ export default function SuperadminDashboardModal({
       )}
 
     </ModalPortal>
+    {confirmation}
+    </>
   );
 }

@@ -18,9 +18,11 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { authService, dbService, isSuperAdmin, DEFAULT_NOTIFICATION_PREFERENCES } from '../utils/db';
+import ProfileCard from './ProfileCard';
 import ModalPortal from './ModalPortal';
 
 export default function UserProfileModal({
+  tasks,
   currentUser,
   currentClass,
   onClose,
@@ -134,13 +136,17 @@ export default function UserProfileModal({
 
   const navigate = useNavigate();
 
+  const [settings, setSettings] = useState(false);
+  if (!settings) return <ProfileCard key={currentClass?.id || 'lobby'} user={currentUser} room={currentClass}
+    tasks={tasks} onClose={onClose} onSettings={() => setSettings(true)}/>;
+
   return (
     <ModalPortal onClose={onClose} maxWidth="max-w-md">
       <div className="bg-white border border-slate-200 text-slate-900 rounded-3xl w-full p-6 space-y-5 shadow-2xl max-h-[90vh] overflow-y-auto">
         
         {/* Header */}
         <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-          <h3 className="font-bold text-base text-slate-900">Profil Pengguna</h3>
+          <h3 className="font-bold text-base text-slate-900"><button onClick={() => setSettings(false)}>← Profil saya</button></h3>
           <button 
             onClick={onClose} 
             className="min-w-[40px] min-h-[40px] flex items-center justify-center p-2 rounded-xl text-slate-400 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"

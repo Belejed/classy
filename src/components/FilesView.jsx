@@ -1,3 +1,4 @@
+import {useConfirmation} from './useConfirmation';
 import React, { useState, useRef } from 'react';
 import { 
   Folder, 
@@ -24,6 +25,7 @@ export default function FilesView({
   onSaveFiles,
   workspaceName = 'Personal Space'
 }) {
+  const [ask,confirmation] = useConfirmation();
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState('All'); // 'All' | 'PDF' | 'Docs' | 'Images' | 'Archives'
   const [isUploading, setIsUploading] = useState(false);
@@ -61,8 +63,8 @@ export default function FilesView({
     }
   };
 
-  const handleDelete = (id) => {
-    if (window.confirm('Hapus berkas ini?')) {
+  const handleDelete = async (id) => {
+    if (await ask('Hapus berkas ini?')) {
       const updated = files.filter(f => f.id !== id);
       if (onSaveFiles) onSaveFiles(updated);
       toast.success('Berkas dihapus.');
@@ -96,7 +98,7 @@ export default function FilesView({
     return <FileCode size={20} className="text-emerald-500" />;
   };
 
-  return (
+  return (<>
     <div className="w-full space-y-6 pb-12 text-[#181818] dark:text-[#EDE8DF]">
       
       {/* Header & Controls */}
@@ -255,5 +257,7 @@ export default function FilesView({
       </div>
 
     </div>
+    {confirmation}
+    </>
   );
 }

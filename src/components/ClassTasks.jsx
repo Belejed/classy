@@ -1,15 +1,16 @@
+import { useNotificationTarget } from './useNotificationTarget';
+import SubmissionWizard from './SubmissionWizard';
+import { TimeLeft, PreviewFile, Receipt, ExportReport } from './SubmissionTools';
+import { submissionUrl, isTaskOverdue, isSubmissionLate, isUserMatchingSubmission } from '../utils/taskStatus';
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { 
-  CheckSquare, 
   Search, 
-  Filter, 
   Plus, 
   X, 
   Paperclip, 
   Upload, 
   Check, 
   Clock, 
-  Calendar, 
   FileText, 
   Trash2, 
   Download, 
@@ -19,7 +20,6 @@ import {
   RefreshCw,
   BookOpen,
   Layers,
-  Sparkles,
   Users,
   Copy,
   MessageCircle,
@@ -27,53 +27,21 @@ import {
   UserX, 
   UserCheck,
   CheckCircle2,
-  Eye,
   Image as ImageIcon,
   Maximize2,
   Edit2,
   ChevronDown,
   ChevronUp,
   Link2,
-  Globe,
-  Link as LinkIcon
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { uploadToGoogleDrive, checkDriveFiles, extractDriveFileId, ensureDriveTaskFolder, tidyDriveWorkspace } from '../utils/driveUpload';
 import ModalPortal from './ModalPortal';
 import ConfirmModal from './ConfirmModal';
-import EmptyState from './EmptyState';
-import CustomDatePicker from './CustomDatePicker';
-import CustomTimePicker from './CustomTimePicker';
-import CustomSelect from './CustomSelect';
+import TaskBoard from './TaskBoard';
+import TaskWizard from './TaskWizard';
 import { isClassBlocked } from '../utils/db';
 import { canManageTasks, canDeleteAnything } from '../utils/permissions';
-
-// Helper to check if a task deadline has passed
-export const isTaskOverdue = (dueDate, dueTime = '23:59') => {
-  if (!dueDate) return false;
-  try {
-    const [year, month, day] = dueDate.split('-').map(Number);
-    const [hours, minutes] = (dueTime || '23:59').split(':').map(Number);
-    const dueDateTime = new Date(year, month - 1, day, hours || 23, minutes || 59, 59);
-    return new Date() > dueDateTime;
-  } catch {
-    return false;
-  }
-};
-
-// Helper to check if a submission was made after the deadline
-export const isSubmissionLate = (dueDate, dueTime = '23:59', submittedAt) => {
-  if (!dueDate || !submittedAt) return false;
-  try {
-    const [year, month, day] = dueDate.split('-').map(Number);
-    const [hours, minutes] = (dueTime || '23:59').split(':').map(Number);
-    const dueDateTime = new Date(year, month - 1, day, hours || 23, minutes || 59, 59);
-    const submitDateTime = new Date(submittedAt);
-    return submitDateTime > dueDateTime;
-  } catch {
-    return false;
-  }
-};
 
 // Helper to safely extract clean text if description or instructions contains raw JSON
 const getCleanDescription = (desc) => {
@@ -219,33 +187,8 @@ export const renderLinkifiedText = (text) => {
   return elements.length > 0 ? elements : text;
 };
 
-// Helper to reliably check if a submission belongs to the current user (by UID or Email, individual or group)
-export const isUserMatchingSubmission = (sub, currentUser) => {
-  if (!sub || !currentUser) return false;
-  const uid = currentUser.uid || currentUser.id;
-  const email = (currentUser.email || '').toLowerCase().trim();
-  const name = (currentUser.displayName || currentUser.name || '').toLowerCase().trim();
-
-  if (uid && sub.userId === uid) return true;
-  if (email && ((sub.userEmail && sub.userEmail.toLowerCase().trim() === email) || (sub.email && sub.email.toLowerCase().trim() === email))) return true;
-  if (name && sub.userName && sub.userName.toLowerCase().trim() === name) return true;
-
-  if (Array.isArray(sub.groupMembers)) {
-    return sub.groupMembers.some(m => {
-      if (!m) return false;
-      const mId = typeof m === 'string' ? m : (m.userId || m.uid || m.id);
-      const mEmail = typeof m === 'string' ? '' : (m.userEmail || m.email || '').toLowerCase().trim();
-      const mName = typeof m === 'string' ? m.toLowerCase().trim() : (m.userName || m.name || '').toLowerCase().trim();
-      if (uid && mId === uid) return true;
-      if (email && mEmail === email) return true;
-      if (name && mName === name) return true;
-      return false;
-    });
-  }
-  return false;
-};
-
 export default function ClassTasks({
+  notificationTarget,
   currentClass,
   currentUser,
   tasks = [],
@@ -256,14 +199,13 @@ export default function ClassTasks({
   onDeleteSubmission,
   onDeleteTask
 }) {
-  const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'not_submitted' | 'submitted' | 'missing'
-  const [courseFilter, setCourseFilter] = useState('all'); // 'all' | <course_name>
+  const submissionArea = useRef(null);
   const [selectedTask, setSelectedTask] = useState(null);
+  useNotificationTarget(notificationTarget, tasks, setSelectedTask);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [autoRenameEnabled, setAutoRenameEnabled] = useState(true);
   const [managerTab, setManagerTab] = useState('unsubmitted'); // 'unsubmitted' | 'submitted'
-  const [sendEmailNotification, setSendEmailNotification] = useState(true);
+
   const [isSendingDeadlineEmail, setIsSendingDeadlineEmail] = useState(false);
   const [isTidyingDrive, setIsTidyingDrive] = useState(false);
 
@@ -368,7 +310,6 @@ export default function ClassTasks({
   const [isCancelingSubmission, setIsCancelingSubmission] = useState(false);
 
   // File upload state for submission
-  const [isSubmittingFile, setIsSubmittingFile] = useState(false);
   const fileInputRef = useRef(null);
   const [backgroundUploads, setBackgroundUploads] = useState([]);
   const [isWidgetExpanded, setIsWidgetExpanded] = useState(true);
@@ -757,12 +698,7 @@ export default function ClassTasks({
     });
   };
 
-  // Reset group member selection and group name when selectedTask changes
-  useEffect(() => {
-    setSelectedGroupMemberIds([]);
-    setGroupSearchQuery('');
-    setSubmissionGroupName('');
-  }, [selectedTask?.id]);
+
 
   // Copy recap of unsubmitted students formatted for WhatsApp class group
   const handleCopyUnsubmittedList = (task, unsubmittedList) => {
@@ -791,22 +727,10 @@ export default function ClassTasks({
     toast.success(`Daftar ${unsubmittedList.length} mahasiswa belum kirim berhasil disalin!`);
   };
 
-  // Create Task Form State
-  const [taskTitle, setTaskTitle] = useState('');
-  const [taskCourse, setTaskCourse] = useState(availableCourses.length > 0 ? availableCourses[0] : (currentClass?.name || ''));
-  const [isCustomCourse, setIsCustomCourse] = useState(false);
-  const [taskLecturer, setTaskLecturer] = useState(currentClass?.lecturer || '');
-  const [taskDueDate, setTaskDueDate] = useState(new Date().toISOString().split('T')[0]);
-  const [taskDueTime, setTaskDueTime] = useState('23:59');
-  const [taskDesc, setTaskDesc] = useState('');
-  const [taskInstructions, setTaskInstructions] = useState('');
-  const [taskSubmissionType, setTaskSubmissionType] = useState('individual'); // 'individual' | 'group'
-  const [taskSubmissionRequired, setTaskSubmissionRequired] = useState(true); // true: upload file ke Drive, false: paper/kertas
-  const [taskAttachments, setTaskAttachments] = useState([]); // [{ id, name, size, type, url, fileId, isImage }]
-  const [isUploadingAttachment, setIsUploadingAttachment] = useState(false);
-  const attachmentInputRef = useRef(null);
+  const [editingTask, setEditingTask] = useState(null);
+  const handleStartEdit = setEditingTask;
   const [previewAttachmentImage, setPreviewAttachmentImage] = useState(null);
-  const [isCreating, setIsCreating] = useState(false);
+
   const [isMarkingDone, setIsMarkingDone] = useState(false);
   const [stagedSubmissionFiles, setStagedSubmissionFiles] = useState([]); // array of File objects
   const [isResubmittingMode, setIsResubmittingMode] = useState(false);
@@ -816,404 +740,42 @@ export default function ClassTasks({
   const [submissionLinkUrl, setSubmissionLinkUrl] = useState('');
   const [submissionLinkTitle, setSubmissionLinkTitle] = useState('');
   const [isSubmittingLink, setIsSubmittingLink] = useState(false);
+  const [submissionOpen, setSubmissionOpen] = useState(false);
 
-  // Link attachment states in Create Task Modal
-  const [showAddLinkAttachment, setShowAddLinkAttachment] = useState(false);
-  const [newAttachmentUrl, setNewAttachmentUrl] = useState('');
-  const [newAttachmentName, setNewAttachmentName] = useState('');
-
-  // Link attachment states in Edit Task Modal
-  const [showEditAddLinkAttachment, setShowEditAddLinkAttachment] = useState(false);
-  const [editAttachmentUrl, setEditAttachmentUrl] = useState('');
-  const [editAttachmentName, setEditAttachmentName] = useState('');
-
-  useEffect(() => {
+  function resetSubmission() {
+    setSubmissionOpen(false);
     setStagedSubmissionFiles([]);
     setIsResubmittingMode(false);
     setSubmissionTab('file');
     setSubmissionLinkUrl('');
     setSubmissionLinkTitle('');
-  }, [selectedTask?.id]);
+    setSubmissionGroupName('');
+    setSelectedGroupMemberIds([]);
+    setGroupSearchQuery('');
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  }
+
+  function startSubmission(previous) {
+    const isLink = previous?.isLink || previous?.files?.[0]?.isLink;
+    setIsResubmittingMode(Boolean(previous));
+    setSubmissionTab(isLink ? 'link' : 'file');
+    setSubmissionLinkUrl(isLink ? previous.fileUrl || previous.files?.[0]?.url || '' : '');
+    setSubmissionLinkTitle(isLink ? previous.fileName || '' : '');
+    if (previous?.isGroup) {
+      setSubmissionGroupName(previous.groupName || '');
+      const ids = (previous.groupMembers || []).map(m => typeof m === 'string' ? m : m.userId);
+      setSelectedGroupMemberIds(eligibleMembers.map(m => m.userId || m.uid || m.id)
+        .filter(id => id && id !== currentUser.uid && ids.includes(id)));
+    }
+    setSubmissionOpen(true);
+  }
+
+  useEffect(() => { resetSubmission(); }, [selectedTask?.id]);
 
   const role = currentClass?.userRole;
   const isOwner = currentClass?.ownerId === currentUser?.uid;
   const isManager = canManageTasks(role, isOwner);
   const canDeleteTask = canDeleteAnything(role, isOwner);
-
-  // Overdue count for current user (with group member check)
-  const overdueTasksCount = useMemo(() => {
-    return (tasks || []).filter(t => {
-      const userSub = t.submissions?.find(s => isUserMatchingSubmission(s, currentUser));
-      const isFileMissing = userSub && isSubmissionFileMissing(userSub);
-      const isSubmitted = !!userSub && !isFileMissing;
-      return !isSubmitted && isTaskOverdue(t.dueDate, t.dueTime);
-    }).length;
-  }, [tasks, currentUser]);
-
-  // Filter Tasks (with group member check)
-  const filteredTasks = (tasks || []).filter(t => {
-    const matchesSearch = (t.title || '').toLowerCase().includes(searchQuery.toLowerCase()) || 
-                          (t.course || '').toLowerCase().includes(searchQuery.toLowerCase());
-    
-    const userSub = t.submissions?.find(s => isUserMatchingSubmission(s, currentUser));
-    const isFileMissing = userSub && isSubmissionFileMissing(userSub);
-    const isSubmitted = !!userSub && !isFileMissing;
-    const isOverdue = isTaskOverdue(t.dueDate, t.dueTime);
-
-    let matchesStatus = true;
-    if (statusFilter === 'submitted') matchesStatus = isSubmitted;
-    if (statusFilter === 'not_submitted') matchesStatus = !isSubmitted;
-    if (statusFilter === 'overdue') matchesStatus = isOverdue && !isSubmitted;
-    if (statusFilter === 'missing') matchesStatus = isFileMissing;
-
-    const matchesCourse = courseFilter === 'all' || 
-                          (t.course || '').toLowerCase() === courseFilter.toLowerCase();
-
-    return matchesSearch && matchesStatus && matchesCourse;
-  });
-
-  // Helper to determine if user has completed this task
-  const isTaskCompletedByUser = useCallback((t) => {
-    const userSub = t.submissions?.find(s => isUserMatchingSubmission(s, currentUser));
-    const isFileMissing = userSub && isSubmissionFileMissing(userSub);
-    return !!userSub && !isFileMissing;
-  }, [currentUser, driveStatusMap]);
-
-  // Collapsible toggle for Completed Tasks section
-  const [isCompletedTasksOpen, setIsCompletedTasksOpen] = useState(true);
-
-  // Group tasks by course helper
-  const groupTasksByCourse = useCallback((taskList) => {
-    const groups = new Map();
-    taskList.forEach(task => {
-      const courseName = (task.course || currentClass?.name || 'Mata Kuliah Lainnya').trim();
-      if (!groups.has(courseName)) {
-        groups.set(courseName, []);
-      }
-      groups.get(courseName).push(task);
-    });
-    return Array.from(groups.entries()).map(([course, items]) => ({
-      course,
-      tasks: items
-    }));
-  }, [currentClass?.name]);
-
-  // Active (Pending) Tasks: sorted by overdue first, then nearest due date
-  const activeTasks = useMemo(() => {
-    return filteredTasks
-      .filter(t => !isTaskCompletedByUser(t))
-      .sort((a, b) => {
-        const aOverdue = isTaskOverdue(a.dueDate, a.dueTime);
-        const bOverdue = isTaskOverdue(b.dueDate, b.dueTime);
-        if (aOverdue && !bOverdue) return -1;
-        if (!aOverdue && bOverdue) return 1;
-        const dueA = `${a.dueDate || '9999-99-99'} ${a.dueTime || '23:59'}`;
-        const dueB = `${b.dueDate || '9999-99-99'} ${b.dueTime || '23:59'}`;
-        return dueA.localeCompare(dueB);
-      });
-  }, [filteredTasks, isTaskCompletedByUser]);
-
-  // Completed Tasks: sorted by submission time or due date descending
-  const completedTasks = useMemo(() => {
-    return filteredTasks
-      .filter(t => isTaskCompletedByUser(t))
-      .sort((a, b) => {
-        const subA = a.submissions?.find(s => isUserMatchingSubmission(s, currentUser));
-        const subB = b.submissions?.find(s => isUserMatchingSubmission(s, currentUser));
-        const timeA = subA?.submittedAt || a.dueDate || '';
-        const timeB = subB?.submittedAt || b.dueDate || '';
-        return timeB.localeCompare(timeA);
-      });
-  }, [filteredTasks, isTaskCompletedByUser, currentUser]);
-
-  const handleAttachmentUpload = async (e) => {
-    const files = Array.from(e.target.files || []);
-    if (files.length === 0) return;
-
-    setIsUploadingAttachment(true);
-    const toastId = toast.loading('Mengunggah berkas/foto soal ke Google Drive...');
-    try {
-      const uploadedList = [];
-      const targetFolder = taskTitle.trim() ? `Tugas: ${taskTitle.trim()}` : 'Materi Kuliah';
-
-      for (const file of files) {
-        const isImage = file.type?.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(file.name);
-        let fileUrl = '';
-        let fileId = null;
-        let fileSize = `${(file.size / (1024 * 1024)).toFixed(2)} MB`;
-        let localDataUrl = '';
-
-        if (isImage) {
-          try {
-            const reader = new FileReader();
-            localDataUrl = await new Promise(res => {
-              reader.onload = () => res(reader.result);
-              reader.readAsDataURL(file);
-            });
-          } catch {}
-        }
-
-        try {
-          const driveRes = await uploadToGoogleDrive({
-            file,
-            name: file.name,
-            folderName: targetFolder,
-            workspaceName: currentClass?.name || 'M.Log B'
-          });
-          fileUrl = driveRes.webViewLink || driveRes.previewUrl;
-          fileId = driveRes.fileId;
-          fileSize = driveRes.fileSize || fileSize;
-        } catch (driveErr) {
-          console.warn('Drive upload fallback to local encoding:', driveErr);
-          fileUrl = localDataUrl;
-        }
-
-        const directUrl = fileId 
-          ? `https://lh3.googleusercontent.com/d/${fileId}` 
-          : (localDataUrl || fileUrl);
-
-        uploadedList.push({
-          id: 'att_' + Math.random().toString(36).substr(2, 9),
-          name: file.name,
-          size: fileSize,
-          type: file.type || (isImage ? 'image/jpeg' : 'application/octet-stream'),
-          url: fileUrl,
-          directUrl,
-          dataUrl: localDataUrl,
-          fileId,
-          isImage
-        });
-      }
-
-      setTaskAttachments(prev => [...prev, ...uploadedList]);
-      toast.success('Lampiran soal berhasil ditambahkan!', { id: toastId });
-    } catch (err) {
-      toast.error(err.message || 'Gagal mengunggah lampiran', { id: toastId });
-    } finally {
-      setIsUploadingAttachment(false);
-      if (attachmentInputRef.current) attachmentInputRef.current.value = '';
-    }
-  };
-
-  const handleRemoveAttachment = (attId) => {
-    setTaskAttachments(prev => prev.filter(a => a.id !== attId));
-  };
-
-  const handleCreateSubmit = async (e) => {
-    e.preventDefault();
-    if (!taskTitle.trim()) {
-      toast.error('Judul tugas wajib diisi');
-      return;
-    }
-    if (!taskCourse.trim()) {
-      toast.error('Nama mata kuliah wajib diisi');
-      return;
-    }
-
-    setIsCreating(true);
-    try {
-      await onCreateTask({
-        title: taskTitle.trim(),
-        course: taskCourse.trim(),
-        lecturer: taskLecturer.trim(),
-        dueDate: taskDueDate,
-        dueTime: taskDueTime,
-        description: taskDesc.trim(),
-        instructions: taskInstructions.trim(),
-        submissionRequired: taskSubmissionRequired,
-        submissionType: taskSubmissionType,
-        attachments: taskAttachments,
-        sendEmailNotification
-      });
-
-      // Automatically create dedicated Google Drive folder for this new task
-      const newTitle = taskTitle.trim();
-      ensureDriveTaskFolder(newTitle, currentClass?.name || 'M.Log B').catch(err => {
-        console.warn('Auto-create Drive folder warning:', err);
-      });
-
-      toast.success(
-        sendEmailNotification 
-          ? 'Tugas baru berhasil dipublikasikan & notifikasi email dikirim!' 
-          : 'Tugas baru berhasil dipublikasikan!'
-      );
-      setShowCreateModal(false);
-      setTaskTitle('');
-      setTaskDesc('');
-      setTaskInstructions('');
-      setTaskSubmissionType('individual');
-      setTaskSubmissionRequired(true);
-      setTaskAttachments([]);
-    } catch (err) {
-      toast.error(err.message || 'Gagal membuat tugas');
-    } finally {
-      setIsCreating(false);
-    }
-  };
-
-  // Edit Task State & Handlers
-  const [editingTask, setEditingTask] = useState(null);
-  const [editTitle, setEditTitle] = useState('');
-  const [editCourse, setEditCourse] = useState('');
-  const [isCustomEditCourse, setIsCustomEditCourse] = useState(false);
-  const [editLecturer, setEditLecturer] = useState('');
-  const [editDueDate, setEditDueDate] = useState('');
-  const [editDueTime, setEditDueTime] = useState('23:59');
-  const [editDesc, setEditDesc] = useState('');
-  const [editInstructions, setEditInstructions] = useState('');
-  const [editSubmissionType, setEditSubmissionType] = useState('individual');
-  const [editSubmissionRequired, setEditSubmissionRequired] = useState(true);
-  const [editAttachments, setEditAttachments] = useState([]);
-  const [isUploadingEditAttachment, setIsUploadingEditAttachment] = useState(false);
-  const [isSavingEdit, setIsSavingEdit] = useState(false);
-  const editAttachmentInputRef = useRef(null);
-
-  const handleStartEdit = (task) => {
-    if (!task) return;
-    setEditingTask(task);
-    setEditTitle(task.title || '');
-    setEditCourse(task.course || '');
-    setIsCustomEditCourse(Boolean(task.course && !availableCourses.includes(task.course)));
-    setEditLecturer(task.lecturer || '');
-    setEditDueDate(task.dueDate || new Date().toISOString().split('T')[0]);
-    setEditDueTime(task.dueTime || '23:59');
-    setEditDesc(getCleanDescription(task.description) || '');
-    setEditInstructions(getCleanInstructions(task.instructions) || '');
-    setEditSubmissionType(task.submissionType || 'individual');
-    setEditSubmissionRequired(task.submissionRequired !== false);
-    setEditAttachments(Array.isArray(task.attachments) ? [...task.attachments] : []);
-  };
-
-  const handleEditAttachmentUpload = async (e) => {
-    const files = Array.from(e.target.files || []);
-    if (files.length === 0) return;
-
-    setIsUploadingEditAttachment(true);
-    const toastId = toast.loading('Mengunggah lampiran baru ke Google Drive...');
-    try {
-      const uploadedList = [];
-      const targetFolder = editTitle.trim() ? `Tugas: ${editTitle.trim()}` : 'Materi Kuliah';
-
-      for (const file of files) {
-        const isImage = file.type?.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(file.name);
-        let fileUrl = '';
-        let fileId = null;
-        let fileSize = `${(file.size / (1024 * 1024)).toFixed(2)} MB`;
-        let localDataUrl = '';
-
-        if (isImage) {
-          try {
-            const reader = new FileReader();
-            localDataUrl = await new Promise(res => {
-              reader.onload = () => res(reader.result);
-              reader.readAsDataURL(file);
-            });
-          } catch {}
-        }
-
-        try {
-          const driveRes = await uploadToGoogleDrive({
-            file,
-            name: file.name,
-            folderName: targetFolder,
-            workspaceName: currentClass?.name || 'M.Log B'
-          });
-          fileUrl = driveRes.webViewLink || driveRes.previewUrl;
-          fileId = driveRes.fileId;
-          fileSize = driveRes.fileSize || fileSize;
-        } catch (driveErr) {
-          console.warn('Drive upload fallback to local encoding:', driveErr);
-          fileUrl = localDataUrl;
-        }
-
-        const directUrl = fileId 
-          ? `https://lh3.googleusercontent.com/d/${fileId}` 
-          : (localDataUrl || fileUrl);
-
-        uploadedList.push({
-          id: 'att_' + Math.random().toString(36).substr(2, 9),
-          name: file.name,
-          size: fileSize,
-          type: file.type || (isImage ? 'image/jpeg' : 'application/octet-stream'),
-          url: fileUrl,
-          directUrl,
-          dataUrl: localDataUrl,
-          fileId,
-          isImage
-        });
-      }
-
-      setEditAttachments(prev => [...prev, ...uploadedList]);
-      toast.success('Lampiran baru berhasil ditambahkan!', { id: toastId });
-    } catch (err) {
-      toast.error(err.message || 'Gagal mengunggah lampiran', { id: toastId });
-    } finally {
-      setIsUploadingEditAttachment(false);
-      if (editAttachmentInputRef.current) editAttachmentInputRef.current.value = '';
-    }
-  };
-
-  const handleRemoveEditAttachment = (attId) => {
-    setEditAttachments(prev => prev.filter(a => a.id !== attId));
-  };
-
-  const handleSaveEdit = async (e) => {
-    e.preventDefault();
-    if (!editTitle.trim()) {
-      toast.error('Judul tugas wajib diisi');
-      return;
-    }
-    if (!editCourse.trim()) {
-      toast.error('Nama mata kuliah wajib diisi');
-      return;
-    }
-
-    setIsSavingEdit(true);
-    try {
-      const updated = await onUpdateTask(editingTask.id, {
-        title: editTitle.trim(),
-        course: editCourse.trim(),
-        lecturer: editLecturer.trim(),
-        dueDate: editDueDate,
-        dueTime: editDueTime,
-        description: editDesc.trim(),
-        instructions: editInstructions.trim(),
-        submissionRequired: editSubmissionRequired,
-        submissionType: editSubmissionType,
-        attachments: editAttachments
-      });
-
-      // Synchronize currently opened selectedTask
-      if (selectedTask?.id === editingTask.id) {
-        setSelectedTask(prev => ({
-          ...prev,
-          ...updated,
-          title: editTitle.trim(),
-          course: editCourse.trim(),
-          lecturer: editLecturer.trim(),
-          dueDate: editDueDate,
-          dueTime: editDueTime,
-          description: editDesc.trim(),
-          instructions: editInstructions.trim(),
-          submissionRequired: editSubmissionRequired,
-          submissionType: editSubmissionType,
-          attachments: editAttachments
-        }));
-      }
-
-      setEditingTask(null);
-      if (editTitle.trim() && editTitle.trim() !== editingTask?.title) {
-        ensureDriveTaskFolder(editTitle.trim(), currentClass?.name || 'M.Log B').catch(err => {
-          console.warn('Auto-create Drive folder on edit warning:', err);
-        });
-      }
-      toast.success('Perubahan tugas berhasil disimpan!');
-    } catch (err) {
-      toast.error(err.message || 'Gagal memperbarui tugas');
-    } finally {
-      setIsSavingEdit(false);
-    }
-  };
 
   const runBackgroundUpload = async (job, taskObj, taskFolder) => {
     const { id, file, files, fileNames, fileName, taskId, taskTitle, groupMembersList, isGroupSubmission, groupName, rawSize } = job;
@@ -1224,30 +786,16 @@ export default function ClassTasks({
       ? fileNames
       : filesToUpload.map((f) => fileName || f.name);
 
-    // Simulate steady progress increments while network request is flying
-    let currentFileIdx = 0;
-    const progressTimer = setInterval(() => {
-      setBackgroundUploads(prev => prev.map(u => {
-        if (u.id !== id || u.status !== 'uploading') return u;
-        const basePerFile = 90 / Math.max(totalFiles, 1);
-        const currentBase = currentFileIdx * basePerFile;
-        const inc = 2;
-        const next = Math.min(u.progress + inc, Math.floor(currentBase + basePerFile - 2));
-        return { ...u, progress: Math.max(u.progress, next) };
-      }));
-    }, 1000);
-
     try {
       const uploadedFiles = [];
 
       for (let i = 0; i < totalFiles; i++) {
-        currentFileIdx = i;
         const currentFile = filesToUpload[i];
         const currentName = namesToUse[i];
 
         setBackgroundUploads(prev => prev.map(u => {
           if (u.id !== id) return u;
-          const fileProgress = Math.floor((i / totalFiles) * 90);
+          const fileProgress = Math.floor(100 * i / (totalFiles + 1));
           return {
             ...u,
             progress: Math.max(u.progress, fileProgress),
@@ -1267,6 +815,7 @@ export default function ClassTasks({
         });
 
         const fileUrl = driveRes.webViewLink || driveRes.previewUrl;
+        if (!fileUrl) throw new Error('Drive belum mengembalikan tautan berkas.');
         const finalFileSize = driveRes.fileSize || `${(currentFile.size / (1024 * 1024)).toFixed(2)} MB`;
         const fileId = extractDriveFileId(fileUrl);
 
@@ -1278,7 +827,10 @@ export default function ClassTasks({
         });
       }
 
-      clearInterval(progressTimer);
+      setBackgroundUploads(prev => prev.map(u => u.id === id ? {
+        ...u, progress: Math.floor(100 * totalFiles / (totalFiles + 1)),
+        statusMessage: 'Menyimpan pengumpulan di Classy…'
+      } : u));
 
       const primaryFile = uploadedFiles[0] || {};
       const primaryFileName = primaryFile.name || fileName || '';
@@ -1287,7 +839,7 @@ export default function ClassTasks({
         ? `${uploadedFiles.length} berkas (${((rawSize || 0) / (1024 * 1024)).toFixed(2)} MB)`
         : (primaryFile.size || `${((rawSize || 0) / (1024 * 1024)).toFixed(2)} MB`);
 
-      await onSubmitAssignment(taskId, {
+      const newSubItem = await onSubmitAssignment(taskId, {
         userId: currentUser.uid,
         userName: currentUser.displayName || 'Student',
         fileName: primaryFileName,
@@ -1318,19 +870,6 @@ export default function ClassTasks({
         setDriveStatusMap(prev => ({ ...prev, ...newStatusEntries }));
       }
 
-      // Update selectedTask if currently opened
-      const newSubItem = {
-        userId: currentUser.uid,
-        userName: currentUser.displayName || 'Student',
-        fileName: primaryFileName,
-        fileUrl: primaryFileUrl,
-        fileSize: primaryFileSize,
-        files: uploadedFiles,
-        isGroup: isGroupSubmission,
-        groupName: groupName || null,
-        groupMembers: groupMembersList,
-        submittedAt: new Date().toISOString()
-      };
 
       const memberIds = new Set([currentUser.uid, ...(groupMembersList || []).map(m => m.userId)]);
 
@@ -1376,7 +915,6 @@ export default function ClassTasks({
       }, 6000);
 
     } catch (err) {
-      clearInterval(progressTimer);
       console.error('Background upload failed:', err);
 
       if (pendingUploadStorageKey) {
@@ -1417,7 +955,7 @@ export default function ClassTasks({
         }));
       } catch {}
     }
-    setBackgroundUploads(prev => prev.map(u => u.id === job.id ? { ...u, status: 'uploading', progress: 20, error: null } : u));
+    setBackgroundUploads(prev => prev.map(u => u.id === job.id ? { ...u, status: 'uploading', progress: 0, error: null } : u));
     runBackgroundUpload(job, taskObj, taskFolder);
   };
 
@@ -1454,13 +992,7 @@ export default function ClassTasks({
         groupMembers: groupMembersList
       };
 
-      await onSubmitAssignment(selectedTask.id, newSubData);
-
-      // Optimistically update selectedTask in local state so modal updates immediately
-      const newSubItem = {
-        ...newSubData,
-        submittedAt: new Date().toISOString()
-      };
+      const newSubItem = await onSubmitAssignment(selectedTask.id, newSubData);
 
       const memberIds = new Set([currentUser.uid, ...(groupMembersList || []).map(m => m.userId)]);
 
@@ -1485,8 +1017,7 @@ export default function ClassTasks({
           : '🎉 Tugas berhasil ditandai sudah dikerjakan!',
         { id: toastId }
       );
-      setSubmissionGroupName('');
-      setSelectedGroupMemberIds([]);
+      resetSubmission();
     } catch (err) {
       toast.error(err.message || 'Gagal menandai tugas selesai', { id: toastId });
     } finally {
@@ -1497,23 +1028,8 @@ export default function ClassTasks({
   // Submit an external link (Google Drive, YouTube, Canva, Figma, etc.) as assignment submission
   const handleSubmitLinkSubmission = async () => {
     if (!selectedTask) return;
-    const rawUrl = (submissionLinkUrl || '').trim();
-    if (!rawUrl) {
-      toast.error('Harap masukkan URL / tautan tugas Anda');
-      return;
-    }
-
-    let cleanUrl = rawUrl;
-    if (!cleanUrl.startsWith('http://') && !cleanUrl.startsWith('https://')) {
-      cleanUrl = `https://${cleanUrl}`;
-    }
-
-    try {
-      new URL(cleanUrl);
-    } catch {
-      toast.error('Format tautan tidak valid. Harap masukkan URL lengkap (contoh: https://drive.google.com/...)');
-      return;
-    }
+    const cleanUrl = submissionUrl(submissionLinkUrl);
+    if (!cleanUrl) return toast.error('Periksa kembali tautan tugas.');
 
     const isGroupSubmission = selectedTask.submissionType === 'group';
     const cleanGroupName = (submissionGroupName || '').trim();
@@ -1564,7 +1080,7 @@ export default function ClassTasks({
         groupMembers: groupMembersList
       };
 
-      await onSubmitAssignment(selectedTask.id, newSubData);
+      const newSubItem = await onSubmitAssignment(selectedTask.id, newSubData);
 
       // Asynchronously create a Google Drive shortcut in the task folder if the URL is a Google Drive/Docs/Sheets/Slides link
       const matchD = cleanUrl.match(/\/d\/([a-zA-Z0-9_-]+)/);
@@ -1587,11 +1103,6 @@ export default function ClassTasks({
         }).catch(err => console.warn('Auto-create shortcut warning:', err));
       }
 
-      const newSubItem = {
-        ...newSubData,
-        submittedAt: new Date().toISOString()
-      };
-
       const memberIds = new Set([currentUser.uid, ...(groupMembersList || []).map(m => m.userId)]);
 
       setSelectedTask(prev => {
@@ -1609,9 +1120,7 @@ export default function ClassTasks({
         };
       });
 
-      setIsResubmittingMode(false);
-      setSubmissionLinkUrl('');
-      setSubmissionLinkTitle('');
+      resetSubmission();
       toast.success('🎉 Tautan tugas berhasil dikumpulkan!', { id: toastId });
     } catch (err) {
       console.error('Gagal mengumpulkan tautan tugas:', err);
@@ -1621,8 +1130,8 @@ export default function ClassTasks({
     }
   };
 
-  const handleStageFiles = (e) => {
-    const selected = Array.from(e.target.files || []);
+  const handleStageFiles = files => {
+    const selected = Array.from(files || []);
     if (!selected.length) return;
 
     const maxBytes = 25 * 1024 * 1024; // 25 MB
@@ -1641,16 +1150,15 @@ export default function ClassTasks({
       toast.error(`${oversizedCount} berkas melebihi batas 25 MB dan tidak ditambahkan.`);
     }
 
-    if (valid.length > 0) {
-      setStagedSubmissionFiles(prev => {
-        const existingKeys = new Set(prev.map(f => `${f.name}_${f.size}`));
-        const newUnique = valid.filter(f => !existingKeys.has(`${f.name}_${f.size}`));
-        if (newUnique.length < valid.length) {
-          toast('Beberapa file duplikat dilewati.', { icon: 'ℹ️' });
-        }
-        return [...prev, ...newUnique];
-      });
-    }
+    const keys = new Set(stagedSubmissionFiles.map(f => [f.name,f.size,f.lastModified].join('_')));
+    const additions = valid.filter(file => {
+      const key = [file.name,file.size,file.lastModified].join('_');
+      if (keys.has(key)) return false;
+      keys.add(key);
+      return true;
+    });
+    if (additions.length < valid.length) toast('Berkas duplikat dilewati.');
+    if (additions.length) setStagedSubmissionFiles(prev => [...prev,...additions]);
 
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
@@ -1728,7 +1236,7 @@ export default function ClassTasks({
       rawFileName: filesToUpload[0].name,
       fileSize: initialFileSize,
       rawSize: totalBytes,
-      progress: 10,
+      progress: 0,
       status: 'uploading',
       statusMessage: filesToUpload.length > 1 
         ? `Menyiapkan pengunggahan ${filesToUpload.length} berkas...` 
@@ -1762,13 +1270,7 @@ export default function ClassTasks({
       } catch {}
     }
 
-    // Reset staged files & submission inputs
-    setStagedSubmissionFiles([]);
-    setIsResubmittingMode(false);
-    setIsSubmittingFile(false);
-    setSubmissionGroupName('');
-    setSelectedGroupMemberIds([]);
-    if (fileInputRef.current) fileInputRef.current.value = '';
+    resetSubmission();
 
     toast.success(
       filesToUpload.length > 1
@@ -1863,12 +1365,12 @@ export default function ClassTasks({
   };
 
   return (
-    <div className="space-y-6 font-sans">
+    <div className="space-y-4 font-sans">
       {/* Hidden file input for assignment submissions */}
       <input
         type="file"
         ref={fileInputRef}
-        onChange={handleStageFiles}
+        onChange={e => handleStageFiles(e.target.files)}
         multiple
         className="hidden"
         style={{ display: 'none' }}
@@ -1878,22 +1380,18 @@ export default function ClassTasks({
       {/* Header & Controls */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#E2E8F0]">
         <div>
-          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[#0F172A]">Assignments & Tasks</h2>
-          <p className="text-xs sm:text-sm text-[#64748B]">Semua penugasan kuliah, instruksi, dan pengumpulan berkas terorganisir per mata kuliah.</p>
+          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[#0F172A]">Tugas kuliah</h2>
+          <p className="text-xs sm:text-sm text-[#64748B]">Pilih kartu untuk menyaring tugas berdasarkan status.</p>
         </div>
 
         {isManager && (
           <div className="flex items-center gap-2 w-full sm:w-auto">
             <button
-              onClick={() => {
-                setIsCustomCourse(false);
-                setTaskCourse(availableCourses.length > 0 ? availableCourses[0] : (currentClass?.name || ''));
-                setShowCreateModal(true);
-              }}
+              onClick={() => setShowCreateModal(true)}
               className="flex-1 sm:flex-none justify-center flex items-center gap-1.5 px-4 py-2.5 sm:py-2 rounded-xl bg-[#0F172A] text-white text-xs font-semibold hover:bg-[#1E293B] shadow-2xs transition-colors shrink-0 cursor-pointer min-h-[40px]"
             >
               <Plus size={14} />
-              <span>Tambah Tugas Baru</span>
+              <span>Tambah tugas</span>
             </button>
           </div>
         )}
@@ -1948,460 +1446,9 @@ export default function ClassTasks({
         </div>
       )}
 
-      {/* Filter Bar */}
-      <div className="space-y-2.5">
-        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2.5 bg-white p-2.5 sm:p-3 rounded-2xl border border-[#E2E8F0] shadow-2xs">
-          {/* Search */}
-          <div className="relative flex-1">
-            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#94A3B8]" />
-            <input
-              type="text"
-              placeholder="Cari nama tugas atau mata kuliah..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 sm:py-1.5 rounded-xl border border-[#E2E8F0] text-xs text-[#0F172A] focus:outline-none focus:border-[#0F172A] min-h-[38px]"
-            />
-          </div>
-
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-            {/* Course Filter Dropdown */}
-            {availableCourses.length > 0 && (
-              <select
-                value={courseFilter}
-                onChange={(e) => setCourseFilter(e.target.value)}
-                className="w-full sm:w-auto px-3 py-2 sm:py-1.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold text-[#475569] focus:outline-none focus:border-[#0F172A] shadow-2xs cursor-pointer sm:max-w-[200px] truncate min-h-[38px]"
-              >
-                <option value="all">Semua Mata Kuliah ({tasks.length})</option>
-                {availableCourses.map(c => {
-                  const count = tasks.filter(t => (t.course || '').toLowerCase() === c.toLowerCase()).length;
-                  return (
-                    <option key={c} value={c}>
-                      {c} ({count})
-                    </option>
-                  );
-                })}
-              </select>
-            )}
-
-            {/* Status Filter Chips (Horizontally scrollable with smooth touch on mobile) */}
-            <div className="relative -mx-1 px-1">
-              <div className="flex items-center gap-1 text-xs overflow-x-auto pb-1 sm:pb-0 no-scrollbar mask-scroll-fade sm:mask-none -mx-0.5 px-0.5">
-                <button
-                  onClick={() => setStatusFilter('all')}
-                  className={`px-3.5 py-2 min-h-[38px] rounded-xl font-semibold transition-colors cursor-pointer shrink-0 whitespace-nowrap text-xs flex items-center justify-center ${
-                    statusFilter === 'all' ? 'bg-[#0F172A] text-white shadow-2xs' : 'text-[#64748B] hover:bg-[#F1F5F9]'
-                  }`}
-                >
-                  Semua
-                </button>
-                <button
-                  onClick={() => setStatusFilter('not_submitted')}
-                  className={`px-3.5 py-2 min-h-[38px] rounded-xl font-semibold transition-colors cursor-pointer shrink-0 whitespace-nowrap text-xs flex items-center justify-center ${
-                    statusFilter === 'not_submitted' ? 'bg-[#0F172A] text-white shadow-2xs' : 'text-[#64748B] hover:bg-[#F1F5F9]'
-                  }`}
-                >
-                  Belum Dikumpulkan
-                </button>
-                <button
-                  onClick={() => setStatusFilter('overdue')}
-                  className={`px-3.5 py-2 min-h-[38px] rounded-xl font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap text-xs ${
-                    statusFilter === 'overdue' 
-                      ? 'bg-rose-700 text-white shadow-2xs' 
-                      : overdueTasksCount > 0
-                        ? 'bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200'
-                        : 'text-[#64748B] hover:bg-[#F1F5F9]'
-                  }`}
-                >
-                  <Clock size={12} className={overdueTasksCount > 0 && statusFilter !== 'overdue' ? 'text-rose-600' : ''} />
-                  <span>Terlewat</span>
-                  {overdueTasksCount > 0 && (
-                    <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                      statusFilter === 'overdue' ? 'bg-white/20 text-white' : 'bg-rose-200 text-rose-800'
-                    }`}>
-                      {overdueTasksCount}
-                    </span>
-                  )}
-                </button>
-                <button
-                  onClick={() => setStatusFilter('submitted')}
-                  className={`px-3.5 py-2 min-h-[38px] rounded-xl font-semibold transition-colors cursor-pointer shrink-0 whitespace-nowrap text-xs flex items-center justify-center ${
-                    statusFilter === 'submitted' ? 'bg-[#0F172A] text-white shadow-2xs' : 'text-[#64748B] hover:bg-[#F1F5F9]'
-                  }`}
-                >
-                  Sudah Dikumpulkan
-                </button>
-                <button
-                  onClick={() => setStatusFilter('missing')}
-                  className={`px-3.5 py-2 min-h-[38px] rounded-xl font-semibold transition-colors flex items-center justify-center gap-1 cursor-pointer shrink-0 whitespace-nowrap text-xs ${
-                    statusFilter === 'missing' ? 'bg-rose-600 text-white shadow-2xs' : 'text-rose-600 hover:bg-rose-50'
-                  }`}
-                >
-                  <AlertTriangle size={12} />
-                  <span>File Hilang</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Course Quick Category Pills */}
-        {availableCourses.length > 0 && (
-          <div className="relative -mx-1 px-1">
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1.5 text-xs no-scrollbar mask-scroll-fade sm:mask-none -mx-0.5 px-0.5">
-              <span className="text-[11px] font-semibold text-[#64748B] shrink-0 flex items-center gap-1 mr-1">
-                <BookOpen size={12} className="text-[#94A3B8]" />
-                <span>Mata Kuliah:</span>
-              </span>
-              <button
-                onClick={() => setCourseFilter('all')}
-                className={`px-3.5 py-2 sm:py-1 min-h-[36px] rounded-xl text-xs font-semibold shrink-0 transition-colors cursor-pointer whitespace-nowrap flex items-center justify-center ${
-                  courseFilter === 'all' 
-                    ? 'bg-[#0F172A] text-white shadow-2xs' 
-                    : 'bg-white border border-[#E2E8F0] text-[#64748B] hover:bg-[#F8FAFC]'
-                }`}
-              >
-                Semua ({tasks.length})
-              </button>
-              {availableCourses.map(c => {
-                const count = tasks.filter(t => (t.course || '').toLowerCase() === c.toLowerCase()).length;
-                return (
-                  <button
-                    key={c}
-                    onClick={() => setCourseFilter(c)}
-                    className={`px-3.5 py-2 sm:py-1 min-h-[36px] rounded-xl text-xs font-semibold shrink-0 transition-colors cursor-pointer whitespace-nowrap flex items-center justify-center ${
-                      courseFilter === c 
-                        ? 'bg-[#0F172A] text-white shadow-2xs' 
-                        : 'bg-white border border-[#E2E8F0] text-[#64748B] hover:bg-[#F8FAFC]'
-                    }`}
-                  >
-                    {c} ({count})
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Tasks List */}
-      {filteredTasks.length === 0 ? (
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-10 text-center shadow-2xs">
-          <EmptyState
-            variant={statusFilter === 'submitted' ? 'completed' : 'tasks'}
-            title="Tidak Ada Tugas yang Cocok"
-            description="Semua tugas sudah dikumpulkan atau tidak ada tugas yang cocok dengan filter pencarian dan status saat ini."
-            actionLabel={statusFilter !== 'all' ? 'Reset Semua Filter' : undefined}
-            onAction={statusFilter !== 'all' ? () => { setStatusFilter('all'); setCourseFilter('all'); setSearchQuery(''); } : undefined}
-          />
-        </div>
-      ) : (
-        <div className="space-y-8">
-          {/* Helper function to render an individual task card */}
-          {(() => {
-            const renderTaskCard = (task) => {
-              const userSub = task.submissions?.find(s => isUserMatchingSubmission(s, currentUser));
-              const isFileMissing = userSub && isSubmissionFileMissing(userSub);
-              const isSubmitted = !!userSub && !isFileMissing;
-              const isOverdue = isTaskOverdue(task.dueDate, task.dueTime);
-              const isLate = userSub ? isSubmissionLate(task.dueDate, task.dueTime, userSub.submittedAt) : false;
-
-              return (
-                <div
-                  key={task.id}
-                  onClick={() => setSelectedTask(task)}
-                  className={`bg-white border px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-xl shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer flex flex-col md:flex-row md:items-center justify-between gap-2.5 md:gap-4 ${
-                    isFileMissing 
-                      ? 'border-l-4 border-l-rose-600 border-rose-300 bg-rose-50/20' 
-                      : isOverdue && !isSubmitted
-                        ? 'border-l-4 border-l-rose-500 border-rose-200 bg-rose-50/15 ring-1 ring-rose-200/40'
-                        : isSubmitted
-                          ? 'border-l-4 border-l-emerald-500 border-emerald-200 bg-emerald-50/20 hover:border-emerald-400 hover:bg-emerald-50/35 shadow-xs'
-                          : 'border-l-4 border-l-indigo-400 border-slate-200 hover:border-slate-300'
-                  }`}
-                >
-                  {/* Left Column: Title & Badges */}
-                  <div className="flex-1 min-w-0 space-y-1">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-800 border border-slate-200/80 flex items-center gap-1 truncate max-w-[160px]">
-                        <BookOpen size={10} className="text-slate-500 shrink-0" />
-                        <span className="truncate">{task.course || currentClass?.name}</span>
-                      </span>
-                      {task.submissionType === 'group' && (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-violet-100 text-violet-800 border border-violet-200 flex items-center gap-1 shrink-0">
-                          <Users size={10} />
-                          <span>Kelompok</span>
-                        </span>
-                      )}
-                      {task.submissionRequired === false && (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 flex items-center gap-1 shrink-0" title="Tugas dikerjakan fisik di kelas (kertas/paper), tidak perlu upload berkas Drive">
-                          <span>📝 Paper / Kertas</span>
-                        </span>
-                      )}
-                      {task.attachments?.length > 0 && (
-                        <span className="flex items-center gap-1 text-[10px] font-semibold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-100">
-                          <Paperclip size={10} />
-                          <span>{task.attachments.length}</span>
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex items-baseline gap-2">
-                      <h3 className="font-bold text-sm sm:text-base text-[#0F172A] leading-snug truncate" title={task.title}>
-                        {task.title}
-                      </h3>
-                    </div>
-
-                    {getCleanDescription(task.description) && (
-                      <p className="text-xs text-[#64748B] truncate max-w-2xl" title={getCleanDescription(task.description)}>
-                        {getCleanDescription(task.description)}
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Right Column: Due Date, Submission Status & Action Links */}
-                  <div className="flex flex-wrap md:flex-nowrap items-center justify-between md:justify-end gap-2 md:gap-3 shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-slate-100">
-                    {/* Due Date info */}
-                    <span className={`flex items-center gap-1 text-xs font-medium shrink-0 ${isOverdue && !isSubmitted ? 'text-rose-600 font-bold' : isSubmitted ? 'text-emerald-700 font-semibold' : 'text-[#64748B]'}`}>
-                      <Clock size={12} className={isOverdue && !isSubmitted ? 'text-rose-600' : isSubmitted ? 'text-emerald-600' : ''} />
-                      <span className="whitespace-nowrap">Due {task.dueDate} · {task.dueTime}</span>
-                      {isOverdue && !isSubmitted && (
-                        <span className="text-[9px] px-1.5 py-0.2 rounded bg-rose-100 text-rose-700 font-bold uppercase tracking-wider border border-rose-200">
-                          Lewat
-                        </span>
-                      )}
-                      {isSubmitted && (
-                        <span className="text-[9px] px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 font-bold uppercase tracking-wider border border-emerald-300">
-                          ✓ Terkumpul
-                        </span>
-                      )}
-                    </span>
-
-                    {/* Status Pill */}
-                    <div className="shrink-0">
-                      {isFileMissing ? (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200 flex items-center gap-1 animate-pulse">
-                          <AlertTriangle size={11} />
-                          <span>File Hilang</span>
-                        </span>
-                      ) : isSubmitted ? (
-                        isLate ? (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-amber-300 flex items-center gap-1" title="Dikumpulkan setelah melewati batas tenggat waktu">
-                            <Clock size={10} className="text-amber-600" />
-                            <span>✓ Terlambat</span>
-                          </span>
-                        ) : (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center gap-1" title={userSub.isGroup && userSub.userId !== currentUser?.uid ? `Dikumpulkan oleh ${userSub.userName}` : 'Tugas Sudah Diunggah'}>
-                            <Check size={11} strokeWidth={2.5} className="text-emerald-700" />
-                            <span>{userSub.isGroup && userSub.userId !== currentUser?.uid ? `✓ Oleh: ${userSub.userName.split(' ')[0]}` : '✓ Sudah Upload'}</span>
-                          </span>
-                        )
-                      ) : isOverdue ? (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200 flex items-center gap-1 animate-pulse">
-                          <AlertCircle size={10} />
-                          <span>Terlewat</span>
-                        </span>
-                      ) : (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
-                          Belum kumpul
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Quick Student Drive Button */}
-                    {isSubmitted && userSub && isDriveOrDocsUrl(userSub.fileUrl || userSub.files?.[0]?.url) && (
-                      <a
-                        href={userSub.fileUrl || userSub.files?.[0]?.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={(e) => e.stopPropagation()}
-                        className="px-2 py-1 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-bold text-[10px] flex items-center gap-1 transition-colors shrink-0 shadow-2xs cursor-pointer"
-                        title={userSub.fileName || 'Buka berkas di Google Drive'}
-                      >
-                        <ExternalLink size={10} />
-                        <span>Drive ↗</span>
-                      </a>
-                    )}
-
-                    {/* Manager Quick Count & Edit Action */}
-                    {isManager && (() => {
-                      const status = getTaskSubmissionStatus(task);
-                      const unsubmittedCount = status.unsubmittedList.length;
-
-                      return (
-                        <div className="flex items-center gap-1.5 shrink-0" onClick={(e) => e.stopPropagation()}>
-                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                            unsubmittedCount > 0 
-                              ? isOverdue 
-                                ? 'text-rose-700 bg-rose-100/90 border-rose-300' 
-                                : 'text-rose-700 bg-rose-50 border-rose-200/80'
-                              : 'text-emerald-700 bg-emerald-50 border-emerald-200'
-                          }`}>
-                            {status.submittedCount}/{status.totalCount}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleStartEdit(task);
-                            }}
-                            className="p-1 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
-                            title="Edit Tugas"
-                          >
-                            <Edit2 size={13} />
-                          </button>
-                        </div>
-                      );
-                    })()}
-                  </div>
-                </div>
-              );
-            };
-
-            const showActiveSection = statusFilter === 'all' || statusFilter === 'not_submitted' || statusFilter === 'overdue' || statusFilter === 'missing';
-            const showCompletedSection = statusFilter === 'all' || statusFilter === 'submitted';
-
-            const activeCourseGroups = groupTasksByCourse(activeTasks);
-            const completedCourseGroups = groupTasksByCourse(completedTasks);
-
-            return (
-              <>
-                {/* SECTION 1: TUGAS BARU / AKTIF (ATAS) */}
-                {showActiveSection && (
-                  <section className="space-y-4">
-                    <div className="flex items-center justify-between pb-2 border-b border-slate-200/80">
-                      <div className="flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-700 flex items-center justify-center font-bold">
-                          <Clock size={15} />
-                        </div>
-                        <div>
-                          <h3 className="font-bold text-base text-[#0F172A] tracking-tight flex items-center gap-2">
-                            <span>Tugas Baru & Aktif</span>
-                            <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
-                              activeTasks.length > 0 
-                                ? 'bg-amber-100 text-amber-900 border border-amber-200' 
-                                : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                            }`}>
-                              {activeTasks.length} Pending
-                            </span>
-                          </h3>
-                        </div>
-                      </div>
-                    </div>
-
-                    {activeTasks.length === 0 ? (
-                      <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-emerald-50/70 via-white to-emerald-50/30 border border-emerald-200 flex items-center justify-between gap-3 shadow-2xs">
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 border border-emerald-200">
-                            <CheckCircle2 size={20} />
-                          </div>
-                          <div className="min-w-0">
-                            <p className="text-xs sm:text-sm font-bold text-emerald-950">
-                              {statusFilter === 'overdue' 
-                                ? 'Tidak Ada Tugas Terlewat 🎉' 
-                                : 'Semua Tugas Aktif Selesai ✨'}
-                            </p>
-                            <p className="text-xs text-emerald-700 mt-0.5">
-                              {statusFilter === 'overdue'
-                                ? 'Seluruh tugas telah dikerjakan tepat waktu.'
-                                : 'Kerja bagus! Seluruh tugas kuliah saat ini sudah Anda kumpulkan.'}
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="space-y-6">
-                        {activeCourseGroups.map(({ course, tasks: courseTasks }) => (
-                          <div key={course} className="space-y-3">
-                            <div className="flex items-center justify-between px-1">
-                              <div className="flex items-center gap-2 min-w-0">
-                                <div className="w-6 h-6 rounded-lg bg-indigo-50 text-indigo-700 flex items-center justify-center shrink-0 border border-indigo-100">
-                                  <BookOpen size={12} />
-                                </div>
-                                <h4 className="text-xs sm:text-sm font-bold text-[#0F172A] truncate">
-                                  {course}
-                                </h4>
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 shrink-0">
-                                  {courseTasks.length} tugas
-                                </span>
-                              </div>
-                            </div>
-
-                            <div className="flex flex-col gap-2">
-                              {courseTasks.map(renderTaskCard)}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </section>
-                )}
-
-                {/* SECTION 2: TUGAS SELESAI (BAWAH) */}
-                {showCompletedSection && (
-                  <section className="space-y-4 pt-2">
-                    <div className="flex items-center justify-between pb-2 border-b border-slate-200/80">
-                      <div className="flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold">
-                          <CheckCircle2 size={15} />
-                        </div>
-                        <div>
-                          <h3 className="font-bold text-base text-[#0F172A] tracking-tight flex items-center gap-2">
-                            <span>Tugas Selesai</span>
-                            <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
-                              {completedTasks.length} Selesai
-                            </span>
-                          </h3>
-                        </div>
-                      </div>
-
-                      {completedTasks.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setIsCompletedTasksOpen(prev => !prev)}
-                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-[#64748B] hover:text-[#0F172A] hover:bg-slate-100 transition-colors cursor-pointer"
-                        >
-                          <span>{isCompletedTasksOpen ? 'Sembunyikan' : 'Tampilkan'}</span>
-                          {isCompletedTasksOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                        </button>
-                      )}
-                    </div>
-
-                    {completedTasks.length === 0 ? (
-                      <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 text-center text-xs text-slate-500">
-                        Belum ada riwayat tugas yang selesai dikumpulkan.
-                      </div>
-                    ) : isCompletedTasksOpen ? (
-                      <div className="space-y-6">
-                        {completedCourseGroups.map(({ course, tasks: courseTasks }) => (
-                          <div key={course} className="space-y-3">
-                            <div className="flex items-center justify-between px-1">
-                              <div className="flex items-center gap-2 min-w-0">
-                                <div className="w-6 h-6 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 border border-emerald-100">
-                                  <BookOpen size={12} />
-                                </div>
-                                <h4 className="text-xs sm:text-sm font-bold text-slate-800 truncate">
-                                  {course}
-                                </h4>
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 shrink-0">
-                                  {courseTasks.length} selesai
-                                </span>
-                              </div>
-                            </div>
-
-                            <div className="flex flex-col gap-2">
-                              {courseTasks.map(renderTaskCard)}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    ) : null}
-                  </section>
-                )}
-              </>
-            );
-          })()}
-        </div>
-      )}
+      <TaskBoard key={currentClass.id} tasks={tasks || []} user={currentUser}
+        missing={isSubmissionFileMissing} open={setSelectedTask} edit={isManager ? handleStartEdit : null}
+        counts={getTaskSubmissionStatus} description={getCleanDescription} drive={isDriveOrDocsUrl}/>
 
       {/* MODAL 1: TASK DETAIL & ASSIGNMENT SUBMISSION */}
       {selectedTask && (
@@ -2449,6 +1496,10 @@ export default function ClassTasks({
 
             {/* Scrollable Modal Body */}
             <div className="p-4 sm:p-6 space-y-4 sm:space-y-5 overflow-y-auto flex-1 custom-scrollbar">
+              <button type="button" className="tb-jump" onClick={()=>{
+                submissionArea.current?.scrollIntoView({block:'start'});
+                submissionArea.current?.focus({preventScroll:true});
+              }}>Ke bagian pengumpulan <ChevronDown size={16}/></button>
               {/* Task Info Chips */}
               {(() => {
               const userSub = selectedTask.submissions?.find(s => isUserMatchingSubmission(s, currentUser));
@@ -2474,7 +1525,7 @@ export default function ClassTasks({
                           ? 'text-emerald-800 font-bold'
                           : 'text-[#64748B]'
                       }`}>
-                        Deadline
+                        Tenggat
                       </span>
                       {showOverdue ? (
                         <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-rose-200 text-rose-800 uppercase">
@@ -2494,7 +1545,7 @@ export default function ClassTasks({
                         ? 'text-emerald-950'
                         : 'text-[#0F172A]'
                     }`}>
-                      {selectedTask.dueDate}
+                      {selectedTask.dueDate ? new Date(selectedTask.dueDate+'T00:00').toLocaleDateString('id-ID',{dateStyle:'medium'}) : 'Tanpa tenggat'}
                     </span>
                     <span className={`text-[11px] font-semibold block ${
                       showOverdue 
@@ -2503,7 +1554,7 @@ export default function ClassTasks({
                         ? 'text-emerald-700'
                         : 'text-slate-500'
                     }`}>
-                      {selectedTask.dueTime} WIB
+                      {selectedTask.dueDate && (selectedTask.dueTime || '23:59') + ' WIB'}
                     </span>
                   </div>
                   <div className="p-2.5 sm:p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex flex-col justify-start">
@@ -2732,8 +1783,11 @@ export default function ClassTasks({
             )}
 
             {/* Student Submission Action Area */}
-            <div className="space-y-2 pt-2 border-t border-[#F1F5F9]">
-              <h4 className="font-bold text-xs text-[#0F172A]">Pengumpulan Berkas Tugas</h4>
+            <div ref={submissionArea} tabIndex={-1} className="space-y-2 pt-2 border-t border-[#F1F5F9]">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <h4 className="font-bold text-sm">Pengumpulan tugas</h4>
+                {(!selectedTask.submissions?.some(s => isUserMatchingSubmission(s,currentUser)) || isResubmittingMode) && <TimeLeft task={selectedTask}/>}
+              </div>
 
               {(() => {
                 const userSub = selectedTask.submissions?.find(s => isUserMatchingSubmission(s, currentUser));
@@ -2751,7 +1805,7 @@ export default function ClassTasks({
                           <RefreshCw size={16} className="animate-spin text-indigo-600 shrink-0" />
                           <div className="min-w-0">
                             <h5 className="text-xs font-bold text-indigo-950 truncate">
-                              Berkas Sedang Diunggah ke Google Drive...
+                              Progres pengumpulan
                             </h5>
                             <p className="text-[11px] text-indigo-700 truncate mt-0.5 font-medium">
                               {activeUpload.statusMessage || 'Menyimpan berkas tugas ke folder Google Drive kelas...'}
@@ -2871,24 +1925,7 @@ export default function ClassTasks({
                           </div>
                         </div>
                       )}
-                      {isResubmittingMode && (
-                        <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2 text-xs text-amber-900 font-bold">
-                            <RefreshCw size={14} className="text-amber-700 shrink-0" />
-                            <span>Mode Kirim Ulang Berkas (File sebelumnya akan digantikan dengan berkas baru)</span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setIsResubmittingMode(false);
-                              setStagedSubmissionFiles([]);
-                            }}
-                            className="text-xs text-amber-800 hover:text-amber-950 font-bold underline cursor-pointer shrink-0"
-                          >
-                            Batal Resubmit
-                          </button>
-                        </div>
-                      )}
+
 
                       {isOverdue && (
                         <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2.5">
@@ -2902,341 +1939,224 @@ export default function ClassTasks({
                         </div>
                       )}
 
-                      {/* Group Member Selection Checklist (if group task) */}
-                      {isGroupTask && (
-                        <div className="p-3.5 rounded-2xl bg-violet-50/70 border border-violet-200 space-y-3 text-left">
-                          <div className="flex items-start justify-between gap-2">
-                            <div>
-                              <div className="flex items-center gap-1.5">
-                                <Users size={14} className="text-violet-700" />
-                                <span className="text-xs font-bold text-violet-950">Informasi & Anggota Kelompok</span>
-                              </div>
-                              <p className="text-[11px] text-violet-800/90 mt-0.5">
-                                Cukup 1 perwakilan yang mengunggah berkas. Masukkan nama kelompok dan centang teman kelompok Anda di bawah:
-                              </p>
-                            </div>
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-violet-200 text-violet-900 shrink-0">
-                              {selectedGroupMemberIds.length + 1} Anggota
-                            </span>
-                          </div>
-
-                          {/* Group Name Input */}
-                          <div className="space-y-1">
-                            <label className="block text-[11px] font-bold text-violet-950">
-                              Nama Kelompok <span className="text-violet-600 font-normal">(akan digunakan sebagai nama berkas auto-rename)</span>
-                            </label>
-                            <input
-                              type="text"
-                              placeholder="Contoh: Kelompok 1, Kelompok Alpha, Tim Sukses..."
-                              value={submissionGroupName}
-                              onChange={(e) => setSubmissionGroupName(e.target.value)}
-                              className="w-full px-3 py-1.5 rounded-xl border border-violet-200 bg-white text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-violet-500 font-medium"
-                            />
-                          </div>
-
-                          {/* Search Filter for Classmates */}
-                          <div className="relative">
-                            <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                            <input
-                              type="text"
-                              placeholder="Cari nama atau email teman sekelas..."
-                              value={groupSearchQuery}
-                              onChange={(e) => setGroupSearchQuery(e.target.value)}
-                              className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-violet-200 bg-white text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-violet-500"
-                            />
-                          </div>
-
-                          {/* Selected Members Chips Preview */}
-                          {selectedGroupMemberIds.length > 0 && (
-                            <div className="p-2 rounded-xl bg-violet-100/70 border border-violet-200 space-y-1.5">
-                              <div className="flex items-center justify-between text-[11px] font-bold text-violet-900">
-                                <span>Anggota Terpilih ({selectedGroupMemberIds.length})</span>
-                                <button
-                                  type="button"
-                                  onClick={() => setSelectedGroupMemberIds([])}
-                                  className="text-[10px] text-violet-600 hover:text-violet-800 font-semibold cursor-pointer"
-                                >
-                                  Hapus Semua
-                                </button>
-                              </div>
-                              <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto pr-1 custom-scrollbar">
-                                {selectedGroupMemberIds.map(mId => {
-                                  const member = eligibleMembers.find(m => (m.userId || m.uid || m.id) === mId);
-                                  const name = member?.name || member?.userName || member?.email || 'Anggota';
-                                  return (
-                                    <span
-                                      key={mId}
-                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white border border-violet-300 text-violet-950 text-xs font-semibold shadow-2xs"
-                                    >
-                                      <span className="truncate max-w-[120px]">{name}</span>
-                                      <button
-                                        type="button"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          toggleGroupMember(mId);
-                                        }}
-                                        className="text-violet-400 hover:text-violet-700 ml-0.5 cursor-pointer"
-                                        title="Batal pilih"
-                                      >
-                                        <X size={12} />
-                                      </button>
-                                    </span>
-                                  );
-                                })}
-                              </div>
-                            </div>
-                          )}
-
-                          {/* Classmates Checklist */}
-                          <div className="max-h-40 overflow-y-auto space-y-1 pr-1 custom-scrollbar">
-                            {/* Current User Badge (always leader/included) */}
-                            <div className="p-2 rounded-xl bg-white border border-violet-200 flex items-center justify-between text-xs">
-                              <div className="flex items-center gap-2 min-w-0">
-                                <div className="w-5 h-5 rounded-full bg-violet-600 text-white flex items-center justify-center font-bold text-[10px] shrink-0">
-                                  ✓
+                      <button className="w-full rounded-xl bg-slate-900 text-white font-semibold text-sm py-3" onClick={() => startSubmission(userSub)}>
+                        {isResubmittingMode ? 'Lanjut kirim ulang' : 'Mulai pengumpulan'}
+                      </button>
+                      {submissionOpen && <SubmissionWizard
+                        task={selectedTask} revising={isResubmittingMode}
+                        method={submissionTab} setMethod={setSubmissionTab}
+                        files={stagedSubmissionFiles} url={submissionLinkUrl} title={submissionLinkTitle}
+                        groupName={submissionGroupName}
+                        members={[currentUser.displayName || 'Saya', ...selectedGroupMemberIds.map(id => {
+                          const m = eligibleMembers.find(m => (m.userId || m.uid || m.id) === id);
+                          return m?.name || m?.userName || m?.email || 'Mahasiswa';
+                        })]}
+                        busy={isSubmittingLink || isMarkingDone}
+                        onClose={resetSubmission}
+                        onSend={mode => {
+                          if (mode === 'paper') return handleMarkPaperTaskDone();
+                          if (mode === 'link') return handleSubmitLinkSubmission();
+                          handleSubmitStagedFiles();
+                        }}
+                        groupForm={isGroupTask && (
+                            <div className="p-3.5 rounded-2xl bg-violet-50/70 border border-violet-200 space-y-3 text-left">
+                              <div className="flex items-start justify-between gap-2">
+                                <div>
+                                  <div className="flex items-center gap-1.5">
+                                    <Users size={14} className="text-violet-700" />
+                                    <span className="text-xs font-bold text-violet-950">Informasi & Anggota Kelompok</span>
+                                  </div>
+                                  <p className="text-[11px] text-violet-800/90 mt-0.5">
+                                    Cukup 1 perwakilan yang mengunggah berkas. Masukkan nama kelompok dan centang teman kelompok Anda di bawah:
+                                  </p>
                                 </div>
-                                <span className="font-semibold text-slate-800 truncate">
-                                  {currentUser?.displayName || 'Anda'} <span className="text-violet-600 font-bold text-[10px]">(Anda / Pengunggah)</span>
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-violet-200 text-violet-900 shrink-0">
+                                  {selectedGroupMemberIds.length + 1} Anggota
                                 </span>
                               </div>
-                              <span className="text-[10px] font-bold text-violet-700 bg-violet-100 px-2 py-0.5 rounded-full shrink-0">Perwakilan</span>
-                            </div>
 
-                            {filteredGroupCandidates.length === 0 ? (
-                              <p className="text-center text-[11px] text-slate-500 py-2">
-                                {groupSearchQuery ? 'Tidak ada teman yang cocok dengan pencarian.' : 'Belum ada anggota kelas lainnya.'}
-                              </p>
-                            ) : (
-                              filteredGroupCandidates.map(member => {
-                                const mId = member.userId || member.uid || member.id;
-                                const isSelected = selectedGroupMemberIds.includes(mId);
-                                const name = member.name || member.userName || member.email || 'Mahasiswa';
-                                const alreadySub = selectedTask?.submissions?.find(s =>
-                                  s.userId === mId || s.groupMembers?.some(gm => (gm.userId || gm.uid || gm.id) === mId)
-                                );
-                                const isAlreadyInOtherGroup = alreadySub && alreadySub.userId !== currentUser?.uid;
-                                const isBlockedForStudent = isAlreadyInOtherGroup && !isSelected && !isManager;
+                              {/* Group Name Input */}
+                              <div className="space-y-1">
+                                <label className="block text-[11px] font-bold text-violet-950">
+                                  Nama Kelompok <span className="text-violet-600 font-normal">(akan digunakan sebagai nama berkas auto-rename)</span>
+                                </label>
+                                <input
+                                  type="text"
+                                  placeholder="Contoh: Kelompok 1, Kelompok Alpha, Tim Sukses..."
+                                  value={submissionGroupName}
+                                  onChange={(e) => setSubmissionGroupName(e.target.value)}
+                                  className="w-full px-3 py-1.5 rounded-xl border border-violet-200 bg-white text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-violet-500 font-medium"
+                                />
+                              </div>
 
-                                return (
-                                  <div
-                                    key={mId}
-                                    role="checkbox"
-                                    aria-checked={isSelected}
-                                    tabIndex={0}
-                                    onClick={() => {
-                                      if (isSelected) {
-                                        // Always allow unchecking!
-                                        toggleGroupMember(mId);
-                                        return;
-                                      }
-                                      if (isBlockedForStudent) {
-                                        toast.info(`${name} sudah tercatat di ${alreadySub.groupName || 'kelompok lain'} (Submitted by ${alreadySub.userName})`);
-                                        return;
-                                      }
-                                      toggleGroupMember(mId);
-                                      if (isAlreadyInOtherGroup && isManager) {
-                                        toast.info(`${name} dicantumkan ke kelompok ini`);
-                                      }
-                                    }}
-                                    onKeyDown={(e) => {
-                                      if (e.key === ' ' || e.key === 'Enter') {
-                                        e.preventDefault();
-                                        if (isSelected) {
-                                          toggleGroupMember(mId);
-                                          return;
-                                        }
-                                        if (isBlockedForStudent) {
-                                          toast.info(`${name} sudah tercatat di ${alreadySub.groupName || 'kelompok lain'} (Submitted by ${alreadySub.userName})`);
-                                          return;
-                                        }
-                                        toggleGroupMember(mId);
-                                      }
-                                    }}
-                                    className={`p-2 rounded-xl border flex items-center justify-between gap-2 text-xs select-none transition-all ${
-                                      isSelected
-                                        ? 'bg-violet-100/90 border-violet-400 text-violet-950 font-semibold shadow-2xs cursor-pointer'
-                                        : isBlockedForStudent
-                                          ? 'bg-amber-50/70 border-amber-200 text-amber-900 cursor-not-allowed opacity-90'
-                                          : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700 cursor-pointer'
-                                    }`}
-                                  >
-                                    <div className="flex items-center gap-2.5 min-w-0 flex-1 pointer-events-none">
-                                      <div className={`w-4 h-4 rounded flex items-center justify-center border transition-colors shrink-0 ${
-                                        isSelected
-                                          ? 'bg-violet-600 border-violet-600 text-white'
-                                          : isBlockedForStudent
-                                            ? 'bg-amber-200 border-amber-300 text-amber-800 font-bold text-[9px]'
-                                            : 'bg-white border-slate-300'
-                                      }`}>
-                                        {isSelected ? <Check size={11} strokeWidth={3} /> : isBlockedForStudent && '!'}
-                                      </div>
-                                      <div className="min-w-0 flex-1">
-                                        <span className="truncate block font-medium">{name}</span>
-                                        {isAlreadyInOtherGroup ? (
-                                          <span className="text-[10px] text-amber-700 font-semibold truncate block">
-                                            Sudah di {alreadySub.groupName || 'Kelompok'} • Submitted by {alreadySub.userName}
-                                          </span>
-                                        ) : member.email ? (
-                                          <span className="text-[10px] text-slate-500 font-normal truncate block">{member.email}</span>
-                                        ) : null}
-                                      </div>
-                                    </div>
-                                    {isSelected ? (
-                                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-violet-200 text-violet-800 shrink-0">
-                                        Terpilih ✓
-                                      </span>
-                                    ) : isBlockedForStudent ? (
-                                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-200/80 text-amber-900 shrink-0">
-                                        Submitted by {alreadySub.userName.split(' ')[0]}
-                                      </span>
-                                    ) : (
-                                      <span className="text-[10px] text-slate-400 font-normal shrink-0">
-                                        Centang
-                                      </span>
-                                    )}
+                              {/* Search Filter for Classmates */}
+                              <div className="relative">
+                                <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                                <input
+                                  type="text"
+                                  placeholder="Cari nama atau email teman sekelas..."
+                                  value={groupSearchQuery}
+                                  onChange={(e) => setGroupSearchQuery(e.target.value)}
+                                  className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-violet-200 bg-white text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-violet-500"
+                                />
+                              </div>
+
+                              {/* Selected Members Chips Preview */}
+                              {selectedGroupMemberIds.length > 0 && (
+                                <div className="p-2 rounded-xl bg-violet-100/70 border border-violet-200 space-y-1.5">
+                                  <div className="flex items-center justify-between text-[11px] font-bold text-violet-900">
+                                    <span>Anggota Terpilih ({selectedGroupMemberIds.length})</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => setSelectedGroupMemberIds([])}
+                                      className="text-[10px] text-violet-600 hover:text-violet-800 font-semibold cursor-pointer"
+                                    >
+                                      Hapus Semua
+                                    </button>
                                   </div>
-                                );
-                              })
-                            )}
-                          </div>
-                        </div>
-                      )}
+                                  <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto pr-1 custom-scrollbar">
+                                    {selectedGroupMemberIds.map(mId => {
+                                      const member = eligibleMembers.find(m => (m.userId || m.uid || m.id) === mId);
+                                      const name = member?.name || member?.userName || member?.email || 'Anggota';
+                                      return (
+                                        <span
+                                          key={mId}
+                                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white border border-violet-300 text-violet-950 text-xs font-semibold shadow-2xs"
+                                        >
+                                          <span className="truncate max-w-[120px]">{name}</span>
+                                          <button
+                                            type="button"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              toggleGroupMember(mId);
+                                            }}
+                                            className="text-violet-400 hover:text-violet-700 ml-0.5 cursor-pointer"
+                                            title="Batal pilih"
+                                          >
+                                            <X size={12} />
+                                          </button>
+                                        </span>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              )}
 
-                      {selectedTask.submissionRequired === false ? (
-                        /* Paper / Hardcopy Mode: Mahasiswa cukup klik tombol Sudah Mengerjakan, upload opsional */
-                        <div className="space-y-3">
-                          <div className="p-4 sm:p-5 rounded-2xl border-2 border-dashed border-amber-300 bg-amber-50/40 flex flex-col items-center justify-center text-center space-y-3">
-                            <div className="w-12 h-12 rounded-2xl bg-amber-100 border border-amber-200 flex items-center justify-center text-amber-700 shadow-2xs">
-                              <FileText size={22} />
-                            </div>
-                            <div className="space-y-1 max-w-md">
-                              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-200 text-[11px] font-bold">
-                                <span>📝 Tugas Fisik / Paper di Kertas</span>
-                              </div>
-                              <p className="text-xs sm:text-sm font-bold text-[#0F172A]">
-                                {isGroupTask ? 'Konfirmasi Pengerjaan Tugas Kelompok' : 'Konfirmasi Pengerjaan Tugas'}
-                              </p>
-                              <p className="text-[11px] text-[#64748B] leading-relaxed">
-                                {isGroupTask 
-                                  ? `Tugas ini dikerjakan di lembar kertas / paper fisik di kelas. Anda tidak perlu upload file ke Drive. Klik tombol di bawah untuk mencatat bahwa Anda dan ${selectedGroupMemberIds.length} teman kelompok sudah selesai mengerjakan.`
-                                  : 'Tugas ini dikerjakan di lembar kertas / paper fisik di kelas. Klik tombol di bawah untuk menandai bahwa Anda sudah selesai mengerjakan.'}
-                              </p>
-                            </div>
-
-                            <button
-                              type="button"
-                              disabled={isMarkingDone}
-                              onClick={handleMarkPaperTaskDone}
-                              className="w-full sm:w-auto px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all shadow-sm hover:shadow cursor-pointer disabled:opacity-50 min-h-[44px]"
-                            >
-                              <CheckCircle2 size={16} className={isMarkingDone ? "animate-spin" : ""} />
-                              <span>
-                                {isMarkingDone 
-                                  ? 'Menandai Selesai...' 
-                                  : isGroupTask 
-                                    ? 'Tandai Kelompok Sudah Mengerjakan' 
-                                    : 'Sudah Mengerjakan'}
-                              </span>
-                            </button>
-                          </div>
-
-                          {/* Optional upload for paper tasks */}
-                          <div className="rounded-xl border border-slate-200 overflow-hidden">
-                            <button
-                              type="button"
-                              onClick={() => { if (fileInputRef.current) { fileInputRef.current.value = ''; fileInputRef.current.click(); } }}
-                              className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 bg-slate-50 hover:bg-slate-100 transition-colors text-left cursor-pointer"
-                            >
-                              <div className="flex items-center gap-2">
-                                <Upload size={13} className="text-slate-500" />
-                                <span className="text-[11px] font-semibold text-slate-600">Upload file tambahan <span className="font-normal text-slate-400">(opsional)</span></span>
-                              </div>
-                              <span className="text-[10px] text-slate-400">{stagedSubmissionFiles.length > 0 ? `${stagedSubmissionFiles.length} file dipilih` : 'Klik untuk pilih file'}</span>
-                            </button>
-                            {stagedSubmissionFiles.length > 0 && (
-                              <div className="px-3.5 pb-3.5 pt-2 bg-white space-y-2">
-                                <div className="space-y-1.5 max-h-36 overflow-y-auto">
-                                  {stagedSubmissionFiles.map((file, idx) => (
-                                    <div key={idx} className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs">
-                                      <span className="truncate text-slate-700 font-medium flex-1">{file.name}</span>
-                                      <div className="flex items-center gap-2 shrink-0">
-                                        <span className="text-[10px] text-slate-400">{(file.size / 1024 / 1024).toFixed(2)} MB</span>
-                                        <button type="button" onClick={() => setStagedSubmissionFiles(prev => prev.filter((_, i) => i !== idx))} className="text-slate-400 hover:text-red-500 cursor-pointer transition-colors">
-                                          <X size={12} />
-                                        </button>
-                                      </div>
+                              {/* Classmates Checklist */}
+                              <div className="max-h-40 overflow-y-auto space-y-1 pr-1 custom-scrollbar">
+                                {/* Current User Badge (always leader/included) */}
+                                <div className="p-2 rounded-xl bg-white border border-violet-200 flex items-center justify-between text-xs">
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <div className="w-5 h-5 rounded-full bg-violet-600 text-white flex items-center justify-center font-bold text-[10px] shrink-0">
+                                      ✓
                                     </div>
-                                  ))}
-                                </div>
-                                <div className="flex items-center gap-2 pt-1 border-t border-slate-100">
-                                  <button
-                                    type="button"
-                                    onClick={() => { if (fileInputRef.current) { fileInputRef.current.value = ''; fileInputRef.current.click(); } }}
-                                    className="text-[11px] font-semibold text-sky-600 hover:text-sky-800 flex items-center gap-1 cursor-pointer"
-                                  >
-                                    <Plus size={11} strokeWidth={2.5} />
-                                    <span>Tambah</span>
-                                  </button>
-                                  <span className="text-slate-300">·</span>
-                                  <button
-                                    type="button"
-                                    onClick={() => setStagedSubmissionFiles([])}
-                                    className="text-[11px] font-semibold text-red-400 hover:text-red-600 flex items-center gap-1 cursor-pointer"
-                                  >
-                                    <X size={11} />
-                                    <span>Hapus Semua</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={handleSubmitStagedFiles}
-                                    disabled={backgroundUploads.some(u => u.taskId === selectedTask?.id && u.status === 'uploading')}
-                                    className="ml-auto px-3.5 py-1.5 rounded-lg bg-[#0F172A] hover:bg-[#1E293B] text-white font-bold text-[11px] flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                                  >
-                                    <Upload size={11} />
-                                    <span>
-                                      {backgroundUploads.some(u => u.taskId === selectedTask?.id && u.status === 'uploading') 
-                                        ? 'Sedang Mengunggah...' 
-                                        : 'Kumpulkan via Drive'}
+                                    <span className="font-semibold text-slate-800 truncate">
+                                      {currentUser?.displayName || 'Anda'} <span className="text-violet-600 font-bold text-[10px]">(Anda / Pengunggah)</span>
                                     </span>
-                                  </button>
+                                  </div>
+                                  <span className="text-[10px] font-bold text-violet-700 bg-violet-100 px-2 py-0.5 rounded-full shrink-0">Perwakilan</span>
                                 </div>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      ) : (
-                        /* Standard Drive Upload Mode or Link Submission Mode */
-                        <div className="space-y-3">
-                          {/* Submission Mode Switcher Tab */}
-                          <div className="flex p-1 bg-slate-100 rounded-2xl border border-slate-200 text-xs font-semibold">
-                            <button
-                              type="button"
-                              onClick={() => setSubmissionTab('file')}
-                              className={`flex-1 py-2 px-3 rounded-xl flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                                submissionTab === 'file'
-                                  ? 'bg-white text-[#0F172A] shadow-2xs font-bold'
-                                  : 'text-slate-600 hover:text-slate-900'
-                              }`}
-                            >
-                              <Upload size={14} className={submissionTab === 'file' ? 'text-indigo-600' : 'text-slate-400'} />
-                              <span>Unggah Berkas File</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setSubmissionTab('link')}
-                              className={`flex-1 py-2 px-3 rounded-xl flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                                submissionTab === 'link'
-                                  ? 'bg-white text-indigo-700 shadow-2xs font-bold'
-                                  : 'text-slate-600 hover:text-slate-900'
-                              }`}
-                            >
-                              <Link2 size={14} className={submissionTab === 'link' ? 'text-indigo-600' : 'text-slate-400'} />
-                              <span>Kumpulkan Tautan / Link</span>
-                            </button>
-                          </div>
 
-                          {submissionTab === 'link' ? (
-                            /* Link Submission Mode */
+                                {filteredGroupCandidates.length === 0 ? (
+                                  <p className="text-center text-[11px] text-slate-500 py-2">
+                                    {groupSearchQuery ? 'Tidak ada teman yang cocok dengan pencarian.' : 'Belum ada anggota kelas lainnya.'}
+                                  </p>
+                                ) : (
+                                  filteredGroupCandidates.map(member => {
+                                    const mId = member.userId || member.uid || member.id;
+                                    const isSelected = selectedGroupMemberIds.includes(mId);
+                                    const name = member.name || member.userName || member.email || 'Mahasiswa';
+                                    const alreadySub = selectedTask?.submissions?.find(s =>
+                                      s.userId === mId || s.groupMembers?.some(gm => (gm.userId || gm.uid || gm.id) === mId)
+                                    );
+                                    const isAlreadyInOtherGroup = alreadySub && alreadySub.userId !== currentUser?.uid;
+                                    const isBlockedForStudent = isAlreadyInOtherGroup && !isSelected && !isManager;
+
+                                    return (
+                                      <div
+                                        key={mId}
+                                        role="checkbox"
+                                        aria-checked={isSelected}
+                                        tabIndex={0}
+                                        onClick={() => {
+                                          if (isSelected) {
+                                            // Always allow unchecking!
+                                            toggleGroupMember(mId);
+                                            return;
+                                          }
+                                          if (isBlockedForStudent) {
+                                            toast.info(`${name} sudah tercatat di ${alreadySub.groupName || 'kelompok lain'} (Submitted by ${alreadySub.userName})`);
+                                            return;
+                                          }
+                                          toggleGroupMember(mId);
+                                          if (isAlreadyInOtherGroup && isManager) {
+                                            toast.info(`${name} dicantumkan ke kelompok ini`);
+                                          }
+                                        }}
+                                        onKeyDown={(e) => {
+                                          if (e.key === ' ' || e.key === 'Enter') {
+                                            e.preventDefault();
+                                            if (isSelected) {
+                                              toggleGroupMember(mId);
+                                              return;
+                                            }
+                                            if (isBlockedForStudent) {
+                                              toast.info(`${name} sudah tercatat di ${alreadySub.groupName || 'kelompok lain'} (Submitted by ${alreadySub.userName})`);
+                                              return;
+                                            }
+                                            toggleGroupMember(mId);
+                                          }
+                                        }}
+                                        className={`p-2 rounded-xl border flex items-center justify-between gap-2 text-xs select-none transition-all ${
+                                          isSelected
+                                            ? 'bg-violet-100/90 border-violet-400 text-violet-950 font-semibold shadow-2xs cursor-pointer'
+                                            : isBlockedForStudent
+                                              ? 'bg-amber-50/70 border-amber-200 text-amber-900 cursor-not-allowed opacity-90'
+                                              : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700 cursor-pointer'
+                                        }`}
+                                      >
+                                        <div className="flex items-center gap-2.5 min-w-0 flex-1 pointer-events-none">
+                                          <div className={`w-4 h-4 rounded flex items-center justify-center border transition-colors shrink-0 ${
+                                            isSelected
+                                              ? 'bg-violet-600 border-violet-600 text-white'
+                                              : isBlockedForStudent
+                                                ? 'bg-amber-200 border-amber-300 text-amber-800 font-bold text-[9px]'
+                                                : 'bg-white border-slate-300'
+                                          }`}>
+                                            {isSelected ? <Check size={11} strokeWidth={3} /> : isBlockedForStudent && '!'}
+                                          </div>
+                                          <div className="min-w-0 flex-1">
+                                            <span className="truncate block font-medium">{name}</span>
+                                            {isAlreadyInOtherGroup ? (
+                                              <span className="text-[10px] text-amber-700 font-semibold truncate block">
+                                                Sudah di {alreadySub.groupName || 'Kelompok'} • Submitted by {alreadySub.userName}
+                                              </span>
+                                            ) : member.email ? (
+                                              <span className="text-[10px] text-slate-500 font-normal truncate block">{member.email}</span>
+                                            ) : null}
+                                          </div>
+                                        </div>
+                                        {isSelected ? (
+                                          <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-violet-200 text-violet-800 shrink-0">
+                                            Terpilih ✓
+                                          </span>
+                                        ) : isBlockedForStudent ? (
+                                          <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-200/80 text-amber-900 shrink-0">
+                                            Submitted by {alreadySub.userName.split(' ')[0]}
+                                          </span>
+                                        ) : (
+                                          <span className="text-[10px] text-slate-400 font-normal shrink-0">
+                                            Centang
+                                          </span>
+                                        )}
+                                      </div>
+                                    );
+                                  })
+                                )}
+                              </div>
+                            </div>
+                        )}
+                        linkForm={(
                             <div className="p-4 sm:p-5 rounded-2xl border-2 border-dashed border-indigo-200 bg-indigo-50/40 space-y-3.5 text-left">
                               <div className="flex items-start gap-3">
                                 <div className="w-10 h-10 rounded-xl bg-indigo-100 border border-indigo-200 text-indigo-600 flex items-center justify-center shrink-0">
@@ -3311,200 +2231,147 @@ export default function ClassTasks({
                                   className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 font-medium shadow-2xs"
                                 />
                               </div>
-
-                              {/* Submit Button */}
-                              <div className="pt-1">
-                                <button
-                                  type="button"
-                                  disabled={isSubmittingLink || !submissionLinkUrl.trim()}
-                                  onClick={handleSubmitLinkSubmission}
-                                  className="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-xs hover:shadow transition-all cursor-pointer disabled:opacity-50 min-h-[42px]"
-                                >
-                                  <CheckCircle2 size={15} className={isSubmittingLink ? "animate-spin" : ""} />
-                                  <span>
-                                    {isSubmittingLink
-                                      ? 'Mengumpulkan Tautan...'
-                                      : isGroupTask
-                                        ? `Kumpulkan Tautan Tugas Kelompok (${selectedGroupMemberIds.length + 1} Orang)`
-                                        : 'Kumpulkan Tautan Tugas'}
-                                  </span>
-                                </button>
-                              </div>
                             </div>
-                          ) : (
-                            /* Standard File Upload Form */
-                            <div className="space-y-3">
-                          {/* Auto-rename toggle and preview info */}
-                          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2 text-left">
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="text-xs font-bold text-[#0F172A]">Auto-Rename Berkas</span>
-                                <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                                  Format Standar
-                                </span>
-                              </div>
-                              <label className="relative inline-flex items-center cursor-pointer shrink-0">
-                                <input 
-                                  type="checkbox" 
-                                  checked={autoRenameEnabled} 
-                                  onChange={(e) => setAutoRenameEnabled(e.target.checked)}
-                                  className="sr-only peer" 
-                                />
-                                <div className="w-8 h-4 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-[#0F172A]"></div>
-                              </label>
-                            </div>
-                            <p className="text-[10px] text-[#64748B] font-mono leading-relaxed break-all">
-                              {autoRenameEnabled ? (
-                                <span className="text-emerald-700 font-semibold block">
-                                  Format: {generateSubmissionFileName(
-                                    currentUser?.displayName,
-                                    selectedTask?.title,
-                                    stagedSubmissionFiles[0]?.name || 'dokumen.pdf',
-                                    isGroupTask ? (submissionGroupName.trim() || `${currentUser?.displayName || 'Kelompok'}_dkk`) : null,
-                                    stagedSubmissionFiles.length > 1 ? 0 : null,
-                                    stagedSubmissionFiles.length
-                                  )}
-                                  {stagedSubmissionFiles.length > 1 && ` (+${stagedSubmissionFiles.length - 1} berkas lainnya)`}
-                                </span>
-                              ) : (
-                                <span className="text-[#64748B]">Nama file asli akan tetap digunakan tanpa perubahan.</span>
-                              )}
-                            </p>
-                          </div>
-
-                          {stagedSubmissionFiles.length === 0 ? (
-                            <div className="p-4 sm:p-6 rounded-2xl border-2 border-dashed border-[#CBD5E1] bg-[#F8FAFC] flex flex-col items-center justify-center text-center space-y-2.5">
-                              <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center text-[#64748B]">
-                                <Upload size={18} />
-                              </div>
-                              <div>
-                                <p className="text-xs sm:text-sm font-bold text-[#0F172A]">
-                                  {isGroupTask ? 'Pilih Berkas Tugas Kelompok' : 'Pilih Berkas Tugas Kamu'}
-                                </p>
-                                <p className="text-[11px] text-[#64748B]">
-                                  {isGroupTask 
-                                    ? `Bisa pilih lebih dari 1 file sekaligus (PDF, DOCX, ZIP, gambar, dll). Akan dikumpulkan atas nama Anda dan ${selectedGroupMemberIds.length} teman.` 
-                                    : 'Bisa pilih lebih dari 1 file sekaligus (PDF, DOCX, ZIP, gambar, dll).'}
-                                </p>
-                              </div>
-                              <button
-                                type="button"
-                                disabled={isSubmittingFile}
-                                onClick={() => {
-                                  if (fileInputRef.current) {
-                                    fileInputRef.current.value = '';
-                                    fileInputRef.current.click();
-                                  }
-                                }}
-                                className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#0F172A] hover:bg-[#1E293B] text-white font-bold text-xs flex items-center justify-center gap-2 transition-colors shadow-2xs cursor-pointer disabled:opacity-50 min-h-[42px]"
-                              >
-                                <Upload size={13} className={isSubmittingFile ? "animate-bounce" : ""} />
-                                <span>Pilih Berkas (Bisa Lebih Dari 1 File)</span>
-                              </button>
-                              <p className="text-[10px] text-[#94A3B8]">
-                                Berkas otomatis diunggah di latar belakang & tersinkron ke Google Drive
-                              </p>
-                            </div>
-                          ) : (
-                            <div className="p-3.5 sm:p-4 rounded-2xl border border-slate-200 bg-slate-50/60 space-y-3 text-left">
+                        )}
+                        fileForm={(
+                              <div className="space-y-3">
+                            {/* Auto-rename toggle and preview info */}
+                            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2 text-left">
                               <div className="flex items-center justify-between gap-2">
-                                <div className="flex items-center gap-1.5">
-                                  <Paperclip size={14} className="text-[#0F172A]" />
-                                  <span className="text-xs font-bold text-[#0F172A]">
-                                    Berkas Siap Dikumpulkan ({stagedSubmissionFiles.length})
-                                  </span>
-                                  <span className="text-[10px] text-slate-500 font-medium">
-                                    ({(stagedSubmissionFiles.reduce((sum, f) => sum + f.size, 0) / (1024 * 1024)).toFixed(2)} MB)
-                                  </span>
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="text-xs font-bold text-[#0F172A]">Ganti nama berkas otomatis</span>
+                                </div>
+                                <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                                  <input
+                                    type="checkbox"
+                                    aria-label="Ganti nama berkas otomatis"
+                                    checked={autoRenameEnabled}
+                                    onChange={(e) => setAutoRenameEnabled(e.target.checked)}
+                                    className="sr-only peer"
+                                  />
+                                  <div className="w-8 h-4 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-[#0F172A]"></div>
+                                </label>
+                              </div>
+
+                            </div>
+
+                            <div className="space-y-3" onDragOver={e => e.preventDefault()} onDrop={e => {
+                              e.preventDefault();
+                              handleStageFiles(e.dataTransfer.files);
+                            }}>
+                            {stagedSubmissionFiles.length === 0 ? (
+                              <div className="p-4 sm:p-6 rounded-2xl border-2 border-dashed border-[#CBD5E1] bg-[#F8FAFC] flex flex-col items-center justify-center text-center space-y-2.5">
+                                <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center text-[#64748B]">
+                                  <Upload size={18} />
+                                </div>
+                                <div>
+                                  <p className="text-xs sm:text-sm font-bold text-[#0F172A]">
+                                    {isGroupTask ? 'Pilih Berkas Tugas Kelompok' : 'Pilih Berkas Tugas Kamu'}
+                                  </p>
+                                    <p className="text-xs text-slate-600">Seret berkas ke sini atau pilih dari perangkat. Maksimal 25 MB per berkas.
+                                  </p>
                                 </div>
                                 <button
-                                type="button"
-                                onClick={() => {
-                                  if (fileInputRef.current) {
-                                    fileInputRef.current.value = '';
-                                    fileInputRef.current.click();
-                                  }
-                                }}
-                                className="text-xs font-bold text-sky-600 hover:text-sky-800 hover:underline flex items-center gap-1 cursor-pointer"
-                              >
-                                <Plus size={12} strokeWidth={2.5} />
-                                <span>Tambah File Lain</span>
-                              </button>
-                            </div>
-
-                            <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
-                              {stagedSubmissionFiles.map((file, idx) => {
-                                const projectedName = autoRenameEnabled
-                                  ? generateSubmissionFileName(
-                                      currentUser?.displayName,
-                                      selectedTask?.title,
-                                      file.name,
-                                      isGroupTask ? (submissionGroupName.trim() || `${currentUser?.displayName || 'Kelompok'}_dkk`) : null,
-                                      idx,
-                                      stagedSubmissionFiles.length
-                                    )
-                                  : (submissionGroupName.trim() ? `${submissionGroupName.trim()} - ${file.name}` : `${currentUser?.displayName || 'Mahasiswa'} - ${file.name}`);
-
-                                return (
-                                  <div key={`${file.name}_${idx}`} className="p-2.5 rounded-xl bg-white border border-slate-200 flex items-center justify-between gap-2 text-xs shadow-2xs">
-                                    <div className="min-w-0 flex-1">
-                                      <div className="flex items-center gap-1.5">
-                                        <span className="font-semibold text-[#0F172A] truncate block">
-                                          {file.name}
-                                        </span>
-                                        <span className="text-[10px] text-slate-500 shrink-0">
-                                          ({(file.size / (1024 * 1024)).toFixed(2)} MB)
-                                        </span>
-                                      </div>
-                                      {autoRenameEnabled && (
-                                        <span className="text-[10px] text-emerald-700 font-mono block truncate">
-                                          ↳ Rename: {projectedName}
-                                        </span>
-                                      )}
-                                    </div>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleRemoveStagedFile(idx)}
-                                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer shrink-0"
-                                      title="Hapus file ini dari daftar"
-                                    >
-                                      <X size={14} />
-                                    </button>
+                                  type="button"
+                                  onClick={() => {
+                                    if (fileInputRef.current) {
+                                      fileInputRef.current.value = '';
+                                      fileInputRef.current.click();
+                                    }
+                                  }}
+                                  className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#0F172A] hover:bg-[#1E293B] text-white font-bold text-xs flex items-center justify-center gap-2 transition-colors shadow-2xs cursor-pointer disabled:opacity-50 min-h-[42px]"
+                                >
+                                  <Upload size={13} />
+                                  <span>Pilih berkas</span></button>
+                                <p className="text-[10px] text-[#94A3B8]">
+                                  Berkas baru diunggah setelah kamu menekan Kumpulkan.</p>
+                              </div>
+                            ) : (
+                              <div className="p-3.5 sm:p-4 rounded-2xl border border-slate-200 bg-slate-50/60 space-y-3 text-left">
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="flex items-center gap-1.5">
+                                    <Paperclip size={14} className="text-[#0F172A]" />
+                                    <span className="text-xs font-bold text-[#0F172A]">
+                                      Berkas ({stagedSubmissionFiles.length})
+                                    </span>
+                                    <span className="text-[10px] text-slate-500 font-medium">
+                                      ({(stagedSubmissionFiles.reduce((sum, f) => sum + f.size, 0) / (1024 * 1024)).toFixed(2)} MB)
+                                    </span>
                                   </div>
-                                );
-                              })}
-                            </div>
+                                  <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (fileInputRef.current) {
+                                      fileInputRef.current.value = '';
+                                      fileInputRef.current.click();
+                                    }
+                                  }}
+                                  className="text-xs font-bold text-sky-600 hover:text-sky-800 hover:underline flex items-center gap-1 cursor-pointer"
+                                >
+                                  <Plus size={12} strokeWidth={2.5} />
+                                  <span>Tambah</span>
+                                </button>
+                              </div>
 
-                            <div className="pt-2 flex flex-col sm:flex-row items-center gap-2 border-t border-slate-200/80">
-                              <button
-                                type="button"
-                                onClick={() => setStagedSubmissionFiles([])}
-                                className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-100 font-semibold text-xs transition-colors cursor-pointer"
-                              >
-                                Hapus Semua Pilihan
-                              </button>
-                              <button
-                                type="button"
-                                onClick={handleSubmitStagedFiles}
-                                disabled={backgroundUploads.some(u => u.taskId === selectedTask?.id && u.status === 'uploading')}
-                                className="w-full sm:flex-1 px-5 py-2.5 rounded-xl bg-[#0F172A] hover:bg-[#1E293B] text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all shadow-sm cursor-pointer min-h-[42px] disabled:opacity-50 disabled:cursor-not-allowed"
-                              >
-                                <Upload size={14} />
-                                <span>
-                                  {backgroundUploads.some(u => u.taskId === selectedTask?.id && u.status === 'uploading')
-                                    ? 'Sedang Mengunggah...'
-                                    : (isGroupTask 
-                                        ? `Kumpulkan Tugas Kelompok (${stagedSubmissionFiles.length} Berkas)` 
-                                        : `Kumpulkan Tugas (${stagedSubmissionFiles.length} Berkas)`)}
-                                </span>
-                              </button>
+                              <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                                {stagedSubmissionFiles.map((file, idx) => {
+                                  const projectedName = autoRenameEnabled
+                                    ? generateSubmissionFileName(
+                                        currentUser?.displayName,
+                                        selectedTask?.title,
+                                        file.name,
+                                        isGroupTask ? (submissionGroupName.trim() || `${currentUser?.displayName || 'Kelompok'}_dkk`) : null,
+                                        idx,
+                                        stagedSubmissionFiles.length
+                                      )
+                                    : (submissionGroupName.trim() ? `${submissionGroupName.trim()} - ${file.name}` : `${currentUser?.displayName || 'Mahasiswa'} - ${file.name}`);
+
+                                  return (
+                                    <div key={`${file.name}_${idx}`} className="p-2.5 rounded-xl bg-white border border-slate-200 flex items-center justify-between gap-2 text-xs shadow-2xs">
+                                      <div className="min-w-0 flex-1">
+                                        <div className="flex items-center gap-1.5">
+                                          <span className="font-semibold text-[#0F172A] truncate block">
+                                            {file.name}
+                                          </span>
+                                          <span className="text-[10px] text-slate-500 shrink-0">
+                                            ({(file.size / (1024 * 1024)).toFixed(2)} MB)
+                                          </span>
+                                        </div>
+                                        {autoRenameEnabled && (
+                                          <span className="text-[10px] text-emerald-700 font-mono block truncate">
+                                            ↳ {projectedName}
+                                          </span>
+                                        )}
+                                      </div>
+                                      <PreviewFile key={file.lastModified} file={file}/>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleRemoveStagedFile(idx)}
+                                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer shrink-0"
+                                        title="Hapus file ini dari daftar"
+                                      >
+                                        <X size={14} />
+                                      </button>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+
+                              <div className="pt-2 flex flex-col sm:flex-row items-center gap-2 border-t border-slate-200/80">
+                                <button
+                                  type="button"
+                                  onClick={() => setStagedSubmissionFiles([])}
+                                  className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-100 font-semibold text-xs transition-colors cursor-pointer"
+                                >
+                                  Hapus Semua Pilihan
+                                </button>
+                                </div>
+                              </div>
+                            )}
                             </div>
-                          </div>
+                            </div>
                         )}
-                        </div>
-                      )}
-                    </div>
-                  )}
+                      />}
                 </div>
               );
                 }
@@ -3555,19 +2422,11 @@ export default function ClassTasks({
                           </button>
                           <button
                             type="button"
-                            disabled={isSubmittingFile}
-                            onClick={() => {
-                              setIsResubmittingMode(true);
-                              setStagedSubmissionFiles([]);
-                              if (fileInputRef.current) {
-                                fileInputRef.current.value = '';
-                                fileInputRef.current.click();
-                              }
-                            }}
+                            onClick={() => startSubmission(userSub)}
                             className="w-full sm:w-auto justify-center px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer disabled:opacity-50 min-h-[36px]"
                           >
-                            <Upload size={12} className={isSubmittingFile ? "animate-bounce" : ""} />
-                            <span>{isSubmittingFile ? 'Mengunggah...' : 'Upload Ulang Sekarang'}</span>
+                            <Upload size={12} />
+                            <span>Unggah ulang</span>
                           </button>
                         </div>
                       </div>
@@ -3577,6 +2436,7 @@ export default function ClassTasks({
 
                 return (
                   <div className="p-3.5 sm:p-4 rounded-2xl bg-emerald-50/60 border-2 border-emerald-300 space-y-3 text-left shadow-2xs">
+                    <Receipt task={selectedTask} submission={userSub} user={currentUser}/>
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="text-xs font-bold text-emerald-900 flex items-center gap-1.5 bg-emerald-100/90 px-2.5 py-1 rounded-full border border-emerald-300">
@@ -3840,25 +2700,10 @@ export default function ClassTasks({
                             {userSub.fileUrl ? (
                               <button
                                 type="button"
-                                disabled={isSubmittingFile}
-                                onClick={() => {
-                                  setIsResubmittingMode(true);
-                                  setStagedSubmissionFiles([]);
-                                  if (userSub.isLink) {
-                                    setSubmissionTab('link');
-                                    setSubmissionLinkUrl(userSub.fileUrl || '');
-                                    setSubmissionLinkTitle(userSub.fileName || '');
-                                  } else {
-                                    setSubmissionTab('file');
-                                  }
-                                  if (fileInputRef.current) {
-                                    fileInputRef.current.value = '';
-                                    fileInputRef.current.click();
-                                  }
-                                }}
+                                onClick={() => startSubmission(userSub)}
                                 className="text-xs font-bold text-[#0F172A] hover:underline cursor-pointer disabled:opacity-50 text-left sm:text-right py-1"
                               >
-                                {isSubmittingFile ? 'Mengunggah...' : userSub.isLink ? 'Ganti Tautan / Resubmit' : 'Kirim Ulang File (Resubmit)'}
+                                {userSub.isLink ? 'Ganti Tautan / Resubmit' : 'Kirim Ulang File (Resubmit)'}
                               </button>
                             ) : null}
                             <button
@@ -3904,18 +2749,26 @@ export default function ClassTasks({
                           Monitor Pengumpulan Kelas
                         </h4>
                       </div>
-                      <a
-                        href="https://drive.google.com/drive/folders/1BK-P0mPQF9MSy0wsQ-tqNgVCXHXuCwmf"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-xs font-bold text-sky-600 hover:text-sky-800 hover:underline flex items-center gap-1"
-                      >
-                        <ExternalLink size={12} />
-                        <span>Buka Folder Drive</span>
-                      </a>
+                      <button className="text-xs font-bold text-indigo-800 flex items-center gap-1 shrink-0"
+                        onClick={async () => {
+                          const tab = window.open('about:blank', '_blank');
+                          if (!tab) return toast.error('Izinkan tab baru untuk membuka Drive.');
+                          tab.opener = null;
+                          try {
+                            const id = await ensureDriveTaskFolder(selectedTask.title, currentClass.name || 'M.Log B');
+                            if (!id) throw new Error();
+                            tab.location.replace('https://drive.google.com/drive/folders/' + encodeURIComponent(id));
+                          } catch {
+                            tab.close();
+                            toast.error('Folder tugas belum bisa dibuka.');
+                          }
+                        }}>
+                        <ExternalLink size={14}/> Folder tugas
+                      </button>
                     </div>
 
                     {/* Progress Bar */}
+                    <div className="mb-2"><ExportReport task={selectedTask} status={status}/></div>
                     <div className="bg-[#F8FAFC] border border-[#E2E8F0] p-2.5 sm:p-3 rounded-xl space-y-1.5">
                       <div className="flex items-center justify-between text-[11px] sm:text-xs">
                         <span className="text-[#64748B] font-medium">Progres Pengumpulan:</span>
@@ -4266,834 +3119,38 @@ export default function ClassTasks({
         </ModalPortal>
       )}
 
-      {/* MODAL 2: CREATE TASK MODAL (Coordinator) */}
-      {showCreateModal && (
-        <ModalPortal onClose={() => setShowCreateModal(false)} maxWidth="max-w-lg">
-          <div className="bg-white border border-[#E2E8F0] rounded-2xl sm:rounded-3xl w-full shadow-2xl max-h-[90vh] flex flex-col overflow-hidden">
-            <div className="flex items-center justify-between p-4 sm:p-6 pb-3 border-b border-[#F1F5F9] shrink-0">
-              <h3 className="font-bold text-base text-[#0F172A]">Tambah Penugasan Baru</h3>
-              <button 
-                onClick={() => setShowCreateModal(false)} 
-                className="min-w-[40px] min-h-[40px] flex items-center justify-center p-2 -mr-1 rounded-xl text-[#94A3B8] hover:text-[#0F172A] hover:bg-slate-100 transition-colors cursor-pointer"
-                title="Tutup Modal"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateSubmit} className="p-4 sm:p-6 pt-3 space-y-3.5 overflow-y-auto flex-1 custom-scrollbar">
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-[#334155]">Judul Penugasan</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Makalah Riset Logistik & Analisis Kasus"
-                  value={taskTitle}
-                  onChange={(e) => setTaskTitle(e.target.value)}
-                  required
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-xs sm:text-sm text-[#0F172A] placeholder-[#94A3B8] focus:outline-none focus:border-[#0F172A] focus:ring-2 focus:ring-[#0F172A]/10 shadow-2xs transition-all min-h-[40px]"
-                />
-              </div>
-
-              {/* Course Selection (Dropdown from Schedule or Custom) */}
-              <div className="space-y-1">
-                <div className="flex items-center justify-between flex-wrap gap-1">
-                  <label className="text-xs font-semibold text-[#334155]">Mata Kuliah</label>
-                  {availableCourses.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsCustomCourse(prev => !prev);
-                        if (!isCustomCourse) setTaskCourse('');
-                      }}
-                      className="text-[11px] text-indigo-600 hover:text-indigo-800 font-semibold cursor-pointer"
-                    >
-                      {isCustomCourse ? '← Pilih dari Jadwal Kelas' : '+ Tulis Mata Kuliah Baru'}
-                    </button>
-                  )}
-                </div>
-
-                {!isCustomCourse && availableCourses.length > 0 ? (
-                  <CustomSelect
-                    value={taskCourse}
-                    onChange={(selected) => {
-                      setTaskCourse(selected);
-                      // Auto-fill lecturer from schedule if matched
-                      const matched = (schedules || []).find(s => (s.course || s.title) === selected);
-                      if (matched && matched.lecturer) {
-                        setTaskLecturer(matched.lecturer.split(',')[0]);
-                      }
-                    }}
-                    options={availableCourses}
-                    placeholder="-- Pilih Mata Kuliah --"
-                    searchPlaceholder="Cari mata kuliah..."
-                    required
-                  />
-                ) : (
-                  <input
-                    type="text"
-                    placeholder="e.g. Manajemen Rantai Pasok"
-                    value={taskCourse}
-                    onChange={(e) => setTaskCourse(e.target.value)}
-                    required
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-xs sm:text-sm text-[#0F172A] placeholder-[#94A3B8] focus:outline-none focus:border-[#0F172A] focus:ring-2 focus:ring-[#0F172A]/10 shadow-2xs transition-all min-h-[40px]"
-                  />
-                )}
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-[#334155]">Dosen Pengajar</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Dr. Budi Santoso, M.T."
-                  value={taskLecturer}
-                  onChange={(e) => setTaskLecturer(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-xs sm:text-sm text-[#0F172A] placeholder-[#94A3B8] focus:outline-none focus:border-[#0F172A] focus:ring-2 focus:ring-[#0F172A]/10 shadow-2xs transition-all min-h-[40px]"
-                />
-              </div>
-
-              {/* Submission Type: Individu vs Kelompok */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[#334155]">Tipe Penugasan</label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setTaskSubmissionType('individual')}
-                    className={`p-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-all ${
-                      taskSubmissionType === 'individual'
-                        ? 'bg-[#0F172A] text-white border-[#0F172A] shadow-xs'
-                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    <span>👤 Tugas Individu</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTaskSubmissionType('group')}
-                    className={`p-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-all ${
-                      taskSubmissionType === 'group'
-                        ? 'bg-violet-700 text-white border-violet-700 shadow-xs'
-                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    <span>👥 Tugas Kelompok</span>
-                  </button>
-                </div>
-                <p className="text-[10px] text-slate-500">
-                  {taskSubmissionType === 'group'
-                    ? 'Mode kelompok: 1 perwakilan kelompok mengumpulkan berkas & mencentang teman kelompoknya.'
-                    : 'Mode individu: Setiap mahasiswa mengumpulkan berkas tugas secara mandiri.'}
-                </p>
-              </div>
-
-              {/* Submission Required Setting: Upload Berkas (Drive) vs Paper / Kertas */}
-              <div className="space-y-1.5 p-3 rounded-xl bg-slate-50/80 border border-slate-200">
-                <div className="flex items-center justify-between gap-2">
-                  <label htmlFor="taskSubmissionRequiredCheckbox" className="text-xs font-semibold text-[#0F172A] cursor-pointer flex items-center gap-1.5 select-none">
-                    <Upload size={14} className={taskSubmissionRequired ? "text-indigo-600" : "text-slate-400"} />
-                    <span>Wajib Upload Berkas (Google Drive)</span>
-                  </label>
-                  <label className="relative inline-flex items-center cursor-pointer shrink-0">
-                    <input 
-                      id="taskSubmissionRequiredCheckbox"
-                      type="checkbox" 
-                      checked={taskSubmissionRequired} 
-                      onChange={(e) => setTaskSubmissionRequired(e.target.checked)}
-                      className="sr-only peer" 
-                    />
-                    <div className="w-8 h-4 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-indigo-600"></div>
-                  </label>
-                </div>
-                <div className="pt-0.5 text-[11px]">
-                  {taskSubmissionRequired ? (
-                    <span className="text-indigo-700 font-medium">
-                      📁 Mahasiswa wajib mengunggah file dokumen/tugas ke Google Drive.
-                    </span>
-                  ) : (
-                    <span className="text-amber-800 font-medium">
-                      📝 <strong>Tugas Paper / Kertas di Kelas:</strong> Upload file dinonaktifkan. Mahasiswa cukup menekan tombol <em>"Sudah Mengerjakan"</em>.
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <div className="h-5 flex items-center">
-                    <label className="text-xs font-semibold text-[#334155]">Batas Tanggal (Due Date)</label>
-                  </div>
-                  <CustomDatePicker
-                    value={taskDueDate}
-                    onChange={setTaskDueDate}
-                    required
-                    placeholder="Pilih batas tanggal..."
-                    align="left"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <div className="h-5 flex items-center justify-between">
-                    <label className="text-xs font-semibold text-[#334155]">Batas Jam (Due Time)</label>
-                  </div>
-                  <CustomTimePicker
-                    value={taskDueTime}
-                    onChange={setTaskDueTime}
-                    required
-                    align="right"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-semibold text-[#334155]">Deskripsi Penugasan</label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const url = window.prompt('Masukkan URL / Tautan (contoh: https://drive.google.com/...):');
-                      if (url && url.trim()) {
-                        const clean = url.trim().startsWith('http') ? url.trim() : `https://${url.trim()}`;
-                        const label = window.prompt('Masukkan nama / label link (opsional):') || clean;
-                        setTaskDesc(prev => (prev ? `${prev}\n\n[${label}](${clean})` : `[${label}](${clean})`));
-                      }
-                    }}
-                    className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 cursor-pointer"
-                  >
-                    <Link2 size={11} />
-                    <span>+ Sisipkan Link</span>
-                  </button>
-                </div>
-                <textarea
-                  rows={2}
-                  placeholder="Ringkasan tugas, topik pembahasan, atau instruksi pengerjaan..."
-                  value={taskDesc}
-                  onChange={(e) => setTaskDesc(e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-xl border border-[#CBD5E1] bg-white text-xs text-[#0F172A] placeholder-[#94A3B8] focus:outline-none focus:border-[#0F172A] focus:ring-2 focus:ring-[#0F172A]/10 shadow-2xs transition-all"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-[#334155]">Aturan Pengumpulan (Opsional)</label>
-                <textarea
-                  rows={2}
-                  placeholder="e.g. Format PDF maksimal 10MB, tugas dikerjakan individu..."
-                  value={taskInstructions}
-                  onChange={(e) => setTaskInstructions(e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-xl border border-[#CBD5E1] bg-white text-xs text-[#0F172A] placeholder-[#94A3B8] focus:outline-none focus:border-[#0F172A] focus:ring-2 focus:ring-[#0F172A]/10 shadow-2xs transition-all"
-                />
-              </div>
-
-              {/* Attachments Section: Photos, Files, or Web Links */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-semibold text-[#334155] flex items-center gap-1.5">
-                    <Paperclip size={13} className="text-indigo-600" />
-                    <span>Lampiran Soal / File Pendukung (Opsional)</span>
-                  </label>
-                  <input
-                    type="file"
-                    ref={attachmentInputRef}
-                    onChange={handleAttachmentUpload}
-                    multiple
-                    accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.rar"
-                    className="hidden"
-                  />
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={isUploadingAttachment}
-                      onClick={() => attachmentInputRef.current?.click()}
-                      className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                    >
-                      <Plus size={12} />
-                      <span>{isUploadingAttachment ? 'Mengunggah...' : '+ Foto / Berkas'}</span>
-                    </button>
-                    <span className="text-slate-300">·</span>
-                    <button
-                      type="button"
-                      onClick={() => setShowAddLinkAttachment(prev => !prev)}
-                      className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 cursor-pointer"
-                    >
-                      <Link2 size={12} />
-                      <span>+ Tautan Link</span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Inline Add Link Attachment Box */}
-                {showAddLinkAttachment && (
-                  <div className="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200 space-y-2 text-left animate-in fade-in">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-indigo-950 flex items-center gap-1">
-                        <Link2 size={12} className="text-indigo-600" />
-                        <span>Tambah Lampiran Tautan / Link</span>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowAddLinkAttachment(false);
-                          setNewAttachmentUrl('');
-                          setNewAttachmentName('');
-                        }}
-                        className="text-slate-400 hover:text-slate-600 cursor-pointer"
-                      >
-                        <X size={13} />
-                      </button>
-                    </div>
-                    <input
-                      type="url"
-                      placeholder="https://drive.google.com/... atau https://youtube.com/..."
-                      value={newAttachmentUrl}
-                      onChange={(e) => setNewAttachmentUrl(e.target.value)}
-                      className="w-full px-3 py-1.5 rounded-lg border border-indigo-200 bg-white text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                    />
-                    <input
-                      type="text"
-                      placeholder="Judul / Nama Link (contoh: Folder Drive Soal / Video Materi)"
-                      value={newAttachmentName}
-                      onChange={(e) => setNewAttachmentName(e.target.value)}
-                      className="w-full px-3 py-1.5 rounded-lg border border-indigo-200 bg-white text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                    />
-                    <div className="flex items-center justify-end gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowAddLinkAttachment(false);
-                          setNewAttachmentUrl('');
-                          setNewAttachmentName('');
-                        }}
-                        className="px-2.5 py-1 rounded-lg text-xs text-slate-600 hover:bg-slate-200/60 font-medium cursor-pointer"
-                      >
-                        Batal
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const url = newAttachmentUrl.trim();
-                          if (!url) {
-                            toast.error('Harap masukkan URL tautan');
-                            return;
-                          }
-                          const cleanUrl = url.startsWith('http') ? url : `https://${url}`;
-                          const name = newAttachmentName.trim() || cleanUrl;
-                          setTaskAttachments(prev => [
-                            ...prev,
-                            {
-                              id: `link_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
-                              name,
-                              url: cleanUrl,
-                              type: 'link',
-                              size: 'Tautan Link',
-                              isLink: true
-                            }
-                          ]);
-                          setNewAttachmentUrl('');
-                          setNewAttachmentName('');
-                          setShowAddLinkAttachment(false);
-                          toast.success('Tautan lampiran berhasil ditambahkan!');
-                        }}
-                        className="px-3 py-1 rounded-lg text-xs bg-indigo-600 hover:bg-indigo-700 text-white font-bold cursor-pointer transition-colors"
-                      >
-                        Simpan Tautan
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {taskAttachments.length > 0 ? (
-                  <div className="space-y-1.5 max-h-32 overflow-y-auto pr-1">
-                    {taskAttachments.map(att => (
-                      <div
-                        key={att.id}
-                        className="p-2 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 text-xs"
-                      >
-                        <div className="flex items-center gap-2 min-w-0 flex-1">
-                          {att.isLink || att.type === 'link' ? (
-                            <div className="w-8 h-8 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0 border border-indigo-200">
-                              <Link2 size={15} />
-                            </div>
-                          ) : att.isImage ? (
-                            <img src={getAttachmentDirectImageUrl(att)} alt={att.name} className="w-10 h-10 rounded-lg object-cover shrink-0 border border-slate-200 bg-slate-100" />
-                          ) : (
-                            <FileText size={16} className="text-indigo-600 shrink-0" />
-                          )}
-                          <div className="min-w-0 flex-1">
-                            <span className="font-semibold text-slate-800 truncate block text-[11px]">{att.name}</span>
-                            <span className="text-[9px] text-slate-500 block truncate">{att.isLink ? att.url : att.size}</span>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveAttachment(att.id)}
-                          className="p-1 text-slate-400 hover:text-rose-600 rounded-lg transition-colors cursor-pointer"
-                          title="Hapus lampiran"
-                        >
-                          <X size={13} />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div
-                    onClick={() => attachmentInputRef.current?.click()}
-                    className="p-3 rounded-xl border border-dashed border-slate-300 hover:border-indigo-400 bg-slate-50/50 hover:bg-indigo-50/20 text-center cursor-pointer transition-colors"
-                  >
-                    <p className="text-[11px] text-slate-600 font-medium">
-                      {isUploadingAttachment ? 'Sedang mengunggah berkas ke Drive...' : 'Klik untuk menyertakan foto papan tulis, PDF soal, atau tautan panduan.'}
-                    </p>
-                  </div>
-                )}
-              </div>
-
-              {/* Email Broadcast Toggle */}
-              <div className="pt-1 pb-1">
-                <label className="flex items-start gap-2.5 p-3 rounded-xl bg-sky-50 border border-sky-100 cursor-pointer hover:bg-sky-100/60 transition-colors">
-                  <input
-                    type="checkbox"
-                    checked={sendEmailNotification}
-                    onChange={(e) => setSendEmailNotification(e.target.checked)}
-                    className="w-4 h-4 mt-0.5 rounded text-sky-600 focus:ring-sky-500 border-gray-300"
-                  />
-                  <div className="flex-1">
-                    <span className="text-xs font-bold text-sky-950 flex items-center gap-1.5">
-                      <Mail size={13} className="text-sky-600" />
-                      Kirim notifikasi email tugas baru ke seluruh anggota kelas
-                    </span>
-                    <span className="text-[11px] text-sky-700 block mt-0.5">
-                      Mahasiswa akan menerima email rincian tugas & tautan langsung untuk mengumpulkan berkas.
-                    </span>
-                  </div>
-                </label>
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#F1F5F9]">
-                <button
-                  type="button"
-                  onClick={() => setShowCreateModal(false)}
-                  className="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl text-xs font-semibold text-[#64748B] hover:bg-[#F1F5F9] cursor-pointer min-h-[40px] text-center"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={isCreating}
-                  className="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl bg-[#0F172A] text-white text-xs font-semibold hover:bg-[#1E293B] disabled:opacity-50 cursor-pointer shadow-2xs min-h-[40px] text-center"
-                >
-                  {isCreating ? 'Menyimpan...' : 'Publikasikan Tugas'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </ModalPortal>
+      {isManager && (showCreateModal || editingTask) && (
+        <TaskWizard
+          key={editingTask?.id || 'new'}
+          task={editingTask && {
+            ...editingTask,
+            description: getCleanDescription(editingTask.description),
+            instructions: getCleanInstructions(editingTask.instructions)
+          }}
+          courses={availableCourses}
+          schedules={schedules}
+          currentClass={currentClass}
+          onClose={() => {
+            setEditingTask(null);
+            setShowCreateModal(false);
+          }}
+          onSave={async payload => {
+            if (editingTask) {
+              const updated = await onUpdateTask(editingTask.id, payload);
+              setSelectedTask(prev => prev?.id === editingTask.id ? { ...prev, ...updated, ...payload } : prev);
+              if (payload.title !== editingTask.title) {
+                ensureDriveTaskFolder(payload.title, currentClass?.name || 'M.Log B').catch(console.warn);
+              }
+              toast.success('Perubahan tugas disimpan');
+              setEditingTask(null);
+            } else {
+              await onCreateTask(payload);
+              toast.success('Tugas berhasil dipublikasikan');
+              setShowCreateModal(false);
+            }
+          }}
+        />
       )}
-
-      {/* MODAL 3: EDIT TASK MODAL (Managers) */}
-      {editingTask && (
-        <ModalPortal onClose={() => !isSavingEdit && setEditingTask(null)} maxWidth="max-w-lg">
-          <div className="bg-white border border-[#E2E8F0] rounded-2xl sm:rounded-3xl w-full shadow-2xl max-h-[90vh] flex flex-col overflow-hidden">
-            <div className="flex items-center justify-between p-4 sm:p-6 pb-3 border-b border-[#F1F5F9] shrink-0">
-              <div className="flex items-center gap-2">
-                <div className="p-1.5 rounded-lg bg-indigo-50 text-indigo-700">
-                  <Edit2 size={16} />
-                </div>
-                <h3 className="font-bold text-base text-[#0F172A]">Edit Penugasan</h3>
-              </div>
-              <button 
-                onClick={() => !isSavingEdit && setEditingTask(null)} 
-                className="min-w-[40px] min-h-[40px] flex items-center justify-center p-2 -mr-1 rounded-xl text-[#94A3B8] hover:text-[#0F172A] hover:bg-slate-100 transition-colors cursor-pointer"
-                title="Tutup Modal"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveEdit} className="p-4 sm:p-6 pt-3 space-y-3.5 overflow-y-auto flex-1 custom-scrollbar">
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-[#334155]">Judul Penugasan</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Makalah Riset Logistik & Analisis Kasus"
-                  value={editTitle}
-                  onChange={(e) => setEditTitle(e.target.value)}
-                  required
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-xs sm:text-sm text-[#0F172A] placeholder-[#94A3B8] focus:outline-none focus:border-[#0F172A] focus:ring-2 focus:ring-[#0F172A]/10 shadow-2xs transition-all min-h-[40px]"
-                />
-              </div>
-
-              {/* Course Selection */}
-              <div className="space-y-1">
-                <div className="flex items-center justify-between flex-wrap gap-1">
-                  <label className="text-xs font-semibold text-[#334155]">Mata Kuliah</label>
-                  {availableCourses.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsCustomEditCourse(prev => !prev);
-                        if (!isCustomEditCourse) setEditCourse('');
-                      }}
-                      className="text-[11px] text-indigo-600 hover:text-indigo-800 font-semibold cursor-pointer"
-                    >
-                      {isCustomEditCourse ? '← Pilih dari Jadwal Kelas' : '+ Tulis Mata Kuliah Baru'}
-                    </button>
-                  )}
-                </div>
-
-                {!isCustomEditCourse && availableCourses.length > 0 ? (
-                  <CustomSelect
-                    value={editCourse}
-                    onChange={(selected) => {
-                      setEditCourse(selected);
-                      const matched = (schedules || []).find(s => (s.course || s.title) === selected);
-                      if (matched && matched.lecturer) {
-                        setEditLecturer(matched.lecturer.split(',')[0]);
-                      }
-                    }}
-                    options={availableCourses}
-                    placeholder="-- Pilih Mata Kuliah --"
-                    searchPlaceholder="Cari mata kuliah..."
-                    required
-                  />
-                ) : (
-                  <input
-                    type="text"
-                    placeholder="e.g. Manajemen Rantai Pasok"
-                    value={editCourse}
-                    onChange={(e) => setEditCourse(e.target.value)}
-                    required
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-xs sm:text-sm text-[#0F172A] placeholder-[#94A3B8] focus:outline-none focus:border-[#0F172A] focus:ring-2 focus:ring-[#0F172A]/10 shadow-2xs transition-all min-h-[40px]"
-                  />
-                )}
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-[#334155]">Dosen Pengajar</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Dr. Budi Santoso, M.T."
-                  value={editLecturer}
-                  onChange={(e) => setEditLecturer(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-xs sm:text-sm text-[#0F172A] placeholder-[#94A3B8] focus:outline-none focus:border-[#0F172A] focus:ring-2 focus:ring-[#0F172A]/10 shadow-2xs transition-all min-h-[40px]"
-                />
-              </div>
-
-              {/* Submission Type: Individu vs Kelompok */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[#334155]">Tipe Penugasan</label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setEditSubmissionType('individual')}
-                    className={`p-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-all ${
-                      editSubmissionType === 'individual'
-                        ? 'bg-[#0F172A] text-white border-[#0F172A] shadow-xs'
-                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    <span>👤 Tugas Individu</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setEditSubmissionType('group')}
-                    className={`p-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-all ${
-                      editSubmissionType === 'group'
-                        ? 'bg-violet-700 text-white border-violet-700 shadow-xs'
-                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    <span>👥 Tugas Kelompok</span>
-                  </button>
-                </div>
-                <p className="text-[10px] text-slate-500">
-                  {editSubmissionType === 'group'
-                    ? 'Mode kelompok: 1 perwakilan kelompok mengumpulkan berkas & mencentang teman kelompoknya.'
-                    : 'Mode individu: Setiap mahasiswa mengumpulkan berkas tugas secara mandiri.'}
-                </p>
-              </div>
-
-              {/* Submission Required Setting: Upload Berkas (Drive) vs Paper / Kertas */}
-              <div className="space-y-1.5 p-3 rounded-xl bg-slate-50/80 border border-slate-200">
-                <div className="flex items-center justify-between gap-2">
-                  <label htmlFor="editSubmissionRequiredCheckbox" className="text-xs font-semibold text-[#0F172A] cursor-pointer flex items-center gap-1.5 select-none">
-                    <Upload size={14} className={editSubmissionRequired ? "text-indigo-600" : "text-slate-400"} />
-                    <span>Wajib Upload Berkas (Google Drive)</span>
-                  </label>
-                  <label className="relative inline-flex items-center cursor-pointer shrink-0">
-                    <input 
-                      id="editSubmissionRequiredCheckbox"
-                      type="checkbox" 
-                      checked={editSubmissionRequired} 
-                      onChange={(e) => setEditSubmissionRequired(e.target.checked)}
-                      className="sr-only peer" 
-                    />
-                    <div className="w-8 h-4 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-indigo-600"></div>
-                  </label>
-                </div>
-                <div className="pt-0.5 text-[11px]">
-                  {editSubmissionRequired ? (
-                    <span className="text-indigo-700 font-medium">
-                      📁 Mahasiswa wajib mengunggah file dokumen/tugas ke Google Drive.
-                    </span>
-                  ) : (
-                    <span className="text-amber-800 font-medium">
-                      📝 <strong>Tugas Paper / Kertas di Kelas:</strong> Upload file dinonaktifkan. Mahasiswa cukup menekan tombol <em>"Sudah Mengerjakan"</em>.
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <div className="h-5 flex items-center">
-                    <label className="text-xs font-semibold text-[#334155]">Batas Tanggal (Due Date)</label>
-                  </div>
-                  <CustomDatePicker
-                    value={editDueDate}
-                    onChange={setEditDueDate}
-                    required
-                    placeholder="Pilih batas tanggal..."
-                    align="left"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <div className="h-5 flex items-center justify-between">
-                    <label className="text-xs font-semibold text-[#334155]">Batas Jam (Due Time)</label>
-                  </div>
-                  <CustomTimePicker
-                    value={editDueTime}
-                    onChange={setEditDueTime}
-                    required
-                    align="right"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-semibold text-[#334155]">Deskripsi Penugasan</label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const url = window.prompt('Masukkan URL / Tautan (contoh: https://drive.google.com/...):');
-                      if (url && url.trim()) {
-                        const clean = url.trim().startsWith('http') ? url.trim() : `https://${url.trim()}`;
-                        const label = window.prompt('Masukkan nama / label link (opsional):') || clean;
-                        setEditDesc(prev => (prev ? `${prev}\n\n[${label}](${clean})` : `[${label}](${clean})`));
-                      }
-                    }}
-                    className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 cursor-pointer"
-                  >
-                    <Link2 size={11} />
-                    <span>+ Sisipkan Link</span>
-                  </button>
-                </div>
-                <textarea
-                  rows={3}
-                  placeholder="Ringkasan tugas, topik pembahasan, atau instruksi pengerjaan..."
-                  value={editDesc}
-                  onChange={(e) => setEditDesc(e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-xl border border-[#CBD5E1] bg-white text-xs text-[#0F172A] placeholder-[#94A3B8] focus:outline-none focus:border-[#0F172A] focus:ring-2 focus:ring-[#0F172A]/10 shadow-2xs transition-all"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-[#334155]">Aturan Pengumpulan (Opsional)</label>
-                <textarea
-                  rows={2}
-                  placeholder="e.g. Format PDF maksimal 10MB, tugas dikerjakan individu..."
-                  value={editInstructions}
-                  onChange={(e) => setEditInstructions(e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-xl border border-[#CBD5E1] bg-white text-xs text-[#0F172A] placeholder-[#94A3B8] focus:outline-none focus:border-[#0F172A] focus:ring-2 focus:ring-[#0F172A]/10 shadow-2xs transition-all"
-                />
-              </div>
-
-              {/* Attachments Section: Photos, Files, or Web Links */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-semibold text-[#334155] flex items-center gap-1.5">
-                    <Paperclip size={13} className="text-indigo-600" />
-                    <span>Lampiran Soal / File Pendukung ({editAttachments.length})</span>
-                  </label>
-                  <input
-                    type="file"
-                    ref={editAttachmentInputRef}
-                    onChange={handleEditAttachmentUpload}
-                    multiple
-                    accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.rar"
-                    className="hidden"
-                  />
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={isUploadingEditAttachment}
-                      onClick={() => editAttachmentInputRef.current?.click()}
-                      className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                    >
-                      <Plus size={12} />
-                      <span>{isUploadingEditAttachment ? 'Mengunggah...' : '+ Foto / Berkas'}</span>
-                    </button>
-                    <span className="text-slate-300">·</span>
-                    <button
-                      type="button"
-                      onClick={() => setShowEditAddLinkAttachment(prev => !prev)}
-                      className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 cursor-pointer"
-                    >
-                      <Link2 size={12} />
-                      <span>+ Tautan Link</span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Inline Add Link Attachment Box in Edit Modal */}
-                {showEditAddLinkAttachment && (
-                  <div className="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200 space-y-2 text-left animate-in fade-in">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-indigo-950 flex items-center gap-1">
-                        <Link2 size={12} className="text-indigo-600" />
-                        <span>Tambah Lampiran Tautan / Link</span>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowEditAddLinkAttachment(false);
-                          setEditAttachmentUrl('');
-                          setEditAttachmentName('');
-                        }}
-                        className="text-slate-400 hover:text-slate-600 cursor-pointer"
-                      >
-                        <X size={13} />
-                      </button>
-                    </div>
-                    <input
-                      type="url"
-                      placeholder="https://drive.google.com/... atau https://youtube.com/..."
-                      value={editAttachmentUrl}
-                      onChange={(e) => setEditAttachmentUrl(e.target.value)}
-                      className="w-full px-3 py-1.5 rounded-lg border border-indigo-200 bg-white text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                    />
-                    <input
-                      type="text"
-                      placeholder="Judul / Nama Link (contoh: Folder Drive Soal / Video Materi)"
-                      value={editAttachmentName}
-                      onChange={(e) => setEditAttachmentName(e.target.value)}
-                      className="w-full px-3 py-1.5 rounded-lg border border-indigo-200 bg-white text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                    />
-                    <div className="flex items-center justify-end gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowEditAddLinkAttachment(false);
-                          setEditAttachmentUrl('');
-                          setEditAttachmentName('');
-                        }}
-                        className="px-2.5 py-1 rounded-lg text-xs text-slate-600 hover:bg-slate-200/60 font-medium cursor-pointer"
-                      >
-                        Batal
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const url = editAttachmentUrl.trim();
-                          if (!url) {
-                            toast.error('Harap masukkan URL tautan');
-                            return;
-                          }
-                          const cleanUrl = url.startsWith('http') ? url : `https://${url}`;
-                          const name = editAttachmentName.trim() || cleanUrl;
-                          setEditAttachments(prev => [
-                            ...prev,
-                            {
-                              id: `link_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
-                              name,
-                              url: cleanUrl,
-                              type: 'link',
-                              size: 'Tautan Link',
-                              isLink: true
-                            }
-                          ]);
-                          setEditAttachmentUrl('');
-                          setEditAttachmentName('');
-                          setShowEditAddLinkAttachment(false);
-                          toast.success('Tautan lampiran berhasil ditambahkan!');
-                        }}
-                        className="px-3 py-1 rounded-lg text-xs bg-indigo-600 hover:bg-indigo-700 text-white font-bold cursor-pointer transition-colors"
-                      >
-                        Simpan Tautan
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {editAttachments.length > 0 ? (
-                  <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
-                    {editAttachments.map(att => (
-                      <div
-                        key={att.id}
-                        className="p-2 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 text-xs"
-                      >
-                        <div className="flex items-center gap-2 min-w-0 flex-1">
-                          {att.isLink || att.type === 'link' ? (
-                            <div className="w-8 h-8 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0 border border-indigo-200">
-                              <Link2 size={15} />
-                            </div>
-                          ) : att.isImage ? (
-                            <img src={getAttachmentDirectImageUrl(att)} alt={att.name} className="w-10 h-10 rounded-lg object-cover shrink-0 border border-slate-200 bg-slate-100" />
-                          ) : (
-                            <FileText size={16} className="text-indigo-600 shrink-0" />
-                          )}
-                          <div className="min-w-0 flex-1">
-                            <span className="font-semibold text-slate-800 truncate block text-[11px]">{att.name}</span>
-                            <span className="text-[9px] text-slate-500 block truncate">{att.isLink ? att.url : att.size}</span>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveEditAttachment(att.id)}
-                          className="p-1 text-slate-400 hover:text-rose-600 rounded-lg transition-colors cursor-pointer"
-                          title="Hapus lampiran"
-                        >
-                          <X size={13} />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div
-                    onClick={() => editAttachmentInputRef.current?.click()}
-                    className="p-3 rounded-xl border border-dashed border-slate-300 hover:border-indigo-400 bg-slate-50/50 hover:bg-indigo-50/20 text-center cursor-pointer transition-colors"
-                  >
-                    <p className="text-[11px] text-slate-600 font-medium">
-                      {isUploadingEditAttachment ? 'Sedang mengunggah berkas ke Drive...' : 'Belum ada lampiran. Klik untuk menambahkan foto, berkas, atau tautan.'}
-                    </p>
-                  </div>
-                )}
-              </div>
-
-              {/* Notice that student submissions remain safe */}
-              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200/70 text-amber-800 text-[11px] flex items-start gap-2">
-                <AlertCircle size={14} className="text-amber-600 shrink-0 mt-0.5" />
-                <span>Pengumpulan tugas yang sudah diserahkan oleh mahasiswa tetap aman dan tidak akan terhapus saat mengubah rincian tugas.</span>
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#F1F5F9]">
-                <button
-                  type="button"
-                  disabled={isSavingEdit}
-                  onClick={() => setEditingTask(null)}
-                  className="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl text-xs font-semibold text-[#64748B] hover:bg-[#F1F5F9] cursor-pointer min-h-[40px] text-center"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSavingEdit}
-                  className="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl bg-[#0F172A] text-white text-xs font-semibold hover:bg-[#1E293B] disabled:opacity-50 cursor-pointer shadow-2xs min-h-[40px] text-center"
-                >
-                  {isSavingEdit ? 'Menyimpan Perubahan...' : 'Simpan Perubahan'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </ModalPortal>
-      )}
-
       {/* CONFIRM DELETE MODAL (In-App, Non-native) */}
       <ConfirmModal
         isOpen={Boolean(taskToDelete)}

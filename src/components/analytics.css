@@ -1,0 +1,31 @@
+.usage-charts{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px}
+.usage-charts section{min-width:0;background:white;border-radius:24px;padding:20px}
+.usage-charts .wide{grid-column:1/-1}
+.usage-charts h3{display:flex;align-items:center;gap:9px;font-weight:700}
+.usage-charts h3 svg{width:19px}
+.usage-charts p,.usage-charts small,.legend{font-size:12px;color:#57576c;margin:6px 0}
+.daily-bars{display:flex;height:145px;margin:24px 0 28px;background:repeating-linear-gradient(to top,#eeecf4 0 1px,transparent 1px 25%)}
+.daily-bars button{position:relative;display:flex;flex:1;justify-content:center;align-items:end}
+.daily-bars span{width:75%;max-width:56px;background:#b2cdf6;border-radius:7px 7px 1px 1px}
+.daily-bars button[aria-pressed=true] span{background:#7956c1}
+.daily-bars small{position:absolute;top:100%;white-space:nowrap}
+.podium{display:flex;align-items:end;justify-content:center;gap:6px;margin-top:16px}
+.podium div{flex:1;min-width:0;text-align:center;font-size:13px;--tone:#f6d196;--rise:72px}
+.podium div:nth-child(2){--tone:#b5cff6;--rise:48px}
+.podium div:nth-child(3){--tone:#e6c3f6;--rise:32px}
+.podium b,.podium span{display:grid;place-items:center;background:var(--tone)}
+.podium b{border-radius:50%;width:38px;height:38px;margin:0 auto 6px}
+.podium strong{display:block;overflow-wrap:anywhere}
+.podium span{height:var(--rise);font-size:21px;border-radius:14px 14px 4px 4px;margin-top:8px;font-weight:bold}
+.heat-scroll{overflow-x:auto;padding:4px}
+.heat{display:grid;grid-template-columns:32px repeat(24,minmax(19px,1fr));gap:4px;min-width:584px;margin-bottom:4px;align-items:center;text-align:center}
+.heat button{height:26px;border-radius:5px}
+.heat button[aria-pressed=true]{outline:2px solid #342e50;outline-offset:1px}
+.legend,.feature-log{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.legend{justify-content:end}
+.legend span{width:14px;height:14px;border-radius:4px}
+.usage-charts details{border-bottom:1px solid #eeeaf5;font-size:13px}
+.usage-charts summary{padding:14px 0;cursor:pointer}
+.feature-log span{background:#f1eafa;padding:5px 10px;border-radius:14px;margin-bottom:10px}
+@media(max-width:1080px){.usage-charts{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:500px){.usage-charts section{padding:14px}.podium small{font-size:11px}}

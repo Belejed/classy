@@ -1,0 +1,27 @@
+<!doctype html><html lang="id"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="connect-src ws://127.0.0.1:5173; form-action 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Classy · Demo Pengumuman</title><div id="root"></div>
+<script type="module">
+import React from 'react'
+import {createRoot} from 'react-dom/client'
+import './src/index.css'
+import Sidebar from './src/components/ClassSidebar.jsx'
+import Header from './src/components/ClassTopHeader.jsx'
+import Home from './src/components/ClassAnnouncements.jsx'
+import {localDay} from './src/utils/taskStatus.js'
+const h=React.createElement, now=new Date(), user={uid:'demo',displayName:'Arya Ghiffari',role:'student'}, cls={status:location.hash==='#aktif'?'active':'blocked',userRole:location.search==='?komti'?'komti':'student',uts:{enabled:location.search==='?komti'},id:'demo',name:'Informatika 3A',members:[{...user,userId:'demo'}]}
+const seed=[
+ ['important','Perubahan ruang ujian tengah semester','Ujian hari Senin pindah ke Gedung B, ruang 302. Harap hadir 15 menit sebelum ujian dimulai.','Nadia Putri'],
+ ['schedule','Praktikum basis data pindah ke Lab 2','Jadwal praktikum tetap pukul 10.00. Bawa laptop dan pastikan PostgreSQL sudah terpasang.','Arya Ghiffari'],
+ ['assignment','Pengumpulan laporan kelompok','Cukup satu perwakilan yang mengunggah laporan. Pastikan semua anggota tercantum.','Nadia Putri'],
+ ['general','Dokumentasi kegiatan kelas','Foto kegiatan sudah tersedia di folder kelas.','Arya Ghiffari']
+].map(([type,title,message,author],id)=>({id,type,title,message,author,pinned:!id,createdAt:new Date(+now-id*3600000).toISOString()}))
+function Demo(){
+const [announcements,set]=React.useState(seed)
+const props={currentUser:user,currentClass:cls,activeTab:'announcements',classes:[cls],schedules:[],tasks:[],announcements,
+onCreateAnnouncement:async data=>{const a={...data,id:Date.now(),createdAt:new Date().toISOString()};set([a,...announcements]);return a},
+onPinAnnouncement:async(id,pinned)=>set(announcements.map(a=>a.id===id?{...a,pinned}:a)),
+onDeleteAnnouncement:async id=>set(announcements.filter(a=>a.id!==id))}
+for (const key of ['onAnnouncements','onNavigateTab','onSelectTab','onOpenProfile','onBackToLobby','onOpenAnnouncementDetail','onOpenTaskDetail','onLogout','onSelectClass']) props[key]=()=>alert('Demo lokal · Buka aplikasi untuk menggunakan fitur ini.')
+return h('div',{className:'classy-dashboard pastel-home flex flex-col md:flex-row'},h(Sidebar,props),h('div',{className:'flex-1 min-w-0 min-h-screen'},h(Header,props),h('main',{className:'px-3.5 sm:px-8 py-4 max-w-6xl mx-auto pb-28'},h('p',{className:'text-xs mb-3'},'Demo lokal · Data contoh · Jangan unggah berkas pribadi'),h(Home,props))))
+}
+createRoot(document.querySelector('#root')).render(h(Demo))
+</script></html>
