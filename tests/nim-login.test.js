@@ -37,3 +37,20 @@ test('activation retries are limited',async()=>{
   for(let i=0;i<2;i++) await run('00127','00127',async()=>({}));
   assert.deepEqual(await run('00127','00127',async()=>({})),[429,{ok:false}]);
 });
+
+test('device fallback uses only unique matching email hints, ignoring UID entries',async()=>{
+  const {rememberedEmail}=await import('../src/utils/nim.js');
+  const keys=['classy_user_nim_UID','classy_user_nim_demo@example.org','other_user@example.org'];
+  const storage={get length(){return keys.length},key:i=>keys[i],getItem:()=> '0012.b'};
+  assert.equal(rememberedEmail('0012.B',storage),'demo@example.org');
+  assert.equal(rememberedEmail('12.B',storage),'');
+  keys.push('classy_user_nim_duplicate@example.org');
+  assert.equal(rememberedEmail('0012.B',storage),'');
+  assert.equal(rememberedEmail('0012.B',{get length(){throw Error()}}),'');
+});
+
+test('Vercel cold start works without synchronous require of ES modules',async()=>{
+  const {execFileSync}=await import('node:child_process');
+  execFileSync(process.execPath,['--no-experimental-require-module','--input-type=module','-e',
+    "await Promise.all(['nim-login','analytics','ai-office-admin'].map(name=>import('./api/'+name+'.js')))"]);
+});

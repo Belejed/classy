@@ -99,15 +99,16 @@ export default function App() {
       return;
     }
 
-    // 1. Check local cache first
+    // Use current membership first so a changed NIM replaces an older login hint.
     const cachedNim = localStorage.getItem(`classy_user_nim_${user.uid}`) || 
                       (user.email ? localStorage.getItem(`classy_user_nim_${user.email.toLowerCase()}`) : '');
     if (cachedNim && cachedNim.trim().length >= 3) {
       setMustInputNim(false);
-      return;
+      if (user.email && !localStorage.getItem('classy_user_nim_'+user.email.toLowerCase())) {
+        try { localStorage.setItem('classy_user_nim_'+user.email.toLowerCase(),cachedNim); } catch {}
+      }
     }
 
-    // 2. Check if any class membership already has user's NIM
     if (Array.isArray(classes) && classes.length > 0) {
       let foundNim = '';
       for (const cls of classes) {
@@ -115,7 +116,7 @@ export default function App() {
         const m = members.find(mem => 
           mem && (mem.userId === user.uid || mem.uid === user.uid || (user.email && mem.email?.toLowerCase() === user.email.toLowerCase()))
         );
-        const memberNim = m?.studentId || m?.nim || '';
+        const memberNim = String(m?.studentId || m?.nim || '');
         if (memberNim && memberNim.trim().length >= 3) {
           foundNim = memberNim.trim();
           break;
@@ -129,7 +130,7 @@ export default function App() {
         } catch {}
         setMustInputNim(false);
       } else {
-        setMustInputNim(true);
+        setMustInputNim(!cachedNim || cachedNim.trim().length<3);
       }
     }
   }, [user, classes, mustChangePassword]);

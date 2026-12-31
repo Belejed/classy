@@ -19,3 +19,24 @@ export function indexNims(rooms) {
   }
   return index;
 }
+
+// The existing profile cache is only an email hint. Firebase still validates
+// the password. Never guess if two locally remembered accounts share a NIM.
+export function rememberedEmail(nim,storage) {
+  const prefix='classy_user_nim_';
+  const id=normalizeNim(nim);
+  if (!id) return '';
+  let email='';
+  try {
+    storage ??= window.localStorage;
+    for(let i=0;i<storage.length;i++) {
+      const key=storage.key(i);
+      if (!key?.startsWith(prefix)) continue;
+      const candidate=key.slice(prefix.length).trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+$/.test(candidate) || normalizeNim(storage.getItem(key))!==id) continue;
+      if (email && email!==candidate) return '';
+      email=candidate;
+    }
+  } catch {return '';}
+  return email;
+}

@@ -1,5 +1,5 @@
 import './login.css';
-import {normalizeNim} from '../utils/nim';
+import {normalizeNim,rememberedEmail} from '../utils/nim';
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { authService, getFriendlyAuthErrorMessage } from '../utils/db';
@@ -36,6 +36,7 @@ export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
   const [email, setEmail] = useState('');
   const [nim, setNim] = useState('');
   const [staff,setStaff] = useState(false);
+  const [needsEmail,setNeedsEmail] = useState(false);
   const [password, setPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
@@ -162,9 +163,21 @@ export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
           });
           if (response.status===429) throw Error('Terlalu banyak percobaan. Coba lagi dalam satu menit.');
           if (response.status===401) throw Error('NIM atau password salah. Periksa kembali atau hubungi Komti.');
-          if (!response.ok || !response.headers.get('content-type')?.includes('application/json'))
-            throw Error('Login NIM belum tersedia. Coba lagi nanti.');
-          const result=await response.json();
+          const unavailable=response.status>=500;
+          const result=unavailable ? {email:rememberedEmail(id)} :
+            response.ok && response.headers.get('content-type')?.includes('application/json') ? await response.json() : {};
+          if (unavailable && (!result.email || cleanPass.toUpperCase()===id || cleanPass==='123456')) {
+            setPassword('');
+            setShowPassword(false);
+            if (cleanPass.toUpperCase()===id || cleanPass==='123456') {
+              toast('Masukkan email terdaftar untuk membuat password pribadi.');
+              navigate('/forgot-password');
+            } else {
+              setNeedsEmail(true);
+              setStaff(true);
+            }
+            return;
+          }
           if (result.activation) {
             setPassword('');
             setShowPassword(false);
@@ -199,6 +212,8 @@ export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
             localStorage.removeItem('classy_must_change_temp_password');
             sessionStorage.removeItem('classy_must_change_temp_password');
           } catch {}
+          if (!staff && loginErr.message?.includes('Email atau password salah'))
+            throw Error('NIM atau password salah. Coba masuk dengan email terdaftar.');
           throw loginErr;
         }
 
@@ -225,7 +240,7 @@ export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
             <button className="cl-submit" onClick={()=>setMode('login')}>Kembali ke halaman masuk</button>
           </> : <>
             <h1>{staff?'Masuk dengan email':'Masuk ke kelas'}</h1>
-            <p>{staff?'Untuk dosen, admin, dan akun tanpa NIM.':'Pertama kali masuk? Isi kedua kolom dengan NIM untuk membuat password lewat email.'}</p>
+            <p>{staff?(needsEmail?'Pencarian NIM sedang tidak tersedia. Masuk dengan email dan password akun Classy agar perangkat ini bisa mengenali NIM kamu.':'Gunakan email yang terdaftar di Classy.'):'Pertama kali masuk? Isi kedua kolom dengan NIM untuk membuat password lewat email.'}</p>
             <form onSubmit={handleSubmit}>
               <fieldset disabled={loading}>
                 <label htmlFor="login-id">{staff?'Email':'NIM'}</label>
@@ -248,8 +263,8 @@ export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
                     onClick={()=>setShowPassword(!showPassword)}>{showPassword?<EyeOff size={19}/>:<Eye size={19}/>}</button>
                 </div>
                 <button className="cl-submit">{loading?'Memproses…':!staff && nim.trim() && password.trim().toUpperCase()===normalizeNim(nim)?'Kirim tautan aktivasi':'Masuk'}</button>
-                <button className="cl-alt" type="button" onClick={()=>{setStaff(!staff);setPassword('');setShowPassword(false)}}>
-                  {staff?'Masuk dengan NIM':'Dosen atau akun tanpa NIM'}
+                <button className="cl-alt" type="button" onClick={()=>{setNeedsEmail(false);setStaff(!staff);setPassword('');setShowPassword(false)}}>
+                  {staff?'Masuk dengan NIM':'Masuk dengan email'}
                 </button>
               </fieldset>
             </form>

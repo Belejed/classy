@@ -7,6 +7,7 @@ import {defaultApiKey} from '../src/utils/firebasePublic.js';
 let directory, expires=0;
 async function lookup(nim) {
   const credentials=process.env.CLASSY_LOGIN_CREDENTIALS || process.env.CLASSY_ANALYTICS_CREDENTIALS;
+  if (!credentials) throw Error('Login directory unavailable');
   const app=getApps().find(a=>a.name==='login') ||
     initializeApp({credential:cert(JSON.parse(credentials))},'login');
   if (!directory || Date.now()>=expires) {
