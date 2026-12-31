@@ -1,3 +1,4 @@
+import {participantId,groupSizes,describeSizes,drawGroups,readDrawHistory} from '../utils/groupDraw';
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Dices, 
@@ -21,6 +22,7 @@ import soundFX from '../utils/soundEffects';
 export default function ClassForum({
   currentClass,
   currentUser,
+  semester=1,
   schedules = []
 }) {
   const classId = currentClass?.id;
@@ -46,13 +48,10 @@ export default function ClassForum({
   // =========================================================================
   // TOOL 1: RANDOM GROUP GENERATOR
   // =========================================================================
-  const [grpSelectedEmails, setGrpSelectedEmails] = useState(() => {
-    return new Set(
-      (members || [])
-        .map(m => String(m?.email || m?.userId || m?.id || m?.name || '').toLowerCase().trim())
-        .filter(Boolean)
-    );
-  });
+  const roster=useMemo(()=>Array.from(new Map(members.filter(m=>m && participantId(m))
+    .map(m=>[participantId(m),m])).values()),[members]);
+  const historyKey='classy_group_draw_'+JSON.stringify([currentUser?.uid,classId,semester]);
+  const [grpSelectedIds, setGrpSelectedIds] = useState(()=>new Set(roster.map(participantId)));
   const [grpSearchMember, setGrpSearchMember] = useState('');
   const [grpSplitMode, setGrpSplitMode] = useState('by_group_count'); // 'by_group_count' | 'by_member_count'
   const [grpGroupCount, setGrpGroupCount] = useState(5);
@@ -64,97 +63,72 @@ export default function ClassForum({
 
   // Filtered members for group randomizer checklist
   const grpFilteredMembers = useMemo(() => {
-    if (!grpSearchMember.trim()) return members;
+    if (!grpSearchMember.trim()) return roster;
     const q = grpSearchMember.toLowerCase().trim();
-    return members.filter(m => 
+    return roster.filter(m =>
       String(m?.name || '').toLowerCase().includes(q) ||
       String(m?.email || '').toLowerCase().includes(q) ||
       String(m?.studentId || m?.nim || '').toLowerCase().includes(q)
     );
-  }, [members, grpSearchMember]);
+  }, [roster, grpSearchMember]);
 
   const grpActivePool = useMemo(() => {
-    return members.filter(m => {
-      const key = String(m?.email || m?.userId || m?.id || m?.name || '').toLowerCase().trim();
-      return key && grpSelectedEmails.has(key);
+    return roster.filter(m => {
+      const key = participantId(m);
+      return key && grpSelectedIds.has(key);
     });
-  }, [members, grpSelectedEmails]);
+  }, [roster, grpSelectedIds]);
 
   const groupLimit = Math.min(20,grpActivePool.length);
   const splitValue = Math.min(groupLimit,grpSplitMode === 'by_group_count' ? grpGroupCount : grpMemberPerGroup);
 
   const toggleGrpMember = (m) => {
-    const key = String(m?.email || m?.userId || m?.id || m?.name || '').toLowerCase().trim();
+    const key = participantId(m);
     if (!key) return;
-    const next = new Set(grpSelectedEmails);
+    const next = new Set(grpSelectedIds);
     if (next.has(key)) next.delete(key);
     else next.add(key);
-    setGrpSelectedEmails(next);
+    setGrpSelectedIds(next);
   };
 
-  const selectAllGrpMembers = () => {
-    setGrpSelectedEmails(new Set(
-      (members || [])
-        .map(m => String(m?.email || m?.userId || m?.id || m?.name || '').toLowerCase().trim())
-        .filter(Boolean)
-    ));
-  };
-
-  const deselectAllGrpMembers = () => {
-    setGrpSelectedEmails(new Set());
-  };
-
+  const selectAllGrpMembers = () => setGrpSelectedIds(new Set(roster.map(participantId)));
+  const deselectAllGrpMembers = () => setGrpSelectedIds(new Set());
+  const sizes=groupSizes(grpActivePool.length,grpSplitMode,splitValue);
+  const drawCache=React.useRef(new Map());
+  const [rotation,setRotation]=useState(null);
+  const [saved,setSaved]=useState(true);
+  const [resultKey,setResultKey]=useState('');
+  const configKey=JSON.stringify([historyKey,grpActivePool.map(participantId),sizes,grpPrefix,grpAssignLeader]);
   const handleRandomizeGroups = () => {
-    if (grpActivePool.length === 0) {
-      toast.error('Pilih setidaknya 1 mahasiswa untuk diacak!');
-      return;
-    }
-
+    if (!sizes.length || grpIsShuffling) return;
     soundFX.playDiceRoll();
     setGrpIsShuffling(true);
-    setTimeout(() => {
-      // Fisher-Yates
-      const shuffled = [...grpActivePool];
-      for (let i = shuffled.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-      }
-
-      let numGroups = 1;
-      if (grpSplitMode === 'by_group_count') {
-        numGroups = Math.max(1, Math.min(splitValue, shuffled.length));
-      } else {
-        const perGrp = Math.max(1, splitValue);
-        numGroups = Math.max(1, Math.ceil(shuffled.length / perGrp));
-      }
-
-      const groups = Array.from({ length: numGroups }, (_, idx) => ({
-        id: `gen_grp_${idx + 1}`,
-        name: `${grpPrefix.trim() || 'Kelompok'} ${idx + 1}`,
-        members: []
-      }));
-
-      shuffled.forEach((student, index) => {
-        const groupIndex = index % numGroups;
-        groups[groupIndex].members.push({
-          name: student.name || 'Mahasiswa',
-          email: student.email || '',
-          nim: student.studentId || student.nim || '',
-          role: 'member'
-        });
-      });
-
-      if (grpAssignLeader) {
-        groups.forEach(g => {
-          if (g.members.length > 0) g.members[0].role = 'leader';
-        });
-      }
-
-      setGrpGenerated(groups);
-      setGrpIsShuffling(false);
-      toast.success(`Berhasil mengacak ${shuffled.length} mahasiswa menjadi ${groups.length} kelompok!`);
-    }, 400);
+    const history=drawCache.current.get(historyKey) || readDrawHistory(historyKey);
+    const draw=drawGroups(grpActivePool,sizes,grpAssignLeader,history);
+    const groups=draw.teams.map((team,i)=>({
+      id:'gen_grp_'+(i+1),
+      name:(grpPrefix.trim() || 'Kelompok')+' '+(i+1),
+      members:team.map((m,j)=>({
+        userId:participantId(m),name:m.name || m.email || 'Mahasiswa',
+        email:m.email || '',nim:m.studentId || m.nim || '',
+        role:grpAssignLeader && j===0?'leader':'member'
+      }))
+    }));
+    setRotation(history.rounds.length?{repeats:draw.repeats,minimum:draw.minimum}:null);
+    drawCache.current.set(historyKey,draw.history);
+    try {
+      localStorage.setItem(historyKey,JSON.stringify(draw.history));
+      setSaved(true);
+    } catch {setSaved(false);}
+    setResultKey(configKey);
+    setGrpGenerated(groups);
+    toast.success(grpActivePool.length+' peserta dibagi menjadi '+groups.length+' kelompok.');
   };
+  useEffect(()=>{
+    if(!grpIsShuffling) return;
+    const timer=setTimeout(()=>setGrpIsShuffling(false),400);
+    return ()=>clearTimeout(timer);
+  },[grpIsShuffling]);
 
   const handleCopyGroupsWA = () => {
     if (!grpGenerated || grpGenerated.length === 0) return;
@@ -430,6 +404,7 @@ export default function ClassForum({
                 </div>
               </div>
 
+              {sizes.length>0 && <p aria-live="polite" className="text-xs font-semibold text-slate-700">{describeSizes(sizes)}</p>}
               {/* Options */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
@@ -451,11 +426,16 @@ export default function ClassForum({
                       onChange={(e) => setGrpAssignLeader(e.target.checked)}
                       className="w-4 h-4 rounded text-amber-600 border-slate-300 focus:ring-amber-500"
                     />
-                    <span>Pilih ketua secara acak</span>
+                    <span>Giliran ketua merata</span>
                   </label>
                 </div>
               </div>
 
+              <div className="rounded-2xl bg-[#f2edff] px-4 py-3 text-xs leading-relaxed text-[#493078]">
+                <strong>Rotasi teman kelompok</strong>
+                <p>Classy mengurangi pasangan berulang dari 5 undian terakhir, terutama undian sebelumnya. Ketua diprioritaskan untuk yang paling jarang mendapat giliran.</p>
+                <p className="mt-1">{saved?'Setiap pengacakan dihitung di perangkat ini untuk semester ini.':'Riwayat hanya tersimpan selama halaman terbuka.'}</p>
+              </div>
               {/* Action Button */}
               <button
                 type="button"
@@ -474,7 +454,7 @@ export default function ClassForum({
                 <div className="flex items-center gap-2">
                   <Users size={16} className="text-slate-600" />
                   <span className="text-xs font-bold text-[#0F172A]">
-                    Peserta ({grpActivePool.length}/{members.length})
+                    Peserta ({grpActivePool.length}/{roster.length})
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5 text-[11px]">
@@ -502,7 +482,7 @@ export default function ClassForum({
                   type="text"
                   value={grpSearchMember}
                   onChange={(e) => setGrpSearchMember(e.target.value)}
-                  placeholder="Cari nama untuk centang/uncheck..."
+                  placeholder="Cari nama, NIM, atau email"
                   className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:border-slate-400"
                 />
               </div>
@@ -510,8 +490,8 @@ export default function ClassForum({
               {/* Member list chips */}
               <div className="max-h-[300px] overflow-y-auto custom-scrollbar space-y-1 pr-1">
                 {grpFilteredMembers.map((m, idx) => {
-                  const key = String(m?.email || m?.userId || m?.id || m?.name || '').toLowerCase().trim();
-                  const isChecked = grpSelectedEmails.has(key);
+                  const key = participantId(m);
+                  const isChecked = grpSelectedIds.has(key);
                   return (
                     <button
                       key={key || idx}
@@ -534,7 +514,7 @@ export default function ClassForum({
           </div>
 
           {/* RESULTS DISPLAY */}
-          {grpGenerated && (
+          {grpGenerated && resultKey===configKey && (
             <div className="bg-white rounded-3xl p-6 border border-[#E2E8F0] shadow-xs space-y-4 animate-in fade-in slide-in-from-bottom-2 duration-300">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
                 <div className="flex items-center gap-2">
@@ -553,6 +533,10 @@ export default function ClassForum({
                 </button>
               </div>
 
+              {rotation!==null && <p role="status" className="text-xs font-medium text-slate-700">
+                {rotation.repeats===0?'Tidak ada pasangan yang berulang dari undian sebelumnya.':rotation.repeats+' pasangan masih sekelompok seperti undian sebelumnya.'}
+                {rotation.repeats>0 && rotation.repeats===rotation.minimum && ' Ini jumlah paling sedikit yang mungkin untuk pembagian ini.'}
+              </p>}
               {/* Group Cards Grid */}
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {grpGenerated.map((g, gIdx) => (

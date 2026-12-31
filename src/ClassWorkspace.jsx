@@ -364,7 +364,7 @@ export default function ClassWorkspace({
             <Suspense fallback={<DashboardSkeleton/>}>
             {toolsClass === classId && (
               <div className={activeTab === 'forum' ? 'contents' : 'hidden'}>
-                <ClassForum key={classId} currentClass={currentClass} currentUser={user} schedules={schedules || []}/>
+                <ClassForum key={classId} semester={term.number} currentClass={currentClass} currentUser={user} schedules={schedules || []}/>
               </div>
             )}
 
