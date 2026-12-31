@@ -1,3 +1,4 @@
+import NotificationCenter from './NotificationCenter';
 import React, { useState } from 'react';
 import { 
   LayoutDashboard, 
@@ -5,7 +6,7 @@ import {
   CheckSquare, 
   Folder, 
   Megaphone, 
-  Dices, Bell, ChartColumn,
+  Dices, ChartColumn,
   Phone, 
   Users, 
   History, 
@@ -24,7 +25,7 @@ export default function ClassTopHeader({
   activeTab,
   currentUser,
   onOpenProfile,
-  onAnnouncements
+  onNotification, tasks, schedules, announcements
 }) {
   const [copiedCode, setCopiedCode] = useState(false);
 
@@ -100,10 +101,9 @@ export default function ClassTopHeader({
         {/* Right Side: Quick Actions & Profile */}
         <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
           
-          <button aria-label="Pengumuman" title="Pengumuman" onClick={onAnnouncements}
-            className="h-11 w-11 flex items-center justify-center rounded-full hover:bg-white text-slate-800">
-            <Bell size={18}/>
-          </button>
+          <NotificationCenter key={JSON.stringify([currentUser.uid,currentClass.id])}
+            user={currentUser} classId={currentClass.id} tasks={tasks} schedules={schedules}
+            announcements={announcements} visit={onNotification}/>
           {/* Today date pill */}
           <div className="hidden md:flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100/80 border border-slate-200/60 text-[11px] font-semibold text-slate-600">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />

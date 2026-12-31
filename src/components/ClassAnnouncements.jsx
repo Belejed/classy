@@ -1,3 +1,4 @@
+import { useNotificationTarget } from './useNotificationTarget';
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { 
@@ -24,6 +25,7 @@ import { isClassBlocked } from '../utils/db';
 import { canManageAnnouncements, canDeleteAnything } from '../utils/permissions';
 
 export default function ClassAnnouncements({
+  notificationTarget,
   currentClass,
   currentUser,
   announcements = [],
@@ -33,6 +35,7 @@ export default function ClassAnnouncements({
 }) {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [selectedAnnouncement, setSelectedAnnouncement] = useState(null);
+  useNotificationTarget(notificationTarget, announcements, setSelectedAnnouncement);
   const [fullscreenPhoto, setFullscreenPhoto] = useState(null);
   const [photoZoom, setPhotoZoom] = useState(1);
 

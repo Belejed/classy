@@ -1,3 +1,4 @@
+import { useNotificationTarget } from './useNotificationTarget';
 import {useConfirmation} from './useConfirmation';
 import Timetable from './Timetable';
 import {conflicts,validTime} from '../utils/scheduleTools';
@@ -136,6 +137,7 @@ const formatDateIndonesian = (dateStr) => {
 };
 
 export default function ClassSchedule({
+  notificationTarget,
   currentClass,
   currentUser,
   schedules = [],
@@ -273,6 +275,7 @@ export default function ClassSchedule({
   };
   
   const [selectedEvent, setSelectedEvent] = useState(null);
+  useNotificationTarget(notificationTarget, schedules, setSelectedEvent);
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingSchedule, setEditingSchedule] = useState(null);
 

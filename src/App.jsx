@@ -1500,6 +1500,7 @@ function ClassWorkspace({
   onLogout
 }) {
   const { classId, tab } = useParams();
+  const notificationTarget = useLocation().state?.notification;
   const navigate = useNavigate();
   const [isTogglingBlock, setIsTogglingBlock] = useState(false);
   const [showSuperadminModal, setShowSuperadminModal] = useState(false);
@@ -1729,7 +1730,10 @@ function ClassWorkspace({
 
         {/* Sticky Top Workspace Header */}
         <ClassTopHeader
-          onAnnouncements={() => navigate(`/class/${currentClass.id}/announcements`)}
+          tasks={tasks} schedules={schedules} announcements={announcements}
+          onNotification={({tab,id}) => navigate(`/class/${currentClass.id}/${tab}`, {
+            state: { notification: { id, tab } }
+          })}
           currentClass={currentClass}
           activeTab={activeTab}
           currentUser={user}
@@ -1803,6 +1807,7 @@ function ClassWorkspace({
 
             {activeTab === 'schedule' && (
               <ClassSchedule
+                notificationTarget={notificationTarget?.tab === activeTab ? notificationTarget : null}
                 currentClass={currentClass}
                 currentUser={user}
                 schedules={schedules}
@@ -1816,6 +1821,7 @@ function ClassWorkspace({
 
             {activeTab === 'tasks' && (
               <ClassTasks
+                notificationTarget={notificationTarget?.tab === activeTab ? notificationTarget : null}
                 currentClass={currentClass}
                 currentUser={user}
                 tasks={tasks}
@@ -1843,6 +1849,7 @@ function ClassWorkspace({
 
             {activeTab === 'announcements' && (
               <ClassAnnouncements
+                notificationTarget={notificationTarget?.tab === activeTab ? notificationTarget : null}
                 currentClass={currentClass}
                 currentUser={user}
                 announcements={announcements}

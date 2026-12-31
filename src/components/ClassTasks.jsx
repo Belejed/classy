@@ -1,3 +1,4 @@
+import { useNotificationTarget } from './useNotificationTarget';
 import SubmissionWizard from './SubmissionWizard';
 import { TimeLeft, PreviewFile, Receipt, ExportReport } from './SubmissionTools';
 import { submissionUrl, isTaskOverdue, isSubmissionLate, isUserMatchingSubmission } from '../utils/taskStatus';
@@ -187,6 +188,7 @@ export const renderLinkifiedText = (text) => {
 };
 
 export default function ClassTasks({
+  notificationTarget,
   currentClass,
   currentUser,
   tasks = [],
@@ -199,6 +201,7 @@ export default function ClassTasks({
 }) {
   const submissionArea = useRef(null);
   const [selectedTask, setSelectedTask] = useState(null);
+  useNotificationTarget(notificationTarget, tasks, setSelectedTask);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [autoRenameEnabled, setAutoRenameEnabled] = useState(true);
   const [managerTab, setManagerTab] = useState('unsubmitted'); // 'unsubmitted' | 'submitted'

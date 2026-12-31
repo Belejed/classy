@@ -1,3 +1,4 @@
+import { useReadItems } from './useReadItems';
 import React, { useMemo, useState } from 'react';
 import { Calendar, ChevronRight, FileText, Megaphone, Pin, Plus, Search, BellRing, Paperclip } from 'lucide-react';
 import { announcementRows, categories } from '../utils/announcementBoard';
@@ -14,19 +15,10 @@ export default function AnnouncementBoard({ items, storageKey, create, open }) {
   const [query,setQuery] = useState('');
   const [category,setCategory] = useState('');
   const [unreadOnly,setUnreadOnly] = useState(false);
-  const [read,setRead] = useState(() => {
-    try { return new Set(JSON.parse(localStorage.getItem(storageKey))); }
-    catch { return new Set(); }
-  });
+  const [read,markRead] = useReadItems(storageKey);
   const rows = useMemo(() => announcementRows(items,read,query,category,unreadOnly),
     [items,read,query,category,unreadOnly]);
   const unread = items.filter(a => !read.has(a.id)).length;
-  function markRead(ids) {
-    const next = new Set([...read,...ids]);
-    setRead(next);
-    try { localStorage.setItem(storageKey, JSON.stringify([...next])); }
-    catch { /* State remains available while the board is mounted. */ }
-  }
   return <section className="space-y-4 text-slate-900">
     <header className="flex items-center justify-between gap-3 flex-wrap">
       <div>
