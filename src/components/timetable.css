@@ -1,5 +1,5 @@
-.tt,.month-cards{font:500 14px/1.4 Outfit,sans-serif;color:#24222d}
-.tt,.month-cards>div{background:#fffdf9;border-radius:24px;padding:18px;min-width:0}
+.tt{font:500 14px/1.4 Outfit,sans-serif;color:#24222d}
+.tt{background:#fffdf9;border-radius:24px;padding:18px;min-width:0}
 .tt-head,.tt-step,.tt-step button{display:flex;gap:6px;align-items:center}
 .tt-head{justify-content:space-between;flex-wrap:wrap;margin-bottom:12px;font-size:13px}
 .tt h3{font-size:20px;letter-spacing:-.5px;font-weight:600}
@@ -33,6 +33,4 @@
 .tt-slot{width:100%;height:44px;color:#a39ab9;font-size:18px}
 .tt-slot:hover,.tt-slot:focus-visible{background:#f0ebfb;border-radius:10px;color:#37265b}
 .tt-card:hover,.tt-due:hover{filter:brightness(.95)}
-.month-cards{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
-@media(max-width:1100px){.month-cards{grid-template-columns:1fr}}
-@media(max-width:640px){.tt,.month-cards>div{padding:12px}.tt h3{font-size:17px}.tt table{min-width:918px}.tt-scroll{max-height:60dvh}}
+@media(max-width:640px){.tt{padding:12px}.tt h3{font-size:17px}.tt table{min-width:918px}.tt-scroll{max-height:60dvh}}

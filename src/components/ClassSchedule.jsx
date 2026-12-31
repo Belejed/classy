@@ -1,27 +1,22 @@
+import AcademicCalendar from './AcademicCalendar';
+import { examSlots } from '../utils/academicCalendar';
 import { useNotificationTarget } from './useNotificationTarget';
 import {useConfirmation} from './useConfirmation';
 import Timetable from './Timetable';
 import {conflicts,validTime} from '../utils/scheduleTools';
 import WeeklyAgenda from './WeeklyAgenda';
-import {localDay} from '../utils/taskStatus';
+import {localDay,isUserMatchingSubmission} from '../utils/taskStatus';
 import { isTaskOverdue } from '../utils/taskStatus';
 import React, { useState, useMemo } from 'react';
 import { 
-  Calendar, 
-  Clock, 
-  MapPin, 
   X, 
   Trash2, 
-  ChevronLeft, 
-  ChevronRight, 
-  User, 
   Edit2, 
   Phone, 
   MessageCircle,
   CheckCircle2,
   AlertTriangle,
   ArrowRight,
-  Check,
   Zap
 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -32,92 +27,7 @@ import { canManageSchedule, canDeleteAnything } from '../utils/permissions';
 
 const DAYS_OF_WEEK = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
 
-const COURSE_PALETTES = [
-  {
-    // 0. Emerald (Mint Green)
-    bg: 'bg-emerald-50/90 hover:bg-emerald-100 text-emerald-950 border-l-4 border-l-emerald-600 border border-emerald-200/90 shadow-2xs',
-    badge: 'bg-emerald-100 text-emerald-800 border border-emerald-200',
-    dot: 'bg-emerald-600'
-  },
-  {
-    // 1. Violet (Purple)
-    bg: 'bg-violet-50/90 hover:bg-violet-100 text-violet-950 border-l-4 border-l-violet-600 border border-violet-200/90 shadow-2xs',
-    badge: 'bg-violet-100 text-violet-800 border border-violet-200',
-    dot: 'bg-violet-600'
-  },
-  {
-    // 2. Amber (Warm Amber / Gold)
-    bg: 'bg-amber-50/90 hover:bg-amber-100 text-amber-950 border-l-4 border-l-amber-600 border border-amber-200/90 shadow-2xs',
-    badge: 'bg-amber-100 text-amber-800 border border-amber-200',
-    dot: 'bg-amber-600'
-  },
-  {
-    // 3. Sky (Cyan / Light Blue)
-    bg: 'bg-sky-50/90 hover:bg-sky-100 text-sky-950 border-l-4 border-l-sky-600 border border-sky-200/90 shadow-2xs',
-    badge: 'bg-sky-100 text-sky-800 border border-sky-200',
-    dot: 'bg-sky-600'
-  },
-  {
-    // 4. Rose (Coral Pink)
-    bg: 'bg-rose-50/90 hover:bg-rose-100 text-rose-950 border-l-4 border-l-rose-600 border border-rose-200/90 shadow-2xs',
-    badge: 'bg-rose-100 text-rose-800 border border-rose-200',
-    dot: 'bg-rose-600'
-  },
-  {
-    // 5. Orange (Terracotta / Warm Orange)
-    bg: 'bg-orange-50/90 hover:bg-orange-100 text-orange-950 border-l-4 border-l-orange-600 border border-orange-200/90 shadow-2xs',
-    badge: 'bg-orange-100 text-orange-800 border border-orange-200',
-    dot: 'bg-orange-600'
-  },
-  {
-    // 6. Teal (Aqua Teal)
-    bg: 'bg-teal-50/90 hover:bg-teal-100 text-teal-950 border-l-4 border-l-teal-600 border border-teal-200/90 shadow-2xs',
-    badge: 'bg-teal-100 text-teal-800 border border-teal-200',
-    dot: 'bg-teal-600'
-  },
-  {
-    // 7. Indigo (Royal Indigo)
-    bg: 'bg-indigo-50/90 hover:bg-indigo-100 text-indigo-950 border-l-4 border-l-indigo-600 border border-indigo-200/90 shadow-2xs',
-    badge: 'bg-indigo-100 text-indigo-800 border border-indigo-200',
-    dot: 'bg-indigo-600'
-  },
-  {
-    // 8. Fuchsia (Bright Fuchsia)
-    bg: 'bg-fuchsia-50/90 hover:bg-fuchsia-100 text-fuchsia-950 border-l-4 border-l-fuchsia-600 border border-fuchsia-200/90 shadow-2xs',
-    badge: 'bg-fuchsia-100 text-fuchsia-800 border border-fuchsia-200',
-    dot: 'bg-fuchsia-600'
-  },
-  {
-    // 9. Blue (Classic Blue)
-    bg: 'bg-blue-50/90 hover:bg-blue-100 text-blue-950 border-l-4 border-l-blue-600 border border-blue-200/90 shadow-2xs',
-    badge: 'bg-blue-100 text-blue-800 border border-blue-200',
-    dot: 'bg-blue-600'
-  }
-];
-
-
-const hasUserSubmitted = (task, user) => {
-  if (!task?.submissions || !Array.isArray(task.submissions)) return false;
-  const uid = user?.uid || user?.id;
-  const email = (user?.email || '').toLowerCase().trim();
-  const name = (user?.displayName || '').toLowerCase().trim();
-
-  return task.submissions.some(s => {
-    if (uid && s.userId === uid) return true;
-    if (email && ((s.userEmail && s.userEmail.toLowerCase().trim() === email) || (s.email && s.email.toLowerCase().trim() === email))) return true;
-    if (name && s.userName && s.userName.toLowerCase().trim() === name) return true;
-
-    if (Array.isArray(s.groupMembers)) {
-      return s.groupMembers.some(m => {
-        const mUid = m.userId || m.uid || m.id;
-        const mEmail = (m.userEmail || m.email || '').toLowerCase().trim();
-        const mName = (m.userName || m.name || '').toLowerCase().trim();
-        return (uid && mUid === uid) || (email && mEmail === email) || (name && mName === name);
-      });
-    }
-    return false;
-  });
-};
+const hasUserSubmitted = (task,user) => task.submissions?.some(s=>isUserMatchingSubmission(s,user));
 
 const MONTH_NAMES_ID = [
   'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -149,131 +59,17 @@ export default function ClassSchedule({
 }) {
   const [ask,confirmation] = useConfirmation();
   // Calendar View State
-  const [calendarDate, setCalendarDate] = useState(() => new Date());
-  const [selectedCalendarDateStr, setSelectedCalendarDateStr] = useState(() => {
-    const today = new Date();
-    const y = today.getFullYear();
-    const m = String(today.getMonth() + 1).padStart(2, '0');
-    const d = String(today.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
-  });
-  const [calendarFilter, setCalendarFilter] = useState('all'); // 'all' | 'tasks' | 'classes'
+  const [selectedCalendarDateStr, setSelectedCalendarDateStr] = useState(() => localDay());
+  const exams = useMemo(()=>examSlots(currentClass?.uts?.examSchedule),[currentClass?.uts?.examSchedule]);
   const [selectedTaskDetail, setSelectedTaskDetail] = useState(null);
   // In-app Delete Confirmation Modal
   const [eventToDelete, setEventToDelete] = useState(null);
   const [isDeletingEvent, setIsDeletingEvent] = useState(false);
 
-  const calYear = calendarDate.getFullYear();
-  const calMonth = calendarDate.getMonth(); // 0-indexed
-
-  const handlePrevMonth = () => {
-    selectDate(localDay(new Date(calYear, calMonth - 1, 1)));
-  };
-  const handleNextMonth = () => {
-    selectDate(localDay(new Date(calYear, calMonth + 1, 1)));
-  };
-  const handleGoToday = () => {
-    const today = new Date();
-    setCalendarDate(today);
-    const y = today.getFullYear();
-    const m = String(today.getMonth() + 1).padStart(2, '0');
-    const d = String(today.getDate()).padStart(2, '0');
-    setSelectedCalendarDateStr(`${y}-${m}-${d}`);
-  };
-
-  const calendarGrid = useMemo(() => {
-    const firstDayIndex = new Date(calYear, calMonth, 1).getDay();
-    const startOffset = (firstDayIndex + 6) % 7; // 0 for Monday, 6 for Sunday
-
-    const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
-    const daysInPrevMonth = new Date(calYear, calMonth, 0).getDate();
-
-    const todayObj = new Date();
-    const todayStr = `${todayObj.getFullYear()}-${String(todayObj.getMonth() + 1).padStart(2, '0')}-${String(todayObj.getDate()).padStart(2, '0')}`;
-
-    const cells = [];
-
-    // 1. Prev month trailing days
-    for (let i = startOffset - 1; i >= 0; i--) {
-      const dayNum = daysInPrevMonth - i;
-      const prevDate = new Date(calYear, calMonth - 1, dayNum);
-      const dateStr = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
-      const dayName = DAYS_OF_WEEK[(prevDate.getDay() + 6) % 7];
-      cells.push({
-        dateNum: dayNum,
-        dateStr,
-        dayName,
-        isCurrentMonth: false,
-        isToday: dateStr === todayStr
-      });
-    }
-
-    // 2. Current month days
-    for (let day = 1; day <= daysInMonth; day++) {
-      const dateStr = `${calYear}-${String(calMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-      const dayIndex = (new Date(calYear, calMonth, day).getDay() + 6) % 7;
-      const dayName = DAYS_OF_WEEK[dayIndex];
-      cells.push({
-        dateNum: day,
-        dateStr,
-        dayName,
-        isCurrentMonth: true,
-        isToday: dateStr === todayStr
-      });
-    }
-
-    // 3. Next month leading days (to fill 35 or 42 grid slots)
-    const targetLength = cells.length > 35 ? 42 : 35;
-    let nextDay = 1;
-    while (cells.length < targetLength) {
-      const nextDate = new Date(calYear, calMonth + 1, nextDay);
-      const dateStr = `${nextDate.getFullYear()}-${String(nextDate.getMonth() + 1).padStart(2, '0')}-${String(nextDay).padStart(2, '0')}`;
-      const dayName = DAYS_OF_WEEK[(nextDate.getDay() + 6) % 7];
-      cells.push({
-        dateNum: nextDay,
-        dateStr,
-        dayName,
-        isCurrentMonth: false,
-        isToday: dateStr === todayStr
-      });
-      nextDay++;
-    }
-
-    return cells;
-  }, [calYear, calMonth]);
-
-  const selectedDateTasks = useMemo(() => {
-    return (tasks || []).filter(t => t.dueDate === selectedCalendarDateStr);
-  }, [tasks, selectedCalendarDateStr]);
-
-  const selectedDateDayName = useMemo(() => {
-    if (!selectedCalendarDateStr) return 'Senin';
-    try {
-      const [y, m, d] = selectedCalendarDateStr.split('-').map(Number);
-      const date = new Date(y, m - 1, d);
-      return DAYS_OF_WEEK[(date.getDay() + 6) % 7];
-    } catch {
-      return 'Senin';
-    }
-  }, [selectedCalendarDateStr]);
-
-  const selectedDateClasses = useMemo(() => {
-    return (schedules || []).filter(s => {
-      if (s.isTemporary && s.temporaryDate) {
-        return s.temporaryDate === selectedCalendarDateStr;
-      }
-      return s.day === selectedDateDayName && !s.temporaryDate;
-    });
-  }, [schedules, selectedCalendarDateStr, selectedDateDayName]);
-
-  // Current Day & Time calculation
-  const selectedDay = selectedDateDayName;
+  const selectedDay = DAYS_OF_WEEK[(new Date(selectedCalendarDateStr+'T12:00:00').getDay()+6)%7];
   const [view,setView] = useState('Agenda');
-  const selectDate = id => {
-    setCalendarDate(new Date(id+'T12:00:00'));
-    setSelectedCalendarDateStr(id);
-  };
-  
+  const selectDate = setSelectedCalendarDateStr;
+
   const [selectedEvent, setSelectedEvent] = useState(null);
   useNotificationTarget(notificationTarget, schedules, setSelectedEvent);
   const [showAddModal, setShowAddModal] = useState(false);
@@ -304,66 +100,9 @@ export default function ClassSchedule({
   const [temporaryReason, setTemporaryReason] = useState('');
 
   const role = currentClass?.userRole;
-  const isOwner = currentClass?.ownerId === currentUser?.uid;
+  const isOwner = !!currentUser?.uid && currentClass?.ownerId === currentUser?.uid;
   const isManager = canManageSchedule(role, isOwner);
   const canDeleteSchedule = canDeleteAnything(role, isOwner);
-
-  const getEventTypeStyles = (evt) => {
-    const type = typeof evt === 'string' ? evt : evt?.type;
-    const title = typeof evt === 'object' ? (evt.title || evt.course || evt.subject || evt.code || '') : '';
-    const code = typeof evt === 'object' ? (evt.code || '') : '';
-
-    if (type === 'deadline') {
-      return {
-        bg: 'bg-rose-50 hover:bg-rose-100/90 text-rose-950 border-l-4 border-l-rose-600 border border-rose-200 shadow-2xs',
-        badge: 'bg-rose-200/80 text-rose-900',
-        dot: 'bg-rose-600'
-      };
-    }
-    if (type === 'assignment') {
-      return {
-        bg: 'bg-amber-50 hover:bg-amber-100/90 text-amber-950 border-l-4 border-l-amber-600 border border-amber-200 shadow-2xs',
-        badge: 'bg-amber-200/80 text-amber-900',
-        dot: 'bg-amber-600'
-      };
-    }
-
-    // Direct distinctive color assignment per course
-    const lower = (title + ' ' + code).toLowerCase();
-    if (lower.includes('manajemen') || lower.includes('b10pra11')) {
-      return COURSE_PALETTES[0]; // Emerald
-    }
-    if (lower.includes('inovasi') || lower.includes('bisnis') || lower.includes('b10pbi11')) {
-      return COURSE_PALETTES[7]; // Indigo
-    }
-    if (lower.includes('akuntansi') || lower.includes('b10pak11')) {
-      return COURSE_PALETTES[2]; // Amber
-    }
-    if (lower.includes('transportasi') || lower.includes('b10ptr11')) {
-      return COURSE_PALETTES[3]; // Sky
-    }
-    if (lower.includes('logistik') || lower.includes('b10plo11')) {
-      return COURSE_PALETTES[5]; // Orange
-    }
-    if (lower.includes('matematika') || lower.includes('b10mte11')) {
-      return COURSE_PALETTES[1]; // Violet
-    }
-    if (lower.includes('mikro') || lower.includes('b10emi11')) {
-      return COURSE_PALETTES[6]; // Teal
-    }
-    if (lower.includes('pancasila') || lower.includes('b10ppa11')) {
-      return COURSE_PALETTES[4]; // Rose
-    }
-
-    // Deterministic hash fallback for any other course
-    let hash = 0;
-    const str = title || code || type || 'class';
-    for (let i = 0; i < str.length; i++) {
-      hash = ((hash << 5) - hash) + str.charCodeAt(i) * (i + 1);
-      hash |= 0;
-    }
-    return COURSE_PALETTES[Math.abs(hash) % COURSE_PALETTES.length];
-  };
 
   const handleStartEdit = (schedule) => {
     setEditingSchedule(schedule);
@@ -409,7 +148,7 @@ export default function ClassSchedule({
     setEventLecturerPhone('');
     setEventDesc('');
     setIsTemporary(Boolean(isTempOverride));
-    setTemporaryType(isTempOverride ? 'Kuliah Pengganti' : 'Kuliah Pengganti');
+    setTemporaryType('Kuliah Pengganti');
     setTemporaryScope('specific_date');
     setTemporaryDate(defaultDate);
     setTemporaryReason('');
@@ -433,7 +172,7 @@ export default function ClassSchedule({
     day:eventDay, startTime:eventStartTime, endTime:eventEndTime,
     temporaryDate:isTemporary && temporaryScope==='specific_date' ? temporaryDate : null
   };
-  const collisions = showAddModal ? conflicts(schedules || [],draftSlot,editingSchedule?.id) : [];
+  const collisions = showAddModal ? conflicts([...(schedules || []),...exams],draftSlot,editingSchedule?.id) : [];
 
   const handleFormSubmit = async (e) => {
     e.preventDefault();
@@ -468,6 +207,7 @@ export default function ClassSchedule({
         await onAddSchedule(schedulePayload);
         toast.success(isTemporary ? 'Jadwal sementara berhasil ditambahkan!' : 'Jadwal berhasil ditambahkan!');
       }
+      if (schedulePayload.temporaryDate) selectDate(schedulePayload.temporaryDate);
       setShowAddModal(false);
       setEditingSchedule(null);
       setEventTitle('');
@@ -505,13 +245,13 @@ export default function ClassSchedule({
     <div className="space-y-3 font-sans">
       
       <div className="flex justify-between items-center flex-wrap gap-2">
-        <h2 className="text-xl font-bold text-slate-900">Jadwal kuliah</h2>
+        <h2 className="text-xl font-bold text-slate-900">{view==='Kalender'?'Kalender akademik':'Jadwal kuliah'}</h2>
         <div className="wa-filter">
           {['Agenda','Tabel','Kalender'].map(v=><button key={v} aria-pressed={view===v} onClick={()=>setView(v)}>{v}</button>)}
         </div>
       </div>
       {view==='Agenda' ? <WeeklyAgenda uid={currentUser.uid} classId={currentClass.id} day={selectedCalendarDateStr}
-        select={date=>{setSelectedCalendarDateStr(localDay(date));setCalendarDate(date);}}
+        select={date=>selectDate(localDay(date))}
         schedules={schedules || []} tasks={tasks || []}
         openTask={setSelectedTaskDetail} openEvent={setSelectedEvent}
         submitted={task=>hasUserSubmitted(task,currentUser)}
@@ -527,359 +267,19 @@ export default function ClassSchedule({
           handleOpenAdd(w.day,String(hour).padStart(2,'0')+':00',hour>=22?'23:59':String(hour+2).padStart(2,'0')+':00');
           setTemporaryDate(w.id);
         } : null}
-      /> : <>
-        {isManager && <div className="tt-step">
-          <button onClick={()=>handleOpenAdd(selectedDay,undefined,undefined,false)}>+ Reguler</button>
-          <button onClick={()=>handleOpenAdd(selectedDay,undefined,undefined,true)}>+ Sementara</button>
-        </div>}
-        <div className="month-cards">
-          {/* Card 1: Compact Mini-Calendar Widget */}
-          <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 shadow-2xs space-y-3.5">
-            {/* Header: Month & Year Navigator */}
-            <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#F1F5F9]">
-              <div className="flex items-center gap-1.5">
-                <div className="flex items-center rounded-xl border border-[#CBD5E1] bg-slate-50 p-0.5">
-                  <button
-                    onClick={handlePrevMonth}
-                    className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-[#475569] hover:text-[#0F172A] hover:bg-white transition-colors cursor-pointer"
-                    title="Bulan Sebelumnya"
-                  >
-                    <ChevronLeft size={16} />
-                  </button>
-                  <button
-                    onClick={handleNextMonth}
-                    className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-[#475569] hover:text-[#0F172A] hover:bg-white transition-colors cursor-pointer"
-                    title="Bulan Berikutnya"
-                  >
-                    <ChevronRight size={16} />
-                  </button>
-                </div>
-                <h4 className="font-bold text-sm text-[#0F172A]">
-                  {MONTH_NAMES_ID[calMonth]} {calYear}
-                </h4>
-              </div>
-
-              <button
-                onClick={handleGoToday}
-                className="px-3 py-1.5 min-h-[36px] flex items-center justify-center rounded-xl text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 text-[#0F172A] border border-slate-200 transition-colors cursor-pointer active:scale-95"
-              >
-                Hari Ini
-              </button>
-            </div>
-
-            {/* Filter Pills */}
-            <div className="flex items-center p-1 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-xs gap-1">
-              <button
-                onClick={() => setCalendarFilter('all')}
-                className={`flex-1 py-1.5 min-h-[34px] rounded-lg font-semibold transition-colors cursor-pointer text-center text-[11px] flex items-center justify-center ${
-                  calendarFilter === 'all' ? 'bg-[#0F172A] text-white shadow-2xs' : 'text-[#64748B] hover:text-[#0F172A]'
-                }`}
-              >
-                Semua
-              </button>
-              <button
-                onClick={() => setCalendarFilter('tasks')}
-                className={`flex-1 py-1.5 min-h-[34px] rounded-lg font-semibold transition-colors cursor-pointer text-center text-[11px] flex items-center justify-center gap-1 ${
-                  calendarFilter === 'tasks' ? 'bg-rose-600 text-white shadow-2xs' : 'text-rose-700 hover:bg-rose-50'
-                }`}
-              >
-                <span>📝 Tugas</span>
-                <span className="text-[10px] px-1 rounded-full bg-rose-100 text-rose-800 font-bold">
-                  {(tasks || []).length}
-                </span>
-              </button>
-              <button
-                onClick={() => setCalendarFilter('classes')}
-                className={`flex-1 py-1.5 min-h-[34px] rounded-lg font-semibold transition-colors cursor-pointer text-center text-[11px] flex items-center justify-center gap-1 ${
-                  calendarFilter === 'classes' ? 'bg-indigo-600 text-white shadow-2xs' : 'text-indigo-700 hover:bg-indigo-50'
-                }`}
-              >
-                <span>📚 Kuliah</span>
-                <span className="text-[10px] px-1 rounded-full bg-indigo-100 text-indigo-800 font-bold">
-                  {(schedules || []).length}
-                </span>
-              </button>
-            </div>
-
-            {/* Mini Calendar Month Grid */}
-            <div className="space-y-1">
-              {/* 7 Days Header */}
-              <div className="grid grid-cols-7 text-center">
-                {DAYS_OF_WEEK.map((dayName) => (
-                  <div key={dayName} className="py-1 text-[11px] font-bold text-[#64748B]">
-                    {dayName.slice(0, 3)}
-                  </div>
-                ))}
-              </div>
-
-              {/* Grid of Days (Compact aspect-square cells) */}
-              <div className="grid grid-cols-7 gap-1">
-                {calendarGrid.map((cell, idx) => {
-                  const cellTasks = (tasks || []).filter(t => t.dueDate === cell.dateStr);
-                  const cellClasses = (schedules || []).filter(s => {
-                    if (s.isTemporary && s.temporaryDate) {
-                      return s.temporaryDate === cell.dateStr;
-                    }
-                    return s.day === cell.dayName && !s.temporaryDate;
-                  });
-
-                  const hasTasks = cellTasks.length > 0 && (calendarFilter === 'all' || calendarFilter === 'tasks');
-                  const hasClasses = cellClasses.length > 0 && (calendarFilter === 'all' || calendarFilter === 'classes');
-                  const hasTempClasses = cellClasses.some(s => s.isTemporary);
-                  const isSelected = cell.dateStr === selectedCalendarDateStr;
-
-                  return (
-                    <button
-                      key={cell.dateStr + '_' + idx}
-                      type="button"
-                      onClick={() => selectDate(cell.dateStr)}
-                      className={`aspect-square w-full rounded-xl flex flex-col items-center justify-center relative transition-all cursor-pointer text-xs font-semibold ${
-                        isSelected
-                          ? 'bg-[#0F172A] text-white shadow-xs font-bold ring-2 ring-[#0F172A]/30 scale-[1.03] z-10'
-                          : cell.isToday
-                          ? 'bg-sky-50 text-sky-700 font-bold border border-sky-300'
-                          : cell.isCurrentMonth
-                          ? 'text-[#1E293B] hover:bg-slate-100'
-                          : 'text-[#CBD5E1] hover:bg-slate-50'
-                      }`}
-                      title={`${cell.dayName}, ${cell.dateStr}${cellTasks.length ? ` (${cellTasks.length} tugas)` : ''}${cellClasses.length ? ` (${cellClasses.length} perkuliahan)` : ''}`}
-                    >
-                      <span className="leading-none">{cell.dateNum}</span>
-                      
-                      {/* Colored Indicator Dots */}
-                      <div className="flex items-center gap-0.5 h-1.5 mt-1">
-                        {hasTasks && (
-                          <span
-                            className={`w-1.5 h-1.5 rounded-full ${
-                              isSelected ? 'bg-rose-400' : 'bg-rose-500'
-                            }`}
-                          />
-                        )}
-                        {hasTempClasses ? (
-                          <span
-                            className={`w-1.5 h-1.5 rounded-full ${
-                              isSelected ? 'bg-amber-300' : 'bg-amber-500'
-                            }`}
-                            title="Ada Jadwal Sementara"
-                          />
-                        ) : hasClasses ? (
-                          <span
-                            className={`w-1.5 h-1.5 rounded-full ${
-                              isSelected ? 'bg-indigo-300' : 'bg-indigo-500'
-                            }`}
-                          />
-                        ) : null}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Bottom Legend */}
-            <div className="pt-2.5 border-t border-[#F1F5F9] flex flex-wrap items-center justify-between text-[11px] text-[#64748B] gap-2">
-              <div className="flex items-center gap-2.5 flex-wrap">
-                <span className="flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-rose-500 inline-block" />
-                  <span>Tugas</span>
-                </span>
-                <span className="flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-indigo-500 inline-block" />
-                  <span>Kuliah</span>
-                </span>
-                <span className="flex items-center gap-1 font-semibold text-amber-800">
-                  <span className="w-2 h-2 rounded-full bg-amber-500 inline-block" />
-                  <span>Sementara</span>
-                </span>
-              </div>
-              <span className="text-[10px] text-[#94A3B8]">Pilih tanggal</span>
-            </div>
-          </div>
-
-          {/* Card 2: Selected Date Agenda Details */}
-          <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 shadow-2xs space-y-3">
-            {/* Header */}
-            <div className="pb-2.5 border-b border-[#F1F5F9] space-y-1.5">
-              {/* Top Row: Tag Label & Badges */}
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[9px] font-extrabold uppercase tracking-wider text-[#94A3B8] px-1.5 py-0.5 rounded bg-slate-100 shrink-0">
-                  Agenda Terpilih
-                </span>
-                <div className="flex items-center gap-1.5 text-[10px] shrink-0">
-                  <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 font-bold border border-rose-200 whitespace-nowrap shrink-0 inline-flex items-center gap-1">
-                    {selectedDateTasks.length} Tugas
-                  </span>
-                  <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-bold border border-indigo-200 whitespace-nowrap shrink-0 inline-flex items-center gap-1">
-                    {selectedDateClasses.length} Kuliah
-                  </span>
-                </div>
-              </div>
-
-              {/* Full-width Date Title: Never truncated */}
-              <h4 className="font-bold text-xs sm:text-sm text-[#0F172A] flex items-center gap-1.5 leading-snug">
-                <Calendar size={13} className="text-[#0F172A] shrink-0" />
-                <span>{formatDateIndonesian(selectedCalendarDateStr)}</span>
-              </h4>
-            </div>
-
-            {/* Scrollable list of tasks and classes for selected date */}
-            <div className="space-y-3 max-h-[380px] overflow-y-auto custom-scrollbar pr-1">
-              {/* Tenggat Tugas */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <h5 className="font-bold text-[11px] uppercase tracking-wider text-rose-700 flex items-center gap-1">
-                    <span>📝 Tenggat Tugas</span>
-                    <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-rose-100 font-bold">
-                      {selectedDateTasks.length}
-                    </span>
-                  </h5>
-                </div>
-
-                {selectedDateTasks.length === 0 ? (
-                  <div className="p-3 rounded-xl border border-dashed border-[#CBD5E1] text-center bg-[#F8FAFC]">
-                    <p className="text-[11px] font-medium text-[#64748B]">Tidak ada tugas jatuh tempo</p>
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    {selectedDateTasks.map((t) => {
-                      const isOverdue = isTaskOverdue(t.dueDate, t.dueTime);
-                      const isSubmitted = hasUserSubmitted(t, currentUser);
-
-                      return (
-                        <div
-                          key={t.id}
-                          onClick={() => setSelectedTaskDetail(t)}
-                          className={`p-2.5 rounded-xl border transition-all space-y-1.5 cursor-pointer hover:shadow-2xs ${
-                            isSubmitted
-                              ? 'bg-emerald-50/40 border-emerald-200'
-                              : isOverdue
-                              ? 'bg-rose-50/40 border-rose-300'
-                              : 'bg-amber-50/40 border-amber-200'
-                          }`}
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              {t.course && (
-                                <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-white border border-[#CBD5E1] text-[#475569] truncate inline-block">
-                                  {t.course}
-                                </span>
-                              )}
-                              <h6 className="font-bold text-xs text-[#0F172A] mt-0.5 line-clamp-2 leading-snug">{t.title}</h6>
-                            </div>
-
-                            <div className="shrink-0">
-                              {isSubmitted ? (
-                                <span className="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 flex items-center gap-0.5">
-                                  <Check size={9} />
-                                  <span>Sudah</span>
-                                </span>
-                              ) : isOverdue ? (
-                                <span className="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-rose-100 text-rose-800 border border-rose-200 flex items-center gap-0.5">
-                                  <AlertTriangle size={9} />
-                                  <span>Terlewat</span>
-                                </span>
-                              ) : (
-                                <span className="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
-                                  Belum
-                                </span>
-                              )}
-                            </div>
-                          </div>
-
-                          <div className="flex items-center justify-between text-[11px] text-[#64748B] pt-0.5">
-                            <span className="flex items-center gap-1 font-mono">
-                              <Clock size={11} className="text-[#94A3B8]" />
-                              <span>{t.dueTime || '23:59'} WIB</span>
-                            </span>
-
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                if (onNavigateToTask) {
-                                  onNavigateToTask(t.id);
-                                }
-                              }}
-                              className="px-2 py-0.5 rounded-lg bg-[#0F172A] text-white text-[10px] font-semibold hover:bg-[#1E293B] flex items-center gap-1 transition-colors cursor-pointer"
-                            >
-                              <span>Buka</span>
-                              <ArrowRight size={10} />
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {/* Jadwal Kuliah */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <h5 className="font-bold text-[11px] uppercase tracking-wider text-indigo-700 flex items-center gap-1">
-                    <span>📚 Jadwal Kuliah ({selectedDateDayName})</span>
-                    <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-indigo-100 font-bold">
-                      {selectedDateClasses.length}
-                    </span>
-                  </h5>
-                </div>
-
-                {selectedDateClasses.length === 0 ? (
-                  <div className="p-3 rounded-xl border border-dashed border-[#CBD5E1] text-center bg-[#F8FAFC]">
-                    <p className="text-[11px] font-medium text-[#64748B]">Tidak ada jadwal perkuliahan</p>
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    {selectedDateClasses
-                      .sort((a, b) => (a.startTime || '00:00').localeCompare(b.startTime || '00:00'))
-                      .map((cls) => {
-                        const styles = getEventTypeStyles(cls);
-                        return (
-                          <div
-                            key={cls.id}
-                            onClick={() => setSelectedEvent(cls)}
-                            className={`p-2.5 rounded-xl border transition-all space-y-1.5 cursor-pointer hover:shadow-2xs ${styles.bg} ${cls.isTemporary ? 'ring-2 ring-amber-400/80 border-dashed' : ''}`}
-                          >
-                            <div className="flex items-center justify-between gap-1.5 flex-wrap">
-                              <span className="font-mono text-[11px] font-bold px-1.5 py-0.2 rounded bg-white border border-[#CBD5E1]">
-                                {cls.startTime} – {cls.endTime}
-                              </span>
-                              <div className="flex items-center gap-1">
-                                {cls.isTemporary && (
-                                  <span className="text-[9px] font-extrabold px-1.5 py-0.2 rounded bg-amber-500 text-white shadow-2xs inline-flex items-center gap-0.5">
-                                    ⚡ {cls.temporaryType || 'Sementara'}
-                                  </span>
-                                )}
-                                <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded uppercase ${styles.badge}`}>
-                                  {cls.code || cls.type}
-                                </span>
-                              </div>
-                            </div>
-
-                            <h6 className="font-bold text-xs text-[#0F172A] leading-snug">{cls.title || cls.course}</h6>
-
-                            {cls.isTemporary && cls.temporaryReason && (
-                              <p className="text-[10px] text-amber-900 bg-amber-100/80 px-1.5 py-0.5 rounded border border-amber-200 line-clamp-2">
-                                <span className="font-bold">Ket:</span> {cls.temporaryReason}
-                              </p>
-                            )}
-
-                            <div className="flex items-center gap-2.5 text-[10px] opacity-85">
-                              {cls.room && <span className="flex items-center gap-1"><MapPin size={10} /> {cls.room}</span>}
-                              {cls.lecturer && <span className="flex items-center gap-1 truncate"><User size={10} /> {cls.lecturer.split(',')[0]}</span>}
-                            </div>
-                          </div>
-                        );
-                      })}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-        </div>
-
-      </>}
+      /> : <AcademicCalendar
+        day={selectedCalendarDateStr} select={selectDate}
+        tasks={tasks || []} schedules={schedules || []} exams={exams} user={currentUser}
+        openEvent={setSelectedEvent} openTask={setSelectedTaskDetail}
+        add={isManager ? kind=>{
+          handleOpenAdd(selectedDay,undefined,undefined,kind!=='regular');
+          if (kind==='exam' || kind==='activity') {
+            setEventType(kind==='exam'?'deadline':'other');
+            setTemporaryType(kind==='exam'?'Jadwal Ujian / Kuis':'Lainnya');
+            setEventLecturer('');
+          }
+        } : null}
+      />}
       {/* MODAL 1: EVENT DETAIL MODAL */}
       {selectedEvent && (() => {
         const selectedLecturerInfo = parseLecturerInfo(selectedEvent.lecturer, selectedEvent.description, selectedEvent.lecturerPhone);
@@ -1139,7 +539,7 @@ export default function ClassSchedule({
             <div className="flex items-center justify-between pb-2 border-b border-[#F1F5F9]">
               <div>
                 <h3 className="font-bold text-base text-[#0F172A]">
-                  {editingSchedule ? 'Edit Jadwal Kuliah' : 'Tambah Jadwal Kuliah'}
+                  {editingSchedule ? 'Edit' : 'Tambah'} {eventType==='deadline'?'ujian':eventType==='other'?'kegiatan':'jadwal kuliah'}
                 </h3>
                 {editingSchedule && (
                   <p className="text-[11px] text-[#64748B]">Perbarui informasi slot mata kuliah atau agenda</p>
@@ -1203,7 +603,11 @@ export default function ClassSchedule({
                         <label className="text-[11px] font-semibold text-slate-700">Tipe Perubahan</label>
                         <select
                           value={temporaryType}
-                          onChange={(e) => setTemporaryType(e.target.value)}
+                          onChange={e=>{
+                            const value=e.target.value;
+                            setTemporaryType(value);
+                            setEventType(value==='Jadwal Ujian / Kuis'?'deadline':value==='Lainnya'?'other':'class');
+                          }}
                           className="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white text-xs text-slate-800 focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 shadow-2xs cursor-pointer"
                         >
                           <option value="Kuliah Pengganti">Kuliah Pengganti</option>
@@ -1262,7 +666,13 @@ export default function ClassSchedule({
                   <label className="text-xs font-semibold text-[#334155]">Tipe Agenda</label>
                   <select
                     value={eventType}
-                    onChange={(e) => setEventType(e.target.value)}
+                    onChange={e=>{
+                      const value=e.target.value;
+                      setEventType(value);
+                      if (value==='deadline') setTemporaryType('Jadwal Ujian / Kuis');
+                      else if (value==='other') setTemporaryType('Lainnya');
+                      else if (['Jadwal Ujian / Kuis','Lainnya'].includes(temporaryType)) setTemporaryType('Jadwal Sementara');
+                    }}
                     className="w-full px-3.5 py-2 rounded-xl border border-[#CBD5E1] text-xs text-[#0F172A] bg-white focus:outline-none focus:border-[#0F172A] focus:ring-2 focus:ring-[#0F172A]/10 shadow-2xs transition-all cursor-pointer"
                   >
                     <option value="class">Kuliah (Class)</option>
@@ -1276,6 +686,7 @@ export default function ClassSchedule({
                   <label className="text-xs font-semibold text-[#334155]">Hari</label>
                   <select
                     value={eventDay}
+                    disabled={isTemporary && temporaryScope==='specific_date'}
                     onChange={(e) => setEventDay(e.target.value)}
                     className="w-full px-3.5 py-2 rounded-xl border border-[#CBD5E1] text-xs text-[#0F172A] bg-white focus:outline-none focus:border-[#0F172A] focus:ring-2 focus:ring-[#0F172A]/10 shadow-2xs transition-all cursor-pointer"
                   >
