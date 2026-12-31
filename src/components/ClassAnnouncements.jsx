@@ -1,17 +1,12 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { 
-  Megaphone, 
-  Plus, 
   X, 
-  Calendar, 
-  AlertCircle, 
   Paperclip, 
   Trash2,
   Share2,
   Mail,
   Image as ImageIcon,
-  Check,
   Maximize2,
   ZoomIn,
   ZoomOut,
@@ -21,7 +16,10 @@ import {
 import toast from 'react-hot-toast';
 import ModalPortal from './ModalPortal';
 import ConfirmModal from './ConfirmModal';
-import EmptyState from './EmptyState';
+import AnnouncementBoard from './AnnouncementBoard';
+import AnnouncementWizard from './AnnouncementWizard';
+import { categories } from '../utils/announcementBoard';
+import { useConfirmation } from './useConfirmation';
 import { isClassBlocked } from '../utils/db';
 import { canManageAnnouncements, canDeleteAnything } from '../utils/permissions';
 
@@ -30,6 +28,7 @@ export default function ClassAnnouncements({
   currentUser,
   announcements = [],
   onCreateAnnouncement,
+  onPinAnnouncement,
   onDeleteAnnouncement
 }) {
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -41,16 +40,9 @@ export default function ClassAnnouncements({
   const [announcementToDelete, setAnnouncementToDelete] = useState(null);
   const [isDeletingAnnouncement, setIsDeletingAnnouncement] = useState(false);
 
-  // Form State
-  const [title, setTitle] = useState('');
-  const [message, setMessage] = useState('');
-  const [type, setType] = useState('general'); // 'general' | 'assignment' | 'schedule' | 'important'
-  const [selectedPhoto, setSelectedPhoto] = useState(null);
-  const [photoPreview, setPhotoPreview] = useState(null);
-  const [sendEmailNotification, setSendEmailNotification] = useState(true);
-  const [isPublishing, setIsPublishing] = useState(false);
+  const [pinning,setPinning] = useState(false);
+  const [ask,confirmation] = useConfirmation();
   const [isSendingEmail, setIsSendingEmail] = useState(false);
-  const fileInputRef = useRef(null);
 
   // Escape listener for fullscreen photo lightbox
   useEffect(() => {
@@ -65,70 +57,26 @@ export default function ClassAnnouncements({
   }, [fullscreenPhoto]);
 
   const role = currentClass?.userRole;
-  const isOwner = currentClass?.ownerId === currentUser?.uid;
+  const isOwner = !!currentUser?.uid && currentClass?.ownerId === currentUser.uid;
   const isManager = canManageAnnouncements(role, isOwner);
   const canDeleteAnnouncement = canDeleteAnything(role, isOwner);
 
-  const handlePhotoSelect = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      toast.error('Hanya file foto/gambar yang diperbolehkan');
-      return;
-    }
-    if (file.size > 6 * 1024 * 1024) {
-      toast.error('Ukuran foto maksimal 6 MB');
-      return;
-    }
-    setSelectedPhoto(file);
-    const reader = new FileReader();
-    reader.onload = () => {
-      setPhotoPreview(reader.result);
-    };
-    reader.readAsDataURL(file);
-  };
-
-  const handleRemovePhoto = () => {
-    setSelectedPhoto(null);
-    setPhotoPreview(null);
-    if (fileInputRef.current) fileInputRef.current.value = '';
-  };
 
   const handleOpenPhotoInNewTab = (photoUrl) => {
     if (!photoUrl) return;
-    if (photoUrl.startsWith('http')) {
-      window.open(photoUrl, '_blank', 'noopener,noreferrer');
-      return;
-    }
-    try {
-      const win = window.open('', '_blank');
-      if (win) {
-        win.document.write(`
-          <!DOCTYPE html>
-          <html>
-            <head>
-              <meta charset="utf-8">
-              <meta name="viewport" content="width=device-width, initial-scale=1.0">
-              <title>Lampiran Pengumuman</title>
-              <style>
-                body { margin: 0; padding: 24px; background-color: #0f172a; display: flex; align-items: center; justify-content: center; min-height: 100vh; box-sizing: border-box; }
-                img { max-width: 100%; max-height: 95vh; object-fit: contain; border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
-              </style>
-            </head>
-            <body>
-              <img src="${photoUrl}" alt="Ukuran Penuh" />
-            </body>
-          </html>
-        `);
-        win.document.close();
-      }
-    } catch {
-      window.open(photoUrl, '_blank');
-    }
+    if (/^https?:/i.test(photoUrl)) return window.open(photoUrl, '_blank', 'noopener,noreferrer');
+    if (!photoUrl.startsWith('data:image/')) return;
+    const win = window.open('', '_blank');
+    if (!win) return;
+    win.opener = null;
+    const image = win.document.createElement('img');
+    image.src = photoUrl;
+    image.style.maxWidth = '100%';
+    win.document.body.append(image);
   };
 
   const handleSendEmailBroadcast = async (announcement) => {
-    if (!announcement) return;
+    if (!announcement || !isManager) return;
     if (isClassBlocked(currentClass)) {
       toast.error('Pengiriman email notifikasi di-pause karena kelas ini sedang terblokir.', { duration: 4000 });
       return;
@@ -147,15 +95,15 @@ export default function ClassAnnouncements({
           classId: currentClass?.id,
           recipients,
           sendIndividual: true,
-          subject: `[${announcement.type.toUpperCase()}] ${announcement.title} - ${currentClass?.name || 'Classy'}`,
-          type: announcement.type,
+          subject: `[${(categories[announcement.type] || 'Umum').toUpperCase()}] ${announcement.title} - ${currentClass?.name || 'Classy'}`,
+          type: announcement.type === 'important' ? 'important' : 'announcement',
           title: announcement.title,
           subtitle: `Pengumuman Kelas ${currentClass?.name || 'Classy'}`,
           message: announcement.message,
           photoUrl: announcement.attachment?.url || announcement.attachment?.previewUrl || null,
           attachmentName: announcement.attachment?.name || 'lampiran_pengumuman.jpg',
           metaRows: [
-            ['Kategori', announcement.type.toUpperCase()],
+            ['Kategori', (categories[announcement.type] || 'Umum').toUpperCase()],
             ['Pengirim', announcement.author || 'Koordinator Kelas'],
             ['Ruang Kelas', currentClass?.name || 'Classy'],
             ['Waktu', new Date(announcement.createdAt).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' WIB']
@@ -164,22 +112,22 @@ export default function ClassAnnouncements({
       });
 
       const data = await res.json();
-      if (!res.ok && !data.success) {
-        throw new Error(data.error || 'Gagal mengirim email');
+      if (data.paused) {
+        toast(data.message || 'Pengiriman email di-pause karena kelas terblokir.', { id: toastId, duration: 4000 });
+        return;
       }
 
-      if (data.paused) {
-        toast.info(data.message || 'Pengiriman email di-pause karena kelas terblokir.', { id: toastId, duration: 4000 });
-        return;
+      if (!res.ok || data.success === false) {
+        throw new Error(data.error || 'Gagal mengirim email');
       }
 
       if (data.mode === 'resend_sandbox_delivered_to_owner') {
         toast.success(
-          'Email uji coba berhasil dikirim ke blajed27@gmail.com! Silakan cek inbox Gmail Anda.',
+          'Mode uji coba hanya mengirim ke pemilik akun email.',
           { id: toastId, duration: 6000 }
         );
       } else {
-        toast.success('Email notifikasi berhasil disiarkan secara personal (batch) ke seluruh anggota kelas!', { id: toastId });
+        toast.success('Layanan email menerima permintaan pengiriman.', { id: toastId });
       }
     } catch (err) {
       toast.error(err.message || 'Gagal mengirim email notifikasi', { id: toastId });
@@ -188,110 +136,46 @@ export default function ClassAnnouncements({
     }
   };
 
-  const handleCreateSubmit = async (e) => {
-    e.preventDefault();
-    if (!title.trim() || !message.trim()) {
-      toast.error('Judul dan pesan pengumuman wajib diisi');
-      return;
-    }
-
-    setIsPublishing(true);
+  const storageKey = 'classy:read:' + currentUser?.uid + ':' + currentClass?.id;
+  async function togglePin() {
+    if (!isManager || pinning) return;
+    const { id, pinned } = selectedAnnouncement;
+    setPinning(true);
     try {
-      let attachment = null;
-      if (photoPreview) {
-        attachment = {
-          url: photoPreview,
-          name: selectedPhoto?.name || 'lampiran_foto.jpg',
-          type: selectedPhoto?.type || 'image/jpeg',
-          size: `${((selectedPhoto?.size || 0) / 1024).toFixed(1)} KB`
-        };
-
-        // Attempt to upload to Google Drive in background for permanent storage
-        try {
-          const driveRes = await fetch('/api/upload-drive', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              fileName: selectedPhoto?.name || 'announcement_photo.jpg',
-              mimeType: selectedPhoto?.type || 'image/jpeg',
-              fileData: photoPreview,
-              folderName: 'Lampiran Pengumuman',
-              workspaceName: currentClass?.name || 'M.Log B'
-            })
-          });
-          if (driveRes.ok) {
-            const driveData = await driveRes.json();
-            if (driveData.storageUrl) {
-              attachment.driveUrl = driveData.storageUrl;
-              attachment.driveFileId = driveData.fileId;
-            }
-          }
-        } catch (driveErr) {
-          console.warn('Drive upload fallback to local image data:', driveErr);
-        }
-      }
-
-      const created = await onCreateAnnouncement({
-        title: title.trim(),
-        message: message.trim(),
-        type,
-        author: currentUser?.displayName || 'Koordinator Kelas',
-        attachment,
-        sendEmail: sendEmailNotification
-      });
-
-      // If sendEmailNotification is true, trigger email dispatch to members (+ CC exars.012@gmail.com)
-      if (sendEmailNotification) {
-        if (isClassBlocked(currentClass)) {
-          toast.success('Pengumuman dipublikasikan (Pengiriman email di-pause karena kelas terblokir).');
-        } else {
-          try {
-            const memberEmails = (currentClass?.members || [])
-              .filter(m => (m.status || 'approved') === 'approved' && m.email)
-              .map(m => m.email);
-
-            fetch('/api/send-email', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                classId: currentClass?.id,
-                recipients: memberEmails,
-                sendIndividual: true,
-                subject: `[PENGUMUMAN KELAS: ${currentClass?.name || 'Classy'}] ${title.trim()}`,
-                type: type === 'important' ? 'important' : 'announcement',
-                title: title.trim(),
-                subtitle: `Pengumuman Kelas ${currentClass?.name || 'Classy'}`,
-                message: message.trim(),
-                photoUrl: attachment?.url || null,
-                attachmentName: attachment?.name || 'lampiran_pengumuman.jpg',
-                metaRows: [
-                  ['Kategori', type.toUpperCase()],
-                  ['Pengirim', currentUser?.displayName || 'Koordinator Kelas'],
-                  ['Ruang Kelas', currentClass?.name || 'Classy']
-                ]
-              })
-            }).catch(emailErr => console.warn('Email broadcast error:', emailErr));
-            
-            toast.success('Pengumuman dipublikasikan & email notifikasi dikirim!');
-          } catch {}
-        }
-      } else {
-        toast.success('Pengumuman berhasil dipublikasikan!');
-      }
-
-      setShowCreateModal(false);
-      setTitle('');
-      setMessage('');
-      setSelectedPhoto(null);
-      setPhotoPreview(null);
-      setSendEmailNotification(true);
-      if (fileInputRef.current) fileInputRef.current.value = '';
+      await onPinAnnouncement(id, !pinned);
+      setSelectedAnnouncement(prev => prev?.id === id ? {...prev,pinned:!pinned} : prev);
     } catch (err) {
-      toast.error(err.message || 'Gagal membuat pengumuman');
+      toast.error(err.message || 'Gagal mengubah sematan');
     } finally {
-      setIsPublishing(false);
+      setPinning(false);
     }
-  };
+  }
+
+  async function publish(item) {
+    if (!isManager) return;
+    const attachment = item.attachment && { ...item.attachment };
+    if (attachment && !attachment.driveFileId) {
+      try {
+        const response = await fetch('/api/upload-drive', {
+          method: 'POST', headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({
+            fileName: attachment.name, mimeType: attachment.type, fileData: attachment.url,
+            folderName: 'Lampiran Pengumuman', workspaceName: currentClass?.name || 'M.Log B'
+          })
+        });
+        if (response.ok) {
+          const data = await response.json();
+          attachment.driveUrl = data.storageUrl || data.webViewLink;
+          attachment.driveFileId = data.fileId;
+        }
+      } catch { /* The original image remains embedded in the announcement. */ }
+    }
+    const created = await onCreateAnnouncement({ ...item, attachment });
+    setShowCreateModal(false);
+    toast.success('Pengumuman dipublikasikan');
+    if (item.sendEmail) handleSendEmailBroadcast(created);
+  }
+
 
   const handleConfirmDeleteAnnouncement = async () => {
     if (!announcementToDelete) return;
@@ -316,111 +200,12 @@ export default function ClassAnnouncements({
   return (
     <div className="space-y-6 font-sans">
       
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#E2E8F0]">
-        <div>
-          <h2 className="text-xl font-bold tracking-tight text-[#0F172A]">Class Announcements</h2>
-          <p className="text-xs text-[#64748B]">Official broadcast messages, schedule changes, and urgent updates.</p>
-        </div>
-
-        {isManager && (
-          <button
-            onClick={() => setShowCreateModal(true)}
-            className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-3.5 py-2 sm:py-1.5 rounded-xl bg-[#0F172A] text-white text-xs font-semibold hover:bg-[#1E293B] shadow-2xs transition-colors shrink-0 cursor-pointer min-h-[38px]"
-          >
-            <Plus size={13} />
-            <span>Create Announcement</span>
-          </button>
-        )}
-      </div>
-
-      {/* Announcements Feed or Empty State */}
-      {announcements.length === 0 ? (
-        <div className="bg-white border border-slate-200 rounded-2xl p-8 sm:p-12 text-center shadow-2xs max-w-3xl">
-          <EmptyState
-            variant="announcements"
-            title="Belum Ada Pengumuman"
-            description="Informasi penting, pergantian ruangan, dan pengumuman resmi dari Komti atau Dosen akan tampil di sini."
-            actionLabel={isManager ? 'Buat Pengumuman Baru' : undefined}
-            onAction={isManager ? () => setShowCreateModal(true) : undefined}
-          />
-        </div>
-      ) : (
-        <div className="space-y-3.5 max-w-3xl">
-          {announcements.map((ann) => {
-            const isImportant = ann.type === 'important';
-
-            return (
-              <div
-                key={ann.id}
-                onClick={() => setSelectedAnnouncement(ann)}
-                className={`bg-white border p-5 rounded-2xl shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer space-y-2.5 ${
-                  isImportant 
-                    ? 'border-l-4 border-l-rose-500 border-rose-200 ring-1 ring-rose-100' 
-                    : 'border-l-4 border-l-indigo-400 border-slate-200 hover:border-slate-300'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  {isImportant ? (
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-rose-600 text-white shadow-xs border border-rose-700 animate-pulse">
-                      <span className="relative flex h-1.5 w-1.5">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-80"></span>
-                        <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-white"></span>
-                      </span>
-                      <span>IMPORTANT</span>
-                    </span>
-                  ) : (
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md uppercase ${
-                      ann.type === 'schedule'
-                        ? 'bg-blue-50 text-blue-700'
-                        : ann.type === 'assignment'
-                        ? 'bg-amber-50 text-amber-700'
-                        : 'bg-slate-100 text-slate-700'
-                    }`}>
-                      {ann.type}
-                    </span>
-                  )}
-
-                  <span className="text-[11px] text-[#94A3B8]">
-                    {new Date(ann.createdAt).toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
-                  </span>
-                </div>
-
-                <div className="space-y-1">
-                  <h3 className="font-bold text-base text-[#0F172A] leading-snug">
-                    {ann.title}
-                  </h3>
-                  <p className="text-xs text-[#475569] line-clamp-3 whitespace-pre-wrap leading-relaxed">
-                    {ann.message}
-                  </p>
-
-                  {/* Photo Thumbnail if attached */}
-                  {(ann.attachment?.url || ann.attachment?.previewUrl) && (
-                    <div className="rounded-xl overflow-hidden border border-slate-200/80 bg-slate-100 max-h-48 mt-2">
-                      <img 
-                        src={ann.attachment.url || ann.attachment.previewUrl} 
-                        alt={ann.title} 
-                        className="w-full h-full max-h-48 object-cover hover:scale-101 transition-transform"
-                        loading="lazy"
-                      />
-                    </div>
-                  )}
-                </div>
-
-                <div className="pt-2 border-t border-[#F1F5F9] flex items-center justify-between text-[11px] text-[#64748B]">
-                  <span>Oleh {ann.author}</span>
-                  <span className="font-semibold text-indigo-600 hover:underline">Baca selengkapnya →</span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
+      <AnnouncementBoard key={storageKey} storageKey={storageKey} items={announcements || []}
+        create={isManager ? () => setShowCreateModal(true) : null} open={setSelectedAnnouncement}/>
       {/* MODAL 1: ANNOUNCEMENT DETAIL MODAL */}
       {selectedAnnouncement && (
         <ModalPortal 
-          onClose={() => setSelectedAnnouncement(null)}
+          onClose={fullscreenPhoto ? undefined : () => setSelectedAnnouncement(null)}
           maxWidth="max-w-xl"
         >
           <div className="bg-white border border-[#E2E8F0] rounded-3xl w-full shadow-2xl max-h-[85vh] overflow-y-auto flex flex-col">
@@ -436,7 +221,7 @@ export default function ClassAnnouncements({
                     ? 'bg-amber-50 text-amber-700 border border-amber-200'
                     : 'bg-slate-100 text-slate-700 border border-slate-200'
                 }`}>
-                  {selectedAnnouncement.type} Announcement
+                  {categories[selectedAnnouncement.type] || 'Umum'}
                 </span>
                 <span className="text-[11px] text-slate-400">
                   {new Date(selectedAnnouncement.createdAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}
@@ -452,13 +237,17 @@ export default function ClassAnnouncements({
             </div>
 
             {/* Modal Body */}
-            <div className="p-6 space-y-4">
+            <div className="p-4 sm:p-6 space-y-4 [overflow-wrap:anywhere]">
+              {isManager && <button disabled={pinning} onClick={togglePin}
+                className="text-xs font-semibold bg-orange-100 text-orange-950 rounded-xl px-3 py-2">
+                {pinning ? 'Menyimpan…' : selectedAnnouncement.pinned ? 'Lepas sematan' : 'Sematkan pengumuman'}
+              </button>}
               {/* Title & Author Meta */}
               <div className="space-y-1">
                 <h3 className="font-extrabold text-xl text-slate-900 leading-snug tracking-tight">
                   {selectedAnnouncement.title}
                 </h3>
-                <p className="text-xs text-slate-500 font-medium flex items-center gap-1.5">
+                <p className="text-xs text-slate-500 font-medium flex items-center flex-wrap gap-1.5">
                   <span>Dipublikasikan oleh</span>
                   <span className="font-semibold text-slate-700">{selectedAnnouncement.author}</span>
                   <span>·</span>
@@ -551,7 +340,7 @@ export default function ClassAnnouncements({
 
             {/* Harmonized Modal Footer */}
             <div className="p-4 px-6 border-t border-slate-100 bg-slate-50/50 rounded-b-3xl flex items-center justify-between gap-2 flex-wrap">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center flex-wrap gap-2">
                 {/* Share to WhatsApp Button */}
                 <a
                   href={`https://api.whatsapp.com/send?text=${encodeURIComponent(
@@ -571,16 +360,20 @@ export default function ClassAnnouncements({
                 </a>
 
                 {/* Direct Server Email Broadcast Button */}
-                <button
+                {isManager && <button
                   type="button"
-                  onClick={() => handleSendEmailBroadcast(selectedAnnouncement)}
+                  onClick={async () => {
+                    if (await ask('Email akan dikirim ke anggota kelas yang disetujui.', {
+                      title:'Kirim ulang pengumuman?', confirmText:'Kirim email'
+                    })) handleSendEmailBroadcast(selectedAnnouncement);
+                  }}
                   disabled={isSendingEmail}
                   className="px-3.5 py-2 rounded-xl border border-indigo-200 bg-indigo-50/80 hover:bg-indigo-100 text-indigo-900 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs disabled:opacity-50"
-                  title="Kirim / Tes notifikasi email otomatis via Resend"
+                  title="Kirim ulang email ke kelas"
                 >
                   <Mail size={13} className="text-indigo-600" />
-                  <span>{isSendingEmail ? 'Mengirim...' : 'Tes / Kirim Email'}</span>
-                </button>
+                  <span>{isSendingEmail ? 'Mengirim...' : 'Kirim email'}</span>
+                </button>}
 
                 {canDeleteAnnouncement && (
                   <button
@@ -605,147 +398,11 @@ export default function ClassAnnouncements({
         </ModalPortal>
       )}
 
-      {/* MODAL 2: CREATE ANNOUNCEMENT (Coordinator) */}
-      {showCreateModal && (
-        <ModalPortal onClose={() => setShowCreateModal(false)} maxWidth="max-w-md">
-          <div className="bg-white border border-[#E2E8F0] rounded-3xl w-full p-6 space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between pb-2 border-b border-[#F1F5F9]">
-              <h3 className="font-bold text-base text-[#0F172A]">Publish Announcement</h3>
-              <button onClick={() => setShowCreateModal(false)} className="p-1 rounded-full text-[#94A3B8] hover:text-[#0F172A] cursor-pointer">
-                <X size={18} />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateSubmit} className="space-y-3.5">
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-[#334155]">Announcement Title</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Schedule Change"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  required
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-xs sm:text-sm text-[#0F172A] placeholder-[#94A3B8] focus:outline-none focus:border-[#0F172A] focus:ring-2 focus:ring-[#0F172A]/10 shadow-2xs transition-all"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-[#334155]">Announcement Type</label>
-                <select
-                  value={type}
-                  onChange={(e) => setType(e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-xl border border-[#CBD5E1] text-xs text-[#0F172A] bg-white focus:outline-none focus:border-[#0F172A] focus:ring-2 focus:ring-[#0F172A]/10 shadow-2xs transition-all cursor-pointer"
-                >
-                  <option value="general">General</option>
-                  <option value="important">Important (Urgent)</option>
-                  <option value="schedule">Schedule Update</option>
-                  <option value="assignment">Assignment Reminder</option>
-                </select>
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-[#334155]">Message</label>
-                <textarea
-                  rows={4}
-                  placeholder="Tomorrow's class has been moved to Lab 2..."
-                  value={message}
-                  onChange={(e) => setMessage(e.target.value)}
-                  required
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-xs sm:text-sm text-[#0F172A] placeholder-[#94A3B8] focus:outline-none focus:border-[#0F172A] focus:ring-2 focus:ring-[#0F172A]/10 shadow-2xs transition-all leading-relaxed"
-                />
-              </div>
-
-              {/* Photo Upload Attachment Input */}
-              <div className="space-y-1.5">
-                <input
-                  type="file"
-                  accept="image/*"
-                  ref={fileInputRef}
-                  onChange={handlePhotoSelect}
-                  className="hidden"
-                />
-
-                {!photoPreview ? (
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="w-full py-2.5 px-3.5 rounded-xl border border-dashed border-[#CBD5E1] hover:border-[#0F172A] bg-slate-50 hover:bg-slate-100 text-[#475569] text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-2xs"
-                  >
-                    <ImageIcon size={15} className="text-indigo-600" />
-                    <span>Lampirkan Foto / Gambar (Opsional)</span>
-                  </button>
-                ) : (
-                  <div className="relative rounded-2xl border border-slate-200 p-2.5 bg-slate-50 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <img
-                        src={photoPreview}
-                        alt="Preview"
-                        className="w-12 h-12 object-cover rounded-xl border border-slate-200 shrink-0"
-                      />
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-[#0F172A] truncate">
-                          {selectedPhoto?.name || 'Foto Lampiran'}
-                        </p>
-                        <p className="text-[10px] text-[#64748B]">
-                          {selectedPhoto?.size ? `${(selectedPhoto.size / 1024).toFixed(1)} KB` : 'Siap dilampirkan'}
-                        </p>
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={handleRemovePhoto}
-                      className="p-1.5 rounded-xl text-rose-500 hover:text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer"
-                      title="Hapus foto"
-                    >
-                      <X size={16} />
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {/* Optional Immediate Email Notification */}
-              <div className="pt-1">
-                <label className="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs text-[#334155] cursor-pointer select-none transition-colors">
-                  <input
-                    type="checkbox"
-                    checked={sendEmailNotification}
-                    onChange={(e) => setSendEmailNotification(e.target.checked)}
-                    className="w-4 h-4 mt-0.5 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300 cursor-pointer"
-                  />
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 font-bold text-[#0F172A]">
-                      <Mail size={13} className="text-indigo-600 shrink-0" />
-                      <span>Kirim email notifikasi ke seluruh anggota kelas</span>
-                    </div>
-                    <p className="text-[11px] text-[#64748B] font-normal mt-0.5 leading-snug">
-                      Email pemberitahuan pengumuman ini akan langsung dikirimkan ke email seluruh mahasiswa anggota kelas.
-                    </p>
-                  </div>
-                </label>
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#F1F5F9]">
-                <button
-                  type="button"
-                  onClick={() => setShowCreateModal(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-[#64748B] hover:bg-[#F1F5F9] cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isPublishing}
-                  className="px-4 py-2 rounded-xl bg-[#0F172A] text-white text-xs font-semibold hover:bg-[#1E293B] shadow-xs disabled:opacity-50 cursor-pointer"
-                >
-                  {isPublishing ? 'Publishing...' : 'Publish'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </ModalPortal>
-      )}
-
+      {showCreateModal && isManager && <AnnouncementWizard
+        author={currentUser?.displayName || 'Koordinator Kelas'} className={currentClass.name}
+        close={() => setShowCreateModal(false)} blocked={isClassBlocked(currentClass)} publish={publish}
+      />}
+      {confirmation}
       {/* CONFIRM DELETE MODAL (In-App, Non-native) */}
       <ConfirmModal
         isOpen={Boolean(announcementToDelete)}

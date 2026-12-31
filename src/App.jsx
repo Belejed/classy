@@ -19,7 +19,7 @@ import ErrorBoundary from './components/ErrorBoundary';
 import ClassTopHeader from './components/ClassTopHeader';
 import { DashboardSkeleton, TasksSkeleton, ScheduleSkeleton } from './components/SkeletonLoader';
 import { setupGlobalUpdateListeners } from './utils/appUpdater';
-import { canDeleteAnything, canAccessMemberTasks } from './utils/permissions';
+import { canManageAnnouncements, canDeleteAnything, canAccessMemberTasks } from './utils/permissions';
 import { shouldShowChangelogAuto, markChangelogSeen } from './utils/changelogHelper';
 import ChangeTemporaryPasswordModal from './components/ChangeTemporaryPasswordModal';
 import InputNimModal from './components/InputNimModal';
@@ -921,6 +921,14 @@ export default function App() {
     return created;
   };
 
+  const handlePinAnnouncement = async (id, pinned) => {
+    if (!canManageAnnouncements(currentClass.userRole, !!user?.uid && user.uid === currentClass.ownerId)) {
+      throw new Error('Kamu tidak memiliki izin mengubah sematan.');
+    }
+    await dbService.announcements.pin(currentClass.id, id, pinned);
+    setAnnouncements(prev => prev?.map(a => a.id === id ? { ...a, pinned } : a));
+  };
+
   const handleDeleteAnnouncement = async (id) => {
     const isOwner = currentClass?.ownerId === user?.uid;
     if (!canDeleteAnything(currentClass?.userRole, isOwner)) {
@@ -1383,6 +1391,7 @@ export default function App() {
                   handleUploadFile={handleUploadFile}
                   handleDeleteFile={handleDeleteFile}
                   handleRefreshFiles={handleRefreshFiles}
+                  handlePinAnnouncement={handlePinAnnouncement}
                   handleCreateAnnouncement={handleCreateAnnouncement}
                   handleDeleteAnnouncement={handleDeleteAnnouncement}
                   handleCreateGroup={handleCreateGroup}
@@ -1468,6 +1477,7 @@ function ClassWorkspace({
   handleUploadFile,
   handleDeleteFile,
   handleRefreshFiles,
+  handlePinAnnouncement,
   handleCreateAnnouncement,
   handleDeleteAnnouncement,
   handleCreateGroup,
@@ -1836,6 +1846,7 @@ function ClassWorkspace({
                 currentClass={currentClass}
                 currentUser={user}
                 announcements={announcements}
+                onPinAnnouncement={handlePinAnnouncement}
                 onCreateAnnouncement={handleCreateAnnouncement}
                 onDeleteAnnouncement={handleDeleteAnnouncement}
               />

@@ -2139,6 +2139,7 @@ export const dbService = {
           title: a.title,
           message: a.content || '',
           type: a.color || 'general',
+          pinned: a.pinned ?? (a.color === 'important'),
           author: meta.author || 'Class Coordinator',
           attachment: meta.attachment || null,
           createdAt: a.updated_at
@@ -2161,7 +2162,7 @@ export const dbService = {
         category: 'announcement',
         content: (item.message || '').trim(),
         color: item.type || 'general',
-        pinned: item.type === 'important',
+        pinned: item.pinned ?? (item.type === 'important'),
         favorite: false,
         attachments: meta,
         updated_at: new Date().toISOString()
@@ -2176,10 +2177,17 @@ export const dbService = {
         title: row.title,
         message: row.content,
         type: row.color,
+        pinned: row.pinned,
         author: meta.author,
         attachment: meta.attachment,
         createdAt: row.updated_at
       };
+    },
+
+    pin: async (classId, id, pinned) => {
+      const { error } = await supabase.from('notes').update({ pinned })
+        .eq('workspace_id', classId).eq('category', 'announcement').eq('id', id).select('id').single();
+      if (error) throw error;
     },
 
     delete: async (announcementId) => {
