@@ -32,7 +32,7 @@ export default async function handler(req,res) {
     const usage=db.collection('classes').doc(classId).collection('usage');
     if (action==='report' && [1,7,30].includes(days)) {
       const result=await usage.where('day','>=',day(days-1)).get();
-      return res.status(200).json(summarize(result.docs.map(d=>d.data()),room.members));
+      return res.status(200).json(summarize(result.docs.map(d=>d.data()),room.members,days,now));
     }
     if (action!=='record' || !dailyUsage(null,screen,seconds,now)) return fail(400);
     const ref=usage.doc(day(0)+'_'+uid);

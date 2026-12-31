@@ -31,3 +31,17 @@ test('daily activity limits overlaps and excludes removed members',()=>{
   assert.deepEqual(report.features,{tasks:30,files:5});
   assert.equal(report.users.length,1);
 });
+
+test('WIB hourly buckets, empty dates and historic totals',()=>{
+  const now=Date.parse('2026-12-31T17:01:00Z');
+  const a=dailyUsage(null,'tasks',20,now);
+  const b=dailyUsage(a,'files',15,now+20000);
+  const result=summarize([{...b,uid:'a',day:'2027-01-01'},
+    {...a,uid:'b',day:'2027-01-01'},{...a,uid:'c',day:'2027-01-01'},
+    {...a,uid:'a',day:'2026-12-31',hours:undefined}],
+    [{userId:'a'},{userId:'b'}],3,now);
+  assert.deepEqual(result.daily.map(d=>d.seconds),[0,20,55]);
+  assert.deepEqual(result.daily[1].hours,{});
+  assert.deepEqual(result.daily[2].hours[0],{count:2,seconds:55,features:{tasks:40,files:15}});
+  assert.equal(result.users[0].seconds,55);
+});

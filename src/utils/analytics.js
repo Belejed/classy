@@ -24,7 +24,10 @@ export function dailyUsage(previous, screen, seconds, now) {
   if (!Object.hasOwn(screens,screen) || !Number.isInteger(seconds) || seconds < 1 || seconds > 60) return null;
   const duration = Math.min(seconds, Math.floor(gap/1000));
   if (duration <= 0) return null;
+  const hour = (new Date(now).getUTCHours()+7)%24;
+  const bucket = previous?.hours?.[hour];
   return {
+    hours:{...previous?.hours,[hour]:{...bucket,[screen]:(bucket?.[screen] || 0)+duration}},
     seconds:(previous?.seconds || 0) + duration,
     visits:(previous?.visits || 0) + Number(!previous || gap >= 1800000),
     last:now,
@@ -32,11 +35,28 @@ export function dailyUsage(previous, screen, seconds, now) {
   };
 }
 
-export function summarize(entries, members) {
+export function summarize(entries, members, days=7, now=Date.now()) {
+  const daily = Array.from({length:days},(_,i)=>({
+    day:new Date(now+7*3600000-(days-1-i)*86400000).toISOString().slice(0,10),
+    seconds:0, hours:{}
+  }));
+  const dates = new Map(daily.map(d=>[d.day,d]));
   const users = new Map(), features = {};
   for (const entry of entries) {
     const member = approved(members,entry.uid);
     if (!member) continue;
+    const date = dates.get(entry.day);
+    if (date) {
+      date.seconds += entry.seconds;
+      for (const [hour,values] of Object.entries(entry.hours || {})) {
+        const bucket = date.hours[hour] ??= {count:0,seconds:0,features:{}};
+        bucket.count++;
+        for (const [key,value] of Object.entries(values)) {
+          bucket.seconds+=value;
+          bucket.features[key]=(bucket.features[key] || 0)+value;
+        }
+      }
+    }
     const row = users.get(entry.uid) || {name:member.name || 'Anggota',seconds:0,visits:0,last:0};
     row.seconds += entry.seconds;
     row.visits += entry.visits;
@@ -44,5 +64,5 @@ export function summarize(entries, members) {
     users.set(entry.uid,row);
     for (const [key,value] of Object.entries(entry.features)) features[key]=(features[key]||0)+value;
   }
-  return { users:[...users.values()].sort((a,b)=>b.seconds-a.seconds),features };
+  return { daily, users:[...users.values()].sort((a,b)=>b.seconds-a.seconds),features };
 }
