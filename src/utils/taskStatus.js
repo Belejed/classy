@@ -40,3 +40,34 @@ export const isUserMatchingSubmission = (sub, currentUser) => {
   }
   return false;
 };
+
+// Never expose a previous group's history to a new participant.
+export function revisionHistory(submissions, next) {
+  function participants(s) {
+    return new Set([s.userId, ...(s.groupMembers || []).map(m => typeof m === 'string' ? m : m.userId)]);
+  }
+  const members = participants(next);
+  if (!next.userId || members.has(undefined)) return [];
+  const previous = submissions.find(sub => {
+    const ids = participants(sub);
+    return ids.size === members.size && [...ids].every(id => members.has(id));
+  });
+  if (!previous) return [];
+  return [
+    { submittedAt: previous.submittedAt, fileName: previous.fileName },
+    ...(Array.isArray(previous.revisions) ? previous.revisions : [])
+  ].slice(0, 20);
+}
+
+export function submissionUrl(value) {
+  const text = value.trim();
+  if (!text || /\s/.test(text)) return '';
+  if (/^[a-z][a-z0-9+.-]*:/i.test(text) && !/^https?:\/\//i.test(text)) return '';
+  try {
+    const url = new URL(/^https?:\/\//i.test(text) ? text : 'https://' + text);
+    if (!url.hostname.includes('.') || url.username || url.password) return '';
+    return url.href;
+  } catch {
+    return '';
+  }
+}

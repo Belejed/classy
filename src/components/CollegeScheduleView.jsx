@@ -1,3 +1,4 @@
+import {useConfirmation} from './useConfirmation';
 import React, { useState, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { 
@@ -37,6 +38,7 @@ export default function CollegeScheduleView({
   isPersonalSpace = false,
   workspaceName = 'Academic Workspace'
 }) {
+  const [ask,confirmation] = useConfirmation();
   const [viewMode, setViewMode] = useState('week'); // 'today' | 'week' | 'month'
   const [scheduleSourceFilter, setScheduleSourceFilter] = useState('combined'); // 'current' | 'personal' | 'combined'
   const [showAddModal, setShowAddModal] = useState(false);
@@ -149,8 +151,8 @@ export default function CollegeScheduleView({
     setEditingSchedule(null);
   };
 
-  const handleDeleteSchedule = (id, isPersonalItem) => {
-    if (window.confirm('Hapus jadwal ini?')) {
+  const handleDeleteSchedule = async (id, isPersonalItem) => {
+    if (await ask('Hapus jadwal ini?')) {
       if (isPersonalItem && onSavePersonalSchedules) {
         onSavePersonalSchedules(personalSchedules.filter(s => s.id !== id));
       } else {
@@ -161,7 +163,7 @@ export default function CollegeScheduleView({
     }
   };
 
-  return (
+  return (<>
     <div className="w-full space-y-5 pb-12 text-[#181818] dark:text-[#EDE8DF]">
       
       {/* 1. Header (Reference Image 2 Top Section) */}
@@ -546,7 +548,7 @@ export default function CollegeScheduleView({
 
       {/* 3. Modal: Add / Edit Schedule Item */}
       {showAddModal && createPortal(
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
+        <div className="classy-standalone fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
           <div className="bg-[#F7F2E8] dark:bg-[#1C1C1E] border border-[#181818]/15 dark:border-white/15 rounded-[32px] w-full max-w-md shadow-2xl p-6 space-y-4 text-[#181818] dark:text-[#EDE8DF]">
             
             <div className="flex items-center justify-between pb-3 border-b border-[#181818]/10 dark:border-white/10">
@@ -646,7 +648,7 @@ export default function CollegeScheduleView({
 
       {/* 4. Schedule Item Detail Modal */}
       {selectedScheduleDetail && createPortal(
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
+        <div className="classy-standalone fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
           <div className="bg-[#F7F2E8] dark:bg-[#1C1C1E] border border-[#181818]/15 dark:border-white/15 rounded-[32px] w-full max-w-sm shadow-2xl p-6 space-y-4 text-[#181818] dark:text-[#EDE8DF]">
             
             <div className="flex items-center justify-between pb-2 border-b border-[#181818]/10 dark:border-white/10">
@@ -701,5 +703,7 @@ export default function CollegeScheduleView({
       )}
 
     </div>
+    {confirmation}
+    </>
   );
 }

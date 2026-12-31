@@ -1,0 +1,71 @@
+.task-board{container-type:inline-size;font:500 14px/1.45 Outfit,sans-serif;color:#242331}
+.task-board button,.task-board summary,.task-board select{cursor:pointer}
+.tb-stats,.tb-tools{display:grid;gap:12px}
+.tb-stats{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:16px}
+.tb-stats button{padding:17px 20px;text-align:left;border-radius:22px;transition:box-shadow .15s;background:#b1cef7}
+.tb-stats button:nth-child(2){background:#f6d49d}
+.tb-stats button:nth-child(3){background:#f4bbcb}
+.tb-stats button:nth-child(4){background:#d6b7f2}
+.tb-stats button[aria-pressed=true]{box-shadow:inset 0 0 0 2px #292534}
+.tb-stats button:hover{filter:brightness(.97)}
+.tb-stats strong{display:block;font-size:30px;font-weight:600;margin-top:10px;letter-spacing:-1px}
+.tb-stats span,.tb-tools label,.tb-options,.tb-options button,.tb-list summary,.tb-due span,.tb-meta,.tb-meta span,.tb-actions,.tb-actions :is(button,a),.tb-jump{display:flex;align-items:center;gap:7px}
+.tb-stats svg,.tb-tools svg,.tb-list summary svg{flex:none}
+.tb-list{background:#fffdfa;border-radius:26px;padding:20px}
+.tb-tools{grid-template-columns:2fr 1fr 1fr}
+.tb-tools label,.tb-tools select,.tb-jump{border-radius:15px;background:white;border:1px solid #e5e0e8;padding:0 13px;min-height:44px;min-width:0;color:#393541}
+.tb-tools input{background:transparent;min-width:0;width:100%;outline:none}
+.tb-tools label:focus-within{outline:2px solid #7357a6}
+.tb-options{flex-wrap:wrap;margin:14px 0 9px;color:#625e6d;font-size:13px}
+.tb-options button{border-radius:25px;min-height:38px;padding:0 12px;background:#f4effb}
+.tb-options button[aria-pressed=true]{background:#242331;color:white}
+.tb-options>span{margin-left:auto}
+.tb-list summary{padding:14px 0;font-size:17px;letter-spacing:-.3px;list-style:none;overflow-wrap:anywhere}
+.tb-list summary::-webkit-details-marker{display:none}
+.tb-list details[open] summary svg{transform:rotate(90deg)}
+.tb-list summary span{background:#eee9f5;padding:2px 9px;font-size:12px;border-radius:18px}
+.tb-row{--tone:#dbe9ff;border-top:1px solid #ece7e2;display:flex;align-items:center;gap:10px}
+.tb-row[data-state=late]{--tone:#ffdce3}
+.tb-row[data-state=today]{--tone:#ffe7b9}
+.tb-row[data-state=done]{--tone:#cbefdf}
+.tb-main{width:100%;padding:17px 0;flex:1;min-width:0;display:grid;grid-template-columns:46px minmax(0,1fr) auto 18px;align-items:center;gap:14px;text-align:left}
+.tb-main:hover strong{text-decoration:underline;text-underline-offset:3px}
+.tb-symbol{display:grid;place-items:center;background:var(--tone);height:46px;border-radius:15px}
+.tb-body{min-width:0;overflow-wrap:anywhere}
+.tb-body strong{display:block;font:600 17px/1.35 Outfit,sans-serif;margin:3px 0}
+.tb-meta,.tb-note,.tb-due,.tb-actions{font-size:12px;color:#5e5969}
+.tb-meta{flex-wrap:wrap}
+.tb-meta span{gap:3px;background:#f1edf7;border-radius:7px;padding:2px 6px}
+.tb-note{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tb-due{display:grid;gap:6px;justify-items:end}
+.tb-badge{padding:4px 10px;background:var(--tone);border-radius:18px;color:#312d3b}
+.tb-actions{flex-wrap:wrap;justify-content:end}
+.tb-actions :is(button,a){padding:8px 10px;background:#f1ecfa;color:#382c54;border-radius:12px;min-height:40px}
+.tb-jump{justify-content:center;background:#e6dcf9;font-size:13px;font-weight:600;width:100%}
+@container(max-width:850px){
+  .tb-row{display:block}
+  .tb-actions{padding-bottom:10px}
+  .tb-stats button{padding:13px}
+  .tb-tools{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tb-tools label{grid-column:1/-1}
+}
+@container(max-width:640px){
+  .tb-list{padding:13px;border-radius:21px}
+  .tb-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}
+  .tb-stats button{display:flex;align-items:center;justify-content:space-between;padding:12px;border-radius:16px;font-size:13px}
+  .tb-stats strong{font-size:21px;margin:0}
+  .tb-main{grid-template-columns:36px minmax(0,1fr) 14px;gap:10px}
+  .tb-symbol{height:36px;align-self:start;border-radius:12px}
+  .tb-body strong{font-size:16px}
+  .tb-due{grid-column:1/-1;grid-row:2;display:flex;flex-wrap:wrap;justify-content:space-between}
+  .tb-arrow{grid-column:3;grid-row:1}
+  .tb-tools{gap:6px}
+  .tb-tools select{padding:0 6px;font-size:12px}
+  .tb-tools input{font-size:16px}
+  .tb-options button{min-height:42px}
+}
+@container(max-width:360px){
+  .tb-stats svg{display:none}
+  .tb-stats button{padding:10px;font-size:12px}
+  .tb-tools{grid-template-columns:minmax(0,1fr)}
+}

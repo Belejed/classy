@@ -63,7 +63,7 @@ export default function CreateWorkspaceModal({
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
+    <div className="classy-standalone fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
       <div className="bg-[#F7F2E8] dark:bg-[#1C1C1E] border border-[#181818]/15 dark:border-white/15 rounded-[32px] w-full max-w-md shadow-2xl overflow-hidden text-[#181818] dark:text-[#EDE8DF] flex flex-col">
         
         {/* Header with Mode Toggle */}

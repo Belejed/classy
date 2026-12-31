@@ -1,3 +1,4 @@
+import {useConfirmation} from '../useConfirmation';
 import React, { useState, useRef } from 'react';
 import { 
   X, 
@@ -68,6 +69,7 @@ export default function UtsManageModal({
   availableCourses = [],
   onSave
 }) {
+  const [ask,confirmation] = useConfirmation();
   const [activeTab, setActiveTab] = useState(initialTab); // 'control' | 'quiz' | 'flashcard' | 'material' | 'schedule' | 'general'
   const [saving, setSaving] = useState(false);
 
@@ -270,8 +272,8 @@ export default function UtsManageModal({
     setFcAnswer(fc.answer);
   };
 
-  const handleDeleteFc = (id) => {
-    if (confirm('Yakin ingin menghapus flashcard ini?')) {
+  const handleDeleteFc = async (id) => {
+    if (await ask('Yakin ingin menghapus flashcard ini?')) {
       setLocalFlashcards(prev => prev.filter(fc => fc.id !== id));
       toast.success('Flashcard dihapus.');
       if (editingFcId === id) setEditingFcId(null);
@@ -362,8 +364,8 @@ export default function UtsManageModal({
     setQzExplanation(q.explanation || '');
   };
 
-  const handleDeleteQz = (id) => {
-    if (confirm('Yakin ingin menghapus soal ini?')) {
+  const handleDeleteQz = async (id) => {
+    if (await ask('Yakin ingin menghapus soal ini?')) {
       setLocalQuizzes(prev => prev.filter(q => q.id !== id));
       toast.success('Soal quiz dihapus.');
       if (editingQzId === id) setEditingQzId(null);
@@ -465,8 +467,8 @@ export default function UtsManageModal({
     setModSampleQuestion('');
   };
 
-  const handleDeleteModule = (index) => {
-    if (confirm('Hapus modul rangkuman ini?')) {
+  const handleDeleteModule = async (index) => {
+    if (await ask('Hapus modul rangkuman ini?')) {
       setMatModules(prev => prev.filter((_, idx) => idx !== index));
       toast.success('Modul rangkuman dihapus.');
       if (editingModIndex === index) setShowModForm(false);
@@ -527,8 +529,8 @@ export default function UtsManageModal({
     setShowModForm(false);
   };
 
-  const handleDeleteMat = (id) => {
-    if (confirm('Hapus mata kuliah ini beserta seluruh topiknya?')) {
+  const handleDeleteMat = async (id) => {
+    if (await ask('Hapus mata kuliah ini beserta seluruh topiknya?')) {
       setLocalMaterials(prev => prev.filter(m => m.id !== id));
       toast.success('Mata kuliah dihapus.');
       if (editingMatId === id) {
@@ -672,8 +674,8 @@ export default function UtsManageModal({
     setSchTopics(s.topics || '');
   };
 
-  const handleDeleteSch = (id) => {
-    if (confirm('Hapus jadwal ujian ini?')) {
+  const handleDeleteSch = async (id) => {
+    if (await ask('Hapus jadwal ujian ini?')) {
       setLocalSchedule(prev => prev.filter(s => s.id !== id));
       toast.success('Jadwal dihapus.');
       if (editingSchId === id) setEditingSchId(null);
@@ -720,7 +722,7 @@ export default function UtsManageModal({
     toast.success(`Berhasil membersihkan ${removedQz} soal quiz dan ${removedFc} flashcard duplikat!`);
   };
 
-  const handlePurgeCorruptQuizzes = () => {
+  const handlePurgeCorruptQuizzes = async () => {
     const corruptCount = localQuizzes.filter(q => 
       q.options?.[0]?.trim().toLowerCase() === q.course?.trim().toLowerCase()
     ).length;
@@ -730,7 +732,7 @@ export default function UtsManageModal({
       return;
     }
 
-    if (!confirm(`Ditemukan ${corruptCount} soal dengan Pilihan A tertukar nama mata kuliah (akibat bug parser sebelumnya). Hapus soal-soal rusak ini agar Anda bisa upload ulang file Excel dengan bersih?`)) {
+    if (!await ask(`Ditemukan ${corruptCount} soal dengan Pilihan A tertukar nama mata kuliah (akibat bug parser sebelumnya). Hapus soal-soal rusak ini agar Anda bisa upload ulang file Excel dengan bersih?`)) {
       return;
     }
 
@@ -808,8 +810,8 @@ export default function UtsManageModal({
     toast.success(`Dibersihkan: ${diffQz} kuis tidak lengkap & ${diffFc} flashcard kosong.`);
   };
 
-  const handleResetToDefault = () => {
-    if (!confirm('PERINGATAN: Seluruh materi, modul, kuis, flashcard, dan jadwal UTS saat ini akan dikembalikan ke data resmi 8 mata kuliah M.Log B. Lanjutkan?')) {
+  const handleResetToDefault = async () => {
+    if (!await ask('PERINGATAN: Seluruh materi, modul, kuis, flashcard, dan jadwal UTS saat ini akan dikembalikan ke data resmi 8 mata kuliah M.Log B. Lanjutkan?')) {
       return;
     }
     setLocalMaterials(initialUtsMaterials);
@@ -819,8 +821,8 @@ export default function UtsManageModal({
     toast.success('Data UTS berhasil di-reset ke kurikulum baku M.Log B!');
   };
 
-  const handleWipeAllData = () => {
-    if (!confirm('KOSONGKAN TOTAL: Yakin ingin menghapus SELURUH data UTS saat ini (semua mata kuliah, modul, soal kuis, flashcard, dan jadwal)? Tindakan ini akan mengosongkan semuanya agar Anda bisa mulai mengisi dari nol.')) {
+  const handleWipeAllData = async () => {
+    if (!await ask('KOSONGKAN TOTAL: Yakin ingin menghapus SELURUH data UTS saat ini (semua mata kuliah, modul, soal kuis, flashcard, dan jadwal)? Tindakan ini akan mengosongkan semuanya agar Anda bisa mulai mengisi dari nol.')) {
       return;
     }
     setLocalMaterials([]);
@@ -830,8 +832,8 @@ export default function UtsManageModal({
     toast.success('Seluruh data UTS telah dikosongkan. Klik "Simpan Perubahan UTS" di pojok kanan bawah untuk menyimpan secara permanen!');
   };
 
-  const handleApplyOfficialSchedule = () => {
-    if (!confirm('Terapkan jadwal UTS resmi kelas (26 Okt - 6 Nov 2026)? Materi modul dan soal kuis Anda TIDAK akan hilang, hanya tabel jadwal yang diperbarui sesuai jadwal resmi.')) {
+  const handleApplyOfficialSchedule = async () => {
+    if (!await ask('Terapkan jadwal UTS resmi kelas (26 Okt - 6 Nov 2026)? Materi modul dan soal kuis Anda TIDAK akan hilang, hanya tabel jadwal yang diperbarui sesuai jadwal resmi.')) {
       return;
     }
     setLocalSchedule(initialUtsExamSchedule);
@@ -910,8 +912,8 @@ export default function UtsManageModal({
     setRenameNewCourseName('');
   };
 
-  const handlePurgeCourseAllData = (courseName) => {
-    if (!confirm(`HAPUS TOTAL: Yakin ingin menghapus mata kuliah "${courseName}" beserta SEMUA soal quiz, flashcard, modul rangkuman, dan jadwalnya?`)) {
+  const handlePurgeCourseAllData = async (courseName) => {
+    if (!await ask(`HAPUS TOTAL: Yakin ingin menghapus mata kuliah "${courseName}" beserta SEMUA soal quiz, flashcard, modul rangkuman, dan jadwalnya?`)) {
       return;
     }
 
@@ -953,7 +955,7 @@ export default function UtsManageModal({
     }
   };
 
-  return (
+  return (<>
     <ModalPortal onClose={onClose} maxWidth="max-w-4xl">
       <div className="w-full bg-white rounded-3xl shadow-2xl border border-slate-200 flex flex-col max-h-[88vh] overflow-hidden text-slate-800">
         
@@ -2691,5 +2693,7 @@ export default function UtsManageModal({
 
       </div>
     </ModalPortal>
+    {confirmation}
+    </>
   );
 }

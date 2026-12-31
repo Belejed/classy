@@ -1,3 +1,5 @@
+import { FocusShortcut } from './FocusSpace';
+import NotificationCenter from './NotificationCenter';
 import React, { useState } from 'react';
 import { 
   LayoutDashboard, 
@@ -5,7 +7,7 @@ import {
   CheckSquare, 
   Folder, 
   Megaphone, 
-  MessageSquare, 
+  Dices, ChartColumn,
   Phone, 
   Users, 
   History, 
@@ -23,18 +25,20 @@ export default function ClassTopHeader({
   currentClass,
   activeTab,
   currentUser,
-  onOpenProfile
+  onOpenProfile,
+  onNotification, tasks, schedules, announcements
 }) {
   const [copiedCode, setCopiedCode] = useState(false);
 
   // Tab metadata
   const tabMeta = {
-    dashboard: { label: 'Dashboard', icon: LayoutDashboard },
+    analytics: { label:'Analitik Kelas',icon:ChartColumn },
+    dashboard: { label: 'Beranda', icon: LayoutDashboard },
     schedule: { label: 'Jadwal Kuliah', icon: Calendar },
     tasks: { label: 'Tugas & Deadline', icon: CheckSquare },
-    files: { label: 'Berkas & Drive', icon: Folder },
+    files: { label: 'Materi', icon: Folder },
     announcements: { label: 'Pengumuman', icon: Megaphone },
-    forum: { label: 'Forum Diskusi', icon: MessageSquare },
+    forum: { label: 'Tools Kelas', icon: Dices },
     structure: { label: 'Struktur Organisasi Kelas', icon: Network },
     contacts: { label: 'Kontak Dosen', icon: Phone },
     members: { label: 'Anggota Kelas', icon: Users },
@@ -98,6 +102,10 @@ export default function ClassTopHeader({
         {/* Right Side: Quick Actions & Profile */}
         <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
           
+          <FocusShortcut/>
+          <NotificationCenter key={JSON.stringify([currentUser.uid,currentClass.id])}
+            user={currentUser} classId={currentClass.id} tasks={tasks} schedules={schedules}
+            announcements={announcements} visit={onNotification}/>
           {/* Today date pill */}
           <div className="hidden md:flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100/80 border border-slate-200/60 text-[11px] font-semibold text-slate-600">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />

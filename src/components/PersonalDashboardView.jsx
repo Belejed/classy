@@ -534,7 +534,7 @@ export default function PersonalDashboardView({
 
       {/* Quick Add Event Modal */}
       {showAddEventModal && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+        <div className="classy-standalone fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
           <div className="bg-[#F7F2E8] dark:bg-[#1C1C1E] border border-[#181818]/15 rounded-[32px] w-full max-w-sm p-6 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between pb-2 border-b border-[#181818]/10">
               <h3 className="font-bold text-sm">Add Event / Class</h3>

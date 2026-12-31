@@ -183,7 +183,7 @@ export default function ClassLobby({
       <header className="w-full border-b border-[#E2E8F0] dark:border-slate-800 bg-white/90 dark:bg-[#0B0F19]/90 backdrop-blur-md sticky top-0 z-20 transition-colors">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <img src="/logo.png" alt="Classy" className="w-8 h-8 object-contain shrink-0" />
+            <img src="/icon-192.png" alt="Classy" className="w-8 h-8 object-contain shrink-0" />
             <span className="font-bold text-lg text-[#0F172A] dark:text-white tracking-tight">Classy</span>
             <span className="hidden sm:inline-block text-xs px-2 py-0.5 rounded-full bg-[#F1F5F9] dark:bg-slate-800 text-[#64748B] dark:text-slate-300 font-medium ml-1">
               Class Lobby

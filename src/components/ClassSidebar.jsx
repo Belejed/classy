@@ -1,3 +1,4 @@
+import {canViewAnalytics} from '../utils/analytics';
 import React, { useState, useRef, useEffect } from 'react';
 import { 
   ChevronDown, 
@@ -5,8 +6,6 @@ import {
   Calendar, 
   CheckSquare, 
   Folder, 
-  Megaphone, 
-  MessageSquare, 
   Users,
   Copy, 
   Check, 
@@ -23,7 +22,7 @@ import {
   Sparkles,
   Dices,
   Network,
-  ListTodo,
+  ChartColumn, ListTodo,
   Flame
 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -147,29 +146,50 @@ export default function ClassSidebar({
   const canAccessMemberProgress = canAccessMemberTasks(role, isOwner, currentClass, currentUser);
   const isUtsActive = Boolean(currentClass?.uts?.enabled);
 
-  const navTabs = [
-    ...(isUtsActive ? [
-      { id: 'uts', label: 'UTS', icon: Flame, isSpecial: true, isUts: true }
-    ] : []),
-    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { id: 'schedule', label: 'Schedule', icon: Calendar },
-    { id: 'tasks', label: 'Tasks', icon: CheckSquare },
-    { id: 'files', label: 'Files', icon: Folder },
-    { id: 'announcements', label: 'Announcements', icon: Megaphone },
-    { id: 'forum', label: 'Tools Kelas', icon: Dices },
+  const primary = [
+    { id: 'dashboard', label: 'Beranda', icon: LayoutDashboard },
+    { id: 'schedule', label: 'Jadwal', icon: Calendar },
+    { id: 'tasks', label: 'Tugas', icon: CheckSquare },
+    { id: 'files', label: 'Materi', icon: Folder },
+  ];
+  const extras = [
+    { id: 'members', label: 'Anggota Kelas', icon: Users },
     { id: 'structure', label: 'Struktur Kelas', icon: Network },
     { id: 'contacts', label: 'Kontak Dosen', icon: Phone },
-    { id: 'members', label: role === 'superadmin' ? 'Members' : 'Members (Komti)', icon: Users, isSpecial: true },
-    ...(canAccessMemberProgress ? [
-      { id: 'member-tasks', label: 'Cek Tugas Member', icon: ListTodo, isSpecial: true }
-    ] : []),
-    ...(canAccessSubmissions ? [
-      { id: 'submissions', label: 'Rapikan Tugas', icon: Sparkles, isSpecial: true }
-    ] : []),
-    ...(isManager ? [
-      { id: 'logs', label: 'Log Aktivitas', icon: History, isSpecial: true }
-    ] : [])
+    { id: 'forum', label: 'Tools Kelas', icon: Dices },
   ];
+  const management = [
+    canViewAnalytics(role) && { id:'analytics',label:'Analitik Kelas',icon:ChartColumn },
+    canAccessMemberProgress && { id: 'member-tasks', label: 'Cek Tugas Anggota', icon: ListTodo },
+    canAccessSubmissions && { id: 'submissions', label: 'Rapikan Tugas', icon: Sparkles },
+    isManager && { id: 'logs', label: 'Log Aktivitas', icon: History },
+  ].filter(Boolean);
+  const uts = { id: 'uts', label: 'Persiapan UTS', icon: Flame };
+
+  const renderLink = ({ id, label, icon: Icon }) => (
+    <button key={id} aria-current={activeTab === id ? 'page' : undefined}
+      onClick={() => {
+        onSelectTab(id);
+        if (mobileMenuOpen) handleCloseMobileMenu();
+      }}
+      className={`w-full flex items-center gap-3 min-h-11 px-3 rounded-2xl text-sm font-medium text-left transition-colors ${
+        activeTab === id ? 'bg-[#a9c8f4] text-slate-900' :
+        id === 'uts' ? 'bg-rose-100 text-rose-900' :
+        'text-slate-700 dark:text-slate-200 hover:bg-white/60 dark:hover:bg-slate-800'
+      }`}>
+      <Icon size={17}/>{label}
+    </button>
+  );
+
+  const renderGroup = (label, Icon, links) => (
+    <details className="group" open={links.some(link => link.id === activeTab)}>
+      <summary className="flex items-center gap-3 px-3 min-h-11 text-sm font-medium cursor-pointer text-slate-700 dark:text-slate-200">
+        <Icon size={17}/>{label}
+        <ChevronDown size={15} className="ml-auto group-open:rotate-180"/>
+      </summary>
+      <div className="pl-3 space-y-1">{links.map(renderLink)}</div>
+    </details>
+  );
 
   const getRoleLabel = () => {
     const r = normalizeRole(role);
@@ -212,7 +232,7 @@ export default function ClassSidebar({
             title="Kembali ke Class Lobby"
           >
             <img 
-              src="/logo.png" 
+              src="/icon-192.png"
               alt="Classy" 
               className="w-9 h-9 object-contain shrink-0 transition-transform group-hover:scale-105" 
             />
@@ -335,76 +355,10 @@ export default function ClassSidebar({
             </span>
           </div>
 
-          {navTabs.map((tab) => {
-            const Icon = tab.icon;
-            const isActive = activeTab === tab.id;
-            const isUtsTab = tab.id === 'uts';
-            return (
-              <button
-                key={tab.id}
-                onClick={() => {
-                  onSelectTab(tab.id);
-                  handleCloseMobileMenu();
-                }}
-                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-all ${
-                  isUtsTab
-                    ? isActive
-                      ? 'bg-gradient-to-r from-red-600 via-rose-600 to-orange-500 text-white shadow-md shadow-rose-500/30 font-bold border border-rose-500'
-                      : 'bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/40 text-rose-700 dark:text-rose-300 font-bold border border-rose-200 dark:border-rose-800 uts-glow-tab'
-                    : isActive
-                      ? 'bg-[#0F172A] dark:bg-indigo-600 text-white shadow-2xs font-bold'
-                      : 'text-[#64748B] dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-white hover:bg-[#F1F5F9] dark:hover:bg-slate-800/60'
-                }`}
-              >
-                <div className="flex items-center gap-2.5">
-                  <Icon size={16} className={isUtsTab ? (isActive ? 'text-white' : 'text-rose-600 dark:text-rose-400 animate-pulse') : (isActive ? 'text-white' : 'text-[#64748B] dark:text-slate-400')} />
-                  <span>{tab.label}</span>
-                </div>
-                {isUtsTab && (
-                  <span className={`text-[9px] px-1.5 py-0.5 rounded-full uppercase font-black tracking-wider ${
-                    isActive ? 'bg-white text-rose-600' : 'bg-rose-600 text-white animate-pulse'
-                  }`}>
-                    HOT 🔥
-                  </span>
-                )}
-                {tab.id === 'members' && isManager && (
-                  <span className={`text-[9px] px-1.5 py-0.2 rounded-md uppercase font-bold tracking-wider ${
-                    isActive ? 'bg-white/20 text-white' : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
-                  }`}>
-                    Manage
-                  </span>
-                )}
-                {tab.id === 'member-tasks' && (
-                  <span className={`text-[9px] px-1.5 py-0.2 rounded-md uppercase font-bold tracking-wider ${
-                    isActive ? 'bg-white/20 text-white' : 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300'
-                  }`}>
-                    PJ/Komti
-                  </span>
-                )}
-                {tab.id === 'submissions' && (
-                  <span className={`text-[9px] px-1.5 py-0.2 rounded-md uppercase font-bold tracking-wider ${
-                    isActive ? 'bg-white/20 text-white' : 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300'
-                  }`}>
-                    PIN
-                  </span>
-                )}
-                {tab.id === 'logs' && (
-                  <span className={`text-[9px] px-1.5 py-0.2 rounded-md uppercase font-bold tracking-wider ${
-                    isActive ? 'bg-white/20 text-white' : 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300'
-                  }`}>
-                    Audit
-                  </span>
-                )}
-                {tab.id === 'forum' && (
-                  <span className={`text-[9px] px-1.5 py-0.2 rounded-md font-bold uppercase tracking-wider ${
-                    isActive ? 'bg-white/20 text-white' : 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
-                  }`}>
-                    Live
-                  </span>
-                )}
-              </button>
-            );
-          })}
+          {primary.map(renderLink)}
+          {renderGroup('Lainnya', Menu, extras)}
+          {isUtsActive && renderLink(uts)}
+          {management.length > 0 && renderGroup('Kelola Kelas', Shield, management)}
         </nav>
       </div>
 
@@ -442,17 +396,13 @@ export default function ClassSidebar({
     <>
       {/* Mobile Bottom Navigation Bar (Single Unified Navigation on Mobile) */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#0D111C]/95 backdrop-blur-md border-t border-[#E2E8F0] dark:border-slate-800 shadow-lg px-2 pt-1 pb-[calc(0.45rem+env(safe-area-inset-bottom,0px))] flex items-center justify-around select-none transition-colors">
-        {[
-          { id: 'dashboard', label: 'Home', icon: LayoutDashboard },
-          { id: 'schedule', label: 'Jadwal', icon: Calendar },
-          { id: 'tasks', label: 'Tugas', icon: CheckSquare },
-          { id: 'announcements', label: 'Info', icon: Megaphone },
-        ].map((item) => {
+        {primary.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
           return (
             <button
               key={item.id}
+              aria-current={isActive ? "page" : undefined}
               onClick={() => onSelectTab(item.id)}
               className={`flex flex-col items-center justify-center flex-1 min-h-[44px] py-1 rounded-xl transition-all active:scale-90 duration-150 ease-out cursor-pointer ${
                 isActive ? 'text-[#0F172A] dark:text-white' : 'text-[#64748B] dark:text-slate-400 hover:text-[#0F172A]'
@@ -472,11 +422,11 @@ export default function ClassSidebar({
           );
         })}
 
-        {/* 5th Tab: Menu Drawer Button (Files, Anggota, Kontak, Forum, Switch Class, Profile) */}
         {(() => {
-          const isOtherTabActive = ['files', 'forum', 'structure', 'contacts', 'members', 'logs', 'submissions', 'member-tasks'].includes(activeTab) || mobileMenuOpen;
+          const isOtherTabActive = [...extras, ...management, uts].some(link => link.id === activeTab) || mobileMenuOpen;
           return (
             <button
+              aria-expanded={mobileMenuOpen}
               onClick={() => setMobileMenuOpen(true)}
               className={`flex flex-col items-center justify-center flex-1 min-h-[44px] py-1 rounded-xl transition-all active:scale-90 duration-150 ease-out cursor-pointer ${
                 isOtherTabActive ? 'text-[#0F172A]' : 'text-[#64748B] hover:text-[#0F172A]'
@@ -490,7 +440,7 @@ export default function ClassSidebar({
               <span className={`text-[10px] tracking-tight mt-0.5 transition-all ${
                 isOtherTabActive ? 'font-bold text-[#0F172A]' : 'font-medium text-[#64748B]'
               }`}>
-                Menu
+                Lainnya
               </span>
             </button>
           );
@@ -624,286 +574,9 @@ export default function ClassSidebar({
                   Fitur Lainnya
                 </span>
 
-                {/* UTS Mode Mobile Quick Access Card */}
-                {isUtsActive && (
-                  <button
-                    onClick={() => {
-                      onSelectTab('uts');
-                      handleCloseMobileMenu();
-                    }}
-                    className={`w-full flex items-center justify-between p-3.5 rounded-2xl transition-all text-left cursor-pointer active:scale-[0.98] border shadow-sm mb-1 ${
-                      activeTab === 'uts'
-                        ? 'bg-gradient-to-r from-red-600 via-rose-600 to-orange-500 text-white border-red-500 shadow-rose-500/30'
-                        : 'bg-gradient-to-r from-rose-500 to-red-600 text-white border-rose-400 uts-glow-tab'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-xl bg-white/20 backdrop-blur-xs flex items-center justify-center shrink-0 text-white">
-                        <Flame size={22} className="animate-bounce" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <p className="font-black text-xs tracking-tight text-white">🔥 ZONA MINGGU UTS</p>
-                          <span className="text-[9px] bg-white text-rose-700 font-black px-1.5 py-0.2 rounded-full uppercase">HOT</span>
-                        </div>
-                        <p className="text-[10px] text-white/90 truncate">
-                          Ringkasan, materi ujian, flashcard & quiz
-                        </p>
-                      </div>
-                    </div>
-                  </button>
-                )}
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {/* 1. Anggota Kelas */}
-                  <button
-                    onClick={() => {
-                      onSelectTab('members');
-                      handleCloseMobileMenu();
-                    }}
-                    className={`flex items-center justify-between p-3 rounded-2xl border transition-all text-left cursor-pointer animate-sheet-item-1 active:scale-[0.98] ${
-                      activeTab === 'members'
-                        ? 'bg-[#0F172A] text-white border-[#0F172A] shadow-xs'
-                        : 'bg-white border-[#E2E8F0] hover:bg-[#F8FAFC] text-[#0F172A]'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                        activeTab === 'members' ? 'bg-white/20 text-white' : 'bg-indigo-50 text-indigo-700'
-                      }`}>
-                        <Users size={18} />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="font-bold text-xs truncate">Anggota Kelas</p>
-                        <p className={`text-[10px] truncate ${activeTab === 'members' ? 'text-white/80' : 'text-[#64748B]'}`}>
-                          Mahasiswa, Komti & Dosen
-                        </p>
-                      </div>
-                    </div>
-                    {isManager && (
-                      <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full shrink-0 ml-1 ${
-                        activeTab === 'members' ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800 border border-amber-200'
-                      }`}>
-                        Kelola
-                      </span>
-                    )}
-                  </button>
-
-                  {/* 2. File & Materi */}
-                  <button
-                    onClick={() => {
-                      onSelectTab('files');
-                      handleCloseMobileMenu();
-                    }}
-                    className={`flex items-center justify-between p-3 rounded-2xl border transition-all text-left cursor-pointer animate-sheet-item-2 active:scale-[0.98] ${
-                      activeTab === 'files'
-                        ? 'bg-[#0F172A] text-white border-[#0F172A] shadow-xs'
-                        : 'bg-white border-[#E2E8F0] hover:bg-[#F8FAFC] text-[#0F172A]'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                        activeTab === 'files' ? 'bg-white/20 text-white' : 'bg-sky-50 text-sky-700'
-                      }`}>
-                        <Folder size={18} />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="font-bold text-xs truncate">File & Materi</p>
-                        <p className={`text-[10px] truncate ${activeTab === 'files' ? 'text-white/80' : 'text-[#64748B]'}`}>
-                          Modul & berkas kuliah
-                        </p>
-                      </div>
-                    </div>
-                  </button>
-
-                  {/* 3. Kontak Dosen */}
-                  <button
-                    onClick={() => {
-                      onSelectTab('contacts');
-                      handleCloseMobileMenu();
-                    }}
-                    className={`flex items-center justify-between p-3 rounded-2xl border transition-all text-left cursor-pointer animate-sheet-item-3 active:scale-[0.98] ${
-                      activeTab === 'contacts'
-                        ? 'bg-[#0F172A] text-white border-[#0F172A] shadow-xs'
-                        : 'bg-white border-[#E2E8F0] hover:bg-[#F8FAFC] text-[#0F172A]'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                        activeTab === 'contacts' ? 'bg-white/20 text-white' : 'bg-emerald-50 text-emerald-700'
-                      }`}>
-                        <Phone size={18} />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="font-bold text-xs truncate">Kontak Dosen</p>
-                        <p className={`text-[10px] truncate ${activeTab === 'contacts' ? 'text-white/80' : 'text-[#64748B]'}`}>
-                          WhatsApp & dosen pengajar
-                        </p>
-                      </div>
-                    </div>
-                  </button>
-
-                  {/* 4. Struktur Kelas */}
-                  <button
-                    onClick={() => {
-                      onSelectTab('structure');
-                      handleCloseMobileMenu();
-                    }}
-                    className={`flex items-center justify-between p-3 rounded-2xl border transition-all text-left cursor-pointer animate-sheet-item-4 active:scale-[0.98] ${
-                      activeTab === 'structure'
-                        ? 'bg-[#0F172A] text-white border-[#0F172A] shadow-xs'
-                        : 'bg-white border-[#E2E8F0] hover:bg-[#F8FAFC] text-[#0F172A]'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                        activeTab === 'structure' ? 'bg-white/20 text-white' : 'bg-amber-50 text-amber-700'
-                      }`}>
-                        <Network size={18} />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="font-bold text-xs truncate">Struktur Kelas</p>
-                        <p className={`text-[10px] truncate ${activeTab === 'structure' ? 'text-white/80' : 'text-[#64748B]'}`}>
-                          Komti, Wakil, Bendahara & PJ
-                        </p>
-                      </div>
-                    </div>
-                  </button>
-
-                  {/* 4. Forum Diskusi */}
-                  <button
-                    onClick={() => {
-                      onSelectTab('forum');
-                      handleCloseMobileMenu();
-                    }}
-                    className={`flex items-center justify-between p-3 rounded-2xl border transition-all text-left cursor-pointer animate-sheet-item-4 active:scale-[0.98] ${
-                      activeTab === 'forum'
-                        ? 'bg-[#0F172A] text-white border-[#0F172A] shadow-xs'
-                        : 'bg-white border-[#E2E8F0] hover:bg-[#F8FAFC] text-[#0F172A]'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                        activeTab === 'forum' ? 'bg-white/20 text-white' : 'bg-amber-50 text-amber-700'
-                      }`}>
-                        <Dices size={18} />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="font-bold text-xs truncate">Tools Kelas</p>
-                        <p className={`text-[10px] truncate ${activeTab === 'forum' ? 'text-white/80' : 'text-[#64748B]'}`}>
-                          Acak kelompok, materi & voice
-                        </p>
-                      </div>
-                    </div>
-                    <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded-md uppercase tracking-wider shrink-0 ml-1 ${
-                      activeTab === 'forum' ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-800'
-                    }`}>
-                      Live
-                    </span>
-                  </button>
-
-                  {/* 5. Rapikan Tugas (Managers Only) */}
-                  {isManager && (
-                    <button
-                      onClick={() => {
-                        onSelectTab('submissions');
-                        handleCloseMobileMenu();
-                      }}
-                      className={`flex items-center justify-between p-3 rounded-2xl border transition-all text-left cursor-pointer animate-sheet-item-5 active:scale-[0.98] ${
-                        activeTab === 'submissions'
-                          ? 'bg-[#0F172A] text-white border-[#0F172A] shadow-xs'
-                          : 'bg-white border-[#E2E8F0] hover:bg-[#F8FAFC] text-[#0F172A]'
-                      }`}
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                          activeTab === 'submissions' ? 'bg-white/20 text-white' : 'bg-indigo-50 text-indigo-700'
-                        }`}>
-                          <Sparkles size={18} />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="font-bold text-xs truncate">Rapikan Tugas</p>
-                          <p className={`text-[10px] truncate ${activeTab === 'submissions' ? 'text-white/80' : 'text-[#64748B]'}`}>
-                            Kelola anggota kelompok
-                          </p>
-                        </div>
-                      </div>
-                      <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full shrink-0 ml-1 ${
-                        activeTab === 'submissions' ? 'bg-white/20 text-white' : 'bg-indigo-100 text-indigo-800'
-                      }`}>
-                        PIN
-                      </span>
-                    </button>
-                  )}
-
-                  {/* Cek Tugas Member (Komti, Wakil, PJ Only) */}
-                  {canAccessMemberProgress && (
-                    <button
-                      onClick={() => {
-                        onSelectTab('member-tasks');
-                        handleCloseMobileMenu();
-                      }}
-                      className={`flex items-center justify-between p-3 rounded-2xl border transition-all text-left cursor-pointer animate-sheet-item-5 active:scale-[0.98] ${
-                        activeTab === 'member-tasks'
-                          ? 'bg-[#0F172A] text-white border-[#0F172A] shadow-xs'
-                          : 'bg-white border-[#E2E8F0] hover:bg-[#F8FAFC] text-[#0F172A]'
-                      }`}
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                          activeTab === 'member-tasks' ? 'bg-white/20 text-white' : 'bg-rose-50 text-rose-700'
-                        }`}>
-                          <ListTodo size={18} />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="font-bold text-xs truncate">Cek Tugas Member</p>
-                          <p className={`text-[10px] truncate ${activeTab === 'member-tasks' ? 'text-white/80' : 'text-[#64748B]'}`}>
-                            Tugas belum selesai per orang
-                          </p>
-                        </div>
-                      </div>
-                      <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full shrink-0 ml-1 ${
-                        activeTab === 'member-tasks' ? 'bg-white/20 text-white' : 'bg-rose-100 text-rose-800'
-                      }`}>
-                        PJ/Komti
-                      </span>
-                    </button>
-                  )}
-
-                  {/* 6. Log Aktivitas (Managers Only) */}
-                  {isManager && (
-                    <button
-                      onClick={() => {
-                        onSelectTab('logs');
-                        handleCloseMobileMenu();
-                      }}
-                      className={`flex items-center justify-between p-3 rounded-2xl border transition-all text-left cursor-pointer animate-sheet-item-5 active:scale-[0.98] ${
-                        activeTab === 'logs'
-                          ? 'bg-[#0F172A] text-white border-[#0F172A] shadow-xs'
-                          : 'bg-white border-[#E2E8F0] hover:bg-[#F8FAFC] text-[#0F172A]'
-                      }`}
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                          activeTab === 'logs' ? 'bg-white/20 text-white' : 'bg-rose-50 text-rose-700'
-                        }`}>
-                          <History size={18} />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="font-bold text-xs truncate">Log Aktivitas</p>
-                          <p className={`text-[10px] truncate ${activeTab === 'logs' ? 'text-white/80' : 'text-[#64748B]'}`}>
-                            Audit & transparansi
-                          </p>
-                        </div>
-                      </div>
-                      <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full shrink-0 ml-1 ${
-                        activeTab === 'logs' ? 'bg-white/20 text-white' : 'bg-indigo-100 text-indigo-800'
-                      }`}>
-                        Audit
-                      </span>
-                    </button>
-                  )}
-                </div>
+                {isUtsActive && renderLink(uts)}
+                {extras.map(renderLink)}
+                {management.length > 0 && renderGroup('Kelola Kelas', Shield, management)}
               </div>
 
               {/* Bottom Profile and Logout Actions */}
