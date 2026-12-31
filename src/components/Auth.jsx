@@ -1,16 +1,18 @@
+import './login.css';
+import {normalizeNim} from '../utils/nim';
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { authService, getFriendlyAuthErrorMessage } from '../utils/db';
 import { resetActivityEpoch } from '../utils/sessionTimeout';
 import toast from 'react-hot-toast';
-import { 
-  ArrowRight, 
-  ArrowLeft, 
-  Phone, 
-  Mail, 
-  Lock, 
-  User, 
-  CheckCircle2, 
+import {
+  ArrowRight,
+  ArrowLeft,
+  IdCard,
+  Mail,
+  Lock,
+
+  CheckCircle2,
   KeyRound,
   RotateCcw,
   Eye,
@@ -25,17 +27,16 @@ export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
     if (location.pathname === '/reset-password') return 'update_password';
     if (location.pathname === '/forgot-password') return 'forgot';
     return initialMode;
-  }); // 'login' | 'register' | 'forgot' | 'reset_sent' | 'update_password'
+  }); // 'login' | 'activation' | 'forgot' | 'reset_sent' | 'update_password'
 
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
   // Form Fields
-  const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
-  const [phoneNumber, setPhoneNumber] = useState('+62 ');
+  const [nim, setNim] = useState('');
+  const [staff,setStaff] = useState(false);
   const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
 
@@ -44,13 +45,9 @@ export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
     if (location.pathname === '/reset-password') {
       setMode('update_password');
     } else if (location.pathname === '/forgot-password') {
-      if (mode !== 'reset_sent') {
-        setMode('forgot');
-      }
+      setMode(previous=>previous==='reset_sent' ? previous : 'forgot');
     } else if (location.pathname === '/login') {
-      if (mode !== 'register') {
-        setMode('login');
-      }
+      setMode('login');
     }
   }, [location.pathname]);
 
@@ -59,10 +56,10 @@ export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
     const hash = window.location.hash || '';
     const search = window.location.search || '';
     if (
-      hash.includes('type=recovery') || 
-      hash.includes('reset') || 
+      hash.includes('type=recovery') ||
+      hash.includes('reset') ||
       hash.includes('oobCode') ||
-      search.includes('type=recovery') || 
+      search.includes('type=recovery') ||
       search.includes('mode=resetPassword') ||
       search.includes('oobCode')
     ) {
@@ -71,15 +68,7 @@ export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
         navigate('/reset-password' + search + hash, { replace: true });
       }
     }
-  }, [location.pathname]);
-
-  const handlePhoneChange = (e) => {
-    let val = e.target.value;
-    if (!val.startsWith('+62')) {
-      val = '+62 ' + val.replace(/^\+?62\s?|^0+/, '');
-    }
-    setPhoneNumber(val);
-  };
+  }, [location.pathname,navigate]);
 
   const handleSendResetEmail = async (e) => {
     if (e) e.preventDefault();
@@ -160,56 +149,30 @@ export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
     setLoading(true);
 
     try {
-      if (mode === 'register') {
-        if (!fullName.trim()) {
-          toast.error('Nama lengkap wajib diisi');
-          setLoading(false);
-          return;
-        }
-        if (!email.trim()) {
-          toast.error('Email wajib diisi');
-          setLoading(false);
-          return;
-        }
-        if (password.length < 6) {
-          toast.error('Password minimal 6 karakter');
-          setLoading(false);
-          return;
-        }
-        if (password !== confirmPassword) {
-          toast.error('Konfirmasi password tidak cocok');
-          setLoading(false);
-          return;
-        }
-
-        const user = await authService.signup(email.trim(), password, {
-          fullName: fullName.trim(),
-          phoneNumber: phoneNumber.trim()
-        });
-
-        try {
-          localStorage.setItem('classy_last_login_epoch', Date.now().toString());
-          localStorage.removeItem('classy_must_change_temp_password');
-          sessionStorage.removeItem('classy_must_change_temp_password');
-          resetActivityEpoch();
-        } catch {}
-
-        toast.success('Akun Classy berhasil dibuat!');
-        if (onAuthSuccess) onAuthSuccess(user);
-      } else if (mode === 'login') {
-        const cleanEmail = email.trim().toLowerCase();
+      if (mode === 'login') {
+        let cleanEmail = email.trim().toLowerCase();
         const cleanPass = password.trim();
-
-        if (!cleanEmail || !cleanPass) {
-          toast.error('Email dan password wajib diisi');
-          setLoading(false);
-          return;
-        }
-
-        if (!cleanEmail.includes('@')) {
-          toast.error('Silakan masukkan format email lengkap (contoh: nama@email.com)');
-          setLoading(false);
-          return;
+        if (!cleanPass) throw Error('Masukkan password.');
+        if (!staff) {
+          const id=normalizeNim(nim);
+          if (!id) throw Error('Periksa kembali format NIM.');
+          const response=await fetch('/api/nim-login',{
+            method:'POST',headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({nim:id,password:cleanPass})
+          });
+          if (response.status===429) throw Error('Terlalu banyak percobaan. Coba lagi dalam satu menit.');
+          if (response.status===401) throw Error('NIM atau password salah. Periksa kembali atau hubungi Komti.');
+          if (!response.ok || !response.headers.get('content-type')?.includes('application/json'))
+            throw Error('Login NIM belum tersedia. Coba lagi nanti.');
+          const result=await response.json();
+          if (result.activation) {
+            setPassword('');
+            setShowPassword(false);
+            setMode('activation');
+            return;
+          }
+          if (!result.email) throw Error('Login NIM gagal.');
+          cleanEmail=result.email;
         }
 
         const nowEpoch = Date.now().toString();
@@ -243,194 +206,64 @@ export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
         if (onAuthSuccess) onAuthSuccess(user);
       }
     } catch (err) {
-      console.error('Auth error:', err);
       toast.error(getFriendlyAuthErrorMessage(err));
     } finally {
       setLoading(false);
     }
   };
 
-  return (
-    <div className="min-h-screen w-screen bg-[#FDFBF7] text-[#1E293B] flex flex-col justify-between p-4 sm:p-6 font-sans">
-      {/* Top Brand Bar */}
-      <div className="w-full max-w-5xl mx-auto flex items-center justify-between py-2">
-        <div className="flex items-center gap-2.5">
-          <img src="/icon-192.png" alt="Classy" className="w-10 h-10 object-contain shrink-0" />
-          <span className="font-bold text-xl tracking-tight text-[#0F172A]">Classy</span>
-        </div>
-        <span className="text-xs text-[#64748B] font-medium hidden sm:inline-block">
-          College class information & collaboration platform
-        </span>
+  if (mode==='login' || mode==='activation') return (
+    <main className="cl-login">
+      <div className="cl-login-inner">
+        <div className="cl-brand"><img src="/icon-192.png" alt=""/>Classy</div>
+        <section className="cl-login-panel">
+          {mode==='activation' ? <>
+            <Mail size={36} className="mb-4"/>
+            <h1>Cek email kamu</h1>
+            <p>Jika NIM terdaftar, buka tautan di email akun Classy untuk membuat password pribadi. Cek juga folder spam.</p>
+            <p>Setelah itu, masuk dengan NIM dan password baru. Jika email belum sampai, konfirmasi NIM dan email ke Komti.</p>
+            <button className="cl-submit" onClick={()=>setMode('login')}>Kembali ke halaman masuk</button>
+          </> : <>
+            <h1>{staff?'Masuk dengan email':'Masuk ke kelas'}</h1>
+            <p>{staff?'Untuk dosen, admin, dan akun tanpa NIM.':'Pertama kali masuk? Isi kedua kolom dengan NIM untuk membuat password lewat email.'}</p>
+            <form onSubmit={handleSubmit}>
+              <fieldset disabled={loading}>
+                <label htmlFor="login-id">{staff?'Email':'NIM'}</label>
+                <div className="cl-field">
+                  {staff?<Mail size={19}/>:<IdCard size={20}/>}
+                  <input id="login-id" autoComplete="username" autoCapitalize="none" spellCheck={false}
+                    type={staff?'email':'text'} value={staff?email:nim} required maxLength={staff?254:40}
+                    onChange={e=>(staff?setEmail:setNim)(e.target.value)}
+                    placeholder={staff?'Email terdaftar':'Nomor induk mahasiswa'}/>
+                </div>
+                <div className="cl-line">
+                  <label htmlFor="login-password">Password</label>
+                  <button type="button" onClick={()=>{setPassword('');navigate('/forgot-password')}}>Lupa password?</button>
+                </div>
+                <div className="cl-field">
+                  <Lock size={18}/>
+                  <input id="login-password" type={showPassword?'text':'password'} required
+                    autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Masukkan password"/>
+                  <button type="button" className="py-3" aria-label={showPassword?'Sembunyikan password':'Tampilkan password'}
+                    onClick={()=>setShowPassword(!showPassword)}>{showPassword?<EyeOff size={19}/>:<Eye size={19}/>}</button>
+                </div>
+                <button className="cl-submit">{loading?'Memproses…':!staff && nim.trim() && password.trim().toUpperCase()===normalizeNim(nim)?'Kirim tautan aktivasi':'Masuk'}</button>
+                <button className="cl-alt" type="button" onClick={()=>{setStaff(!staff);setPassword('');setShowPassword(false)}}>
+                  {staff?'Masuk dengan NIM':'Dosen atau akun tanpa NIM'}
+                </button>
+              </fieldset>
+            </form>
+            <p className="cl-privacy">Kunjungan dan waktu aktif di kelas dicatat. Hanya Komti dan Wakomti yang bisa melihat laporan 30 hari terakhir.</p>
+          </>}
+        </section>
       </div>
+    </main>
+  );
 
-      {/* Main Form Card */}
+  return (
+    <div className="min-h-screen w-full bg-[#F6EDE5] text-[#17383A] flex flex-col justify-between p-4 sm:p-6 font-sans">
       <div className="w-full max-w-md mx-auto my-auto py-6">
         <div className="bg-white border border-[#E2E8F0] rounded-3xl p-8 sm:p-10 shadow-sm space-y-6">
-          
-          {/* VIEW 1 & 2: LOGIN OR REGISTER */}
-          {(mode === 'login' || mode === 'register') && (
-            <>
-              {/* Header */}
-              <div className="space-y-1.5">
-                <h1 className="text-2xl font-bold tracking-tight text-[#0F172A]">
-                  {mode === 'register' ? 'Create your Classy account' : 'Welcome back'}
-                </h1>
-                <p className="text-xs text-[#64748B]">
-                  {mode === 'register'
-                    ? 'Join your college class space to manage schedules & tasks.'
-                    : 'Sign in to access your classes and updates.'}
-                </p>
-              </div>
-
-              <form onSubmit={handleSubmit} className="space-y-4">
-                {mode === 'register' && (
-                  <>
-                    {/* Full Name */}
-                    <div className="space-y-1">
-                      <label className="text-xs font-semibold text-[#334155] block">Full name</label>
-                      <div className="relative">
-                        <User size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#94A3B8]" />
-                        <input
-                          type="text"
-                          placeholder="Arya Pratama"
-                          value={fullName}
-                          onChange={(e) => setFullName(e.target.value)}
-                          required
-                          className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#CBD5E1] text-sm text-[#0F172A] placeholder-[#94A3B8] focus:outline-none focus:border-[#0F172A] transition-colors"
-                        />
-                      </div>
-                    </div>
-
-                    {/* WhatsApp Number */}
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between">
-                        <label className="text-xs font-semibold text-[#334155]">WhatsApp number</label>
-                        <span className="text-[10px] text-[#64748B]">For class updates</span>
-                      </div>
-                      <div className="relative">
-                        <Phone size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#94A3B8]" />
-                        <input
-                          type="text"
-                          placeholder="+62 812 3456 7890"
-                          value={phoneNumber}
-                          onChange={handlePhoneChange}
-                          required
-                          className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#CBD5E1] text-sm text-[#0F172A] placeholder-[#94A3B8] focus:outline-none focus:border-[#0F172A] transition-colors"
-                        />
-                      </div>
-                    </div>
-                  </>
-                )}
-
-                {/* Email Field */}
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-semibold text-[#334155] block">
-                      Email
-                    </label>
-                  </div>
-                  <div className="relative">
-                    <Mail size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#94A3B8]" />
-                    <input
-                      type="email"
-                      placeholder={mode === 'login' ? 'nama@email.com' : 'name@university.ac.id'}
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      required
-                      className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#CBD5E1] text-sm text-[#0F172A] placeholder-[#94A3B8] focus:outline-none focus:border-[#0F172A] transition-colors"
-                    />
-                  </div>
-                </div>
-
-                {/* Password Field */}
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-semibold text-[#334155]">Password</label>
-                    {mode === 'login' && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMode('forgot');
-                          navigate('/forgot-password');
-                        }}
-                        className="text-[11px] font-semibold text-[#0F172A] hover:underline transition-colors cursor-pointer"
-                      >
-                        Forgot password?
-                      </button>
-                    )}
-                  </div>
-                  <div className="relative">
-                    <Lock size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#94A3B8]" />
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      placeholder="••••••••"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      required
-                      className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-[#CBD5E1] text-sm text-[#0F172A] placeholder-[#94A3B8] focus:outline-none focus:border-[#0F172A] transition-colors"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-[#0F172A] transition-colors cursor-pointer p-0.5"
-                      title={showPassword ? 'Sembunyikan password' : 'Lihat password'}
-                    >
-                      {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Confirm Password */}
-                {mode === 'register' && (
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-[#334155] block">Confirm password</label>
-                    <div className="relative">
-                      <Lock size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#94A3B8]" />
-                      <input
-                        type="password"
-                        placeholder="••••••••"
-                        value={confirmPassword}
-                        onChange={(e) => setConfirmPassword(e.target.value)}
-                        required
-                        className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#CBD5E1] text-sm text-[#0F172A] placeholder-[#94A3B8] focus:outline-none focus:border-[#0F172A] transition-colors"
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {/* Submit Button */}
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full py-2.5 px-4 rounded-xl bg-[#0F172A] text-white text-sm font-semibold hover:bg-[#1E293B] active:scale-[0.99] transition-all flex items-center justify-center gap-2 shadow-xs disabled:opacity-50 mt-2 cursor-pointer"
-                >
-                  <span>{loading ? 'Processing...' : (mode === 'register' ? 'Create Account' : 'Log in')}</span>
-                  {!loading && <ArrowRight size={15} />}
-                </button>
-              </form>
-
-              {/* Registration is restricted to pre-registered class accounts */}
-              <div className="pt-3 border-t border-[#F1F5F9] text-center space-y-1">
-                <p className="text-[11px] text-[#64748B]">
-                  Akun mahasiswa telah didaftarkan langsung oleh Komti kelas.
-                </p>
-                <p className="text-xs text-[#64748B]">
-                  Lupa password atau akun bermasalah?{' '}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMode('forgot');
-                      navigate('/forgot-password');
-                    }}
-                    className="font-bold text-[#0F172A] hover:underline cursor-pointer"
-                  >
-                    Reset Password
-                  </button>
-                </p>
-              </div>
-            </>
-          )}
-
           {/* VIEW 3: FORGOT PASSWORD (REQUEST RESET LINK) */}
           {mode === 'forgot' && (
             <div className="space-y-5">

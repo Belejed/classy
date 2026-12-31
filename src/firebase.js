@@ -1,3 +1,4 @@
+import {defaultApiKey} from './utils/firebasePublic.js';
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
 import { 
@@ -13,7 +14,7 @@ import {
 const env = (typeof import.meta !== 'undefined' && import.meta.env) ? import.meta.env : (typeof process !== 'undefined' && process.env ? process.env : {});
 
 const firebaseConfig = {
-  apiKey: env.VITE_FIREBASE_API_KEY || "AIzaSyAmTz5EH4Iy-CubYMuKcCwhhnltxbEmDs0",
+  apiKey: env.VITE_FIREBASE_API_KEY || defaultApiKey,
   authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || "noted-7deda.firebaseapp.com",
   projectId: env.VITE_FIREBASE_PROJECT_ID || "noted-7deda",
   storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || "noted-7deda.firebasestorage.app",

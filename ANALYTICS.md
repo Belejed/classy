@@ -9,4 +9,4 @@
 
 ## Pemakaian
 
-Berbagi aktivitas wajib untuk masuk ke ruang kelas di aplikasi. Pilihan aktif sebelumnya tetap berlaku per akun, kelas, dan perangkat. Jika belum aktif, anggota dapat memilih Aktifkan dan masuk atau kembali ke lobi tanpa memulai pencatatan. Laporan di Kelola Kelas → Analitik Kelas menampilkan maksimal 30 hari kalender WIB. Laporan tidak memuat anggota yang sudah keluar. Durasi berdasarkan tab yang fokus dan interaksi terakhir. Pengukuran bersifat perkiraan, tidak cocok sebagai bukti kehadiran. Aktivitas sebelum fitur aktif tidak tersedia.
+Berbagi aktivitas wajib untuk masuk ke ruang kelas di aplikasi. Pencatatan berjalan saat membuka kelas tanpa popup. Informasi tersedia di halaman masuk dan profil. Laporan di Kelola Kelas → Analitik Kelas menampilkan maksimal 30 hari kalender WIB. Laporan tidak memuat anggota yang sudah keluar. Durasi berdasarkan tab yang fokus dan interaksi terakhir. Pengukuran bersifat perkiraan, tidak cocok sebagai bukti kehadiran. Aktivitas sebelum fitur aktif tidak tersedia.

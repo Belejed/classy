@@ -8,7 +8,7 @@ import { Lock, ShieldCheck, Mail, ArrowLeft, ArrowRight, ShieldAlert, Copy, Chec
 import { FocusProvider } from './components/FocusSpace';
 import ClassReminder from './components/ClassReminder';
 import { canViewAnalytics } from './utils/analytics';
-import { useUsage, useSharing } from './utils/usage';
+import { useUsage } from './utils/usage';
 import { unlockBodyScroll } from './components/ModalPortal';
 import ClassSidebar from './components/ClassSidebar';
 import ClassDashboard from './components/ClassDashboard';
@@ -110,8 +110,7 @@ export default function ClassWorkspace({
     if (activeTab==='forum') setToolsClass(classId);
   },[activeTab,classId]);
 
-  const sharing=useSharing(user?.uid,classId);
-  const tracking=sharing.enabled && currentClass?.id===classId && !isClassBlocked(currentClass);
+  const tracking=Boolean(classId) && currentClass?.id===classId && !isClassBlocked(currentClass);
   useUsage(user?.uid,tracking ? classId : null,activeTab);
 
   // Ensure currentClass matches the URL classId
@@ -227,20 +226,6 @@ export default function ClassWorkspace({
         }}
       />
     );
-  }
-
-  if (!sharing.enabled && !isClassBlocked(currentClass)) {
-    return <main className="min-h-dvh bg-[#F6EDE5] text-[#17383A] grid place-items-center p-4">
-      <section className="w-full max-w-md rounded-3xl bg-[#fffdf9] p-6 sm:p-8 shadow-sm">
-        <ShieldCheck className="bg-[#d7eee1] rounded-2xl p-3 mb-5" size={48} aria-hidden="true"/>
-        <p className="text-sm font-semibold break-words">{currentClass.name}</p>
-        <h1 className="text-2xl font-bold mt-1">Berbagi aktivitas kelas</h1>
-        <p className="mt-3 text-sm leading-relaxed">Semua anggota perlu mengaktifkan berbagi aktivitas untuk masuk. Classy mencatat kunjungan dan waktu aktif di tiap fitur kelas.</p>
-        <p className="my-4 bg-[#f6f1eb] rounded-2xl p-4 text-sm leading-relaxed">Hanya Komti dan Wakomti yang bisa melihat laporan 30 hari terakhir, termasuk nama, jumlah kunjungan, waktu aktif, peringkat, dan kapan kamu terakhir aktif.</p>
-        <button className="w-full py-3 bg-[#225f57] text-white font-semibold rounded-2xl" onClick={sharing.enable}>Aktifkan dan masuk</button>
-        <button className="w-full py-3 mt-1 font-semibold" onClick={()=>{setCurrentClass(null);navigate('/lobby',{replace:true});}}>Kembali ke lobi</button>
-      </section>
-    </main>;
   }
 
   const isUtsActive = Boolean(currentClass?.uts?.enabled);

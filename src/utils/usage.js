@@ -1,4 +1,4 @@
-import {useEffect, useState, useSyncExternalStore} from 'react';
+import {useEffect} from 'react';
 import {auth} from '../firebase';
 
 export async function requestAnalytics(payload, uid) {
@@ -8,37 +8,6 @@ export async function requestAnalytics(payload, uid) {
   const res=await fetch('/api/analytics',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(payload),keepalive:true});
   if (!res.ok) throw Error(res.status===403?'Akses analitik ditolak.':'Layanan analitik belum tersedia.');
   return res.json();
-}
-
-export function consentKey(uid,id) {
-  return 'classy_usage_'+JSON.stringify([uid,id]);
-}
-
-function subscribeSharing(notify) {
-  window.addEventListener('storage',notify);
-  window.addEventListener('classy-usage',notify);
-  return ()=>{
-    window.removeEventListener('storage',notify);
-    window.removeEventListener('classy-usage',notify);
-  };
-}
-
-export function useSharing(uid,classId) {
-  const key=uid && classId ? consentKey(uid,classId) : null;
-  const [temporary,setTemporary]=useState(null);
-  const enabled=useSyncExternalStore(subscribeSharing,()=>{
-    if (!key) return false;
-    if (temporary===key) return true;
-    try { return localStorage.getItem(key)==='yes'; }
-    catch { return false; }
-  });
-  function enable(){
-    if (!key) return;
-    try { localStorage.setItem(key,'yes'); }
-    catch { setTemporary(key); }
-    window.dispatchEvent(new Event('classy-usage'));
-  }
-  return {enabled,enable};
 }
 
 export function useUsage(uid,classId,screen) {

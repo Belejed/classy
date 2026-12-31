@@ -1,8 +1,8 @@
+import { randomBytes } from 'node:crypto';
 import { initializeApp } from 'firebase/app';
 import { 
   getAuth, 
   createUserWithEmailAndPassword, 
-  signInWithEmailAndPassword,
   updateProfile,
   signOut
 } from 'firebase/auth';
@@ -18,7 +18,7 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 
-const DEFAULT_PASSWORD = '123456';
+
 
 async function provision() {
   console.log('🚀 Memulai pendaftaran otomatis seluruh akun anggota kelas ke Firebase Auth...\n');
@@ -47,8 +47,6 @@ async function provision() {
   });
 
   console.log(`📊 Ditemukan ${uniqueMembers.size} mahasiswa unik dari seluruh ruang kelas.`);
-  console.log(`🔑 Password default yang ditetapkan: "${DEFAULT_PASSWORD}"\n`);
-
   const emailToUidMap = new Map();
   let createdCount = 0;
   let alreadyExistCount = 0;
@@ -57,7 +55,7 @@ async function provision() {
   for (const [email, member] of uniqueMembers.entries()) {
     try {
       // Coba buat akun baru di Firebase Auth
-      const cred = await createUserWithEmailAndPassword(auth, email, DEFAULT_PASSWORD);
+      const cred = await createUserWithEmailAndPassword(auth, email, randomBytes(32).toString("base64url"));
       const uid = cred.user.uid;
       emailToUidMap.set(email, uid);
 
@@ -74,15 +72,8 @@ async function provision() {
     } catch (err) {
       if (err.code === 'auth/email-already-in-use') {
         alreadyExistCount++;
-        // Login untuk mengambil UID yang sudah ada
-        try {
-          const cred = await signInWithEmailAndPassword(auth, email, DEFAULT_PASSWORD);
-          emailToUidMap.set(email, cred.user.uid);
-          await signOut(auth);
-          console.log(`  ✓ [SUDAH ADA] ${member.name || email} (${email}) -> Password cocok & aktif.`);
-        } catch (loginErr) {
-          console.log(`  ℹ [SUDAH ADA] ${member.name || email} (${email}) -> Akun sudah ada dengan password khusus.`);
-        }
+        // Never attempt a shared password or overwrite an existing account.
+        console.log('  ℹ Akun sudah ada. UID dan password tetap.');
       } else {
         failedCount++;
         console.error(`  ✗ [GAGAL] ${email}:`, err.message);
@@ -157,7 +148,7 @@ async function provision() {
     } catch {}
   }
 
-  console.log('\n🎉 SEMUA 36 AKUN MAHASISWA TELAH SIAP 100% DI FIREBASE AUTH!');
+  console.log('\nSelesai. Akun baru perlu membuat password melalui tautan aktivasi email.');
   process.exit(0);
 }
 
