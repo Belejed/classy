@@ -30,6 +30,7 @@ const ICE_SERVERS = {
 };
 
 export default function ClassVoiceRoom({
+  onConnectionChange,
   classId,
   currentUser,
   currentClass,
@@ -37,6 +38,7 @@ export default function ClassVoiceRoom({
   roomName = 'Obrolan Suara Kelas'
 }) {
   const [isConnected, setIsConnected] = useState(false);
+  useEffect(()=>{onConnectionChange?.(isConnected);},[isConnected,onConnectionChange]);
   const [isConnecting, setIsConnecting] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [isDeafened, setIsDeafened] = useState(false);

@@ -39,7 +39,7 @@ export default function ClassTopHeader({
     files: { label: 'Materi', icon: Folder },
     announcements: { label: 'Pengumuman', icon: Megaphone },
     forum: { label: 'Tools Kelas', icon: Dices },
-    structure: { label: 'Struktur Organisasi Kelas', icon: Network },
+    structure: { label: 'Struktur Kelas', icon: Network },
     contacts: { label: 'Kontak Dosen', icon: Phone },
     members: { label: 'Anggota Kelas', icon: Users },
     uts: { label: 'Zona Minggu UTS', icon: Flame },

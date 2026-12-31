@@ -1,8 +1,7 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Dices, 
   BookOpen, 
-  Sparkles, 
   Users, 
   Copy, 
   RotateCcw, 
@@ -11,18 +10,11 @@ import {
   Search, 
   CheckCircle2, 
   Radio, 
-  Layers, 
-  Crown, 
-  HelpCircle,
-  Wrench,
   Shuffle,
-  Volume2,
-  Calendar,
-  Share2,
-  ListOrdered
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import ClassVoiceRoom from './ClassVoiceRoom';
+import './classDirectory.css';
+const ClassVoiceRoom = React.lazy(()=>import('./ClassVoiceRoom'));
 import { dbService } from '../utils/db';
 import soundFX from '../utils/soundEffects';
 
@@ -88,6 +80,9 @@ export default function ClassForum({
     });
   }, [members, grpSelectedEmails]);
 
+  const groupLimit = Math.min(20,grpActivePool.length);
+  const splitValue = Math.min(groupLimit,grpSplitMode === 'by_group_count' ? grpGroupCount : grpMemberPerGroup);
+
   const toggleGrpMember = (m) => {
     const key = String(m?.email || m?.userId || m?.id || m?.name || '').toLowerCase().trim();
     if (!key) return;
@@ -127,9 +122,9 @@ export default function ClassForum({
 
       let numGroups = 1;
       if (grpSplitMode === 'by_group_count') {
-        numGroups = Math.max(1, Math.min(Math.floor(grpGroupCount), shuffled.length));
+        numGroups = Math.max(1, Math.min(splitValue, shuffled.length));
       } else {
-        const perGrp = Math.max(1, Math.floor(grpMemberPerGroup));
+        const perGrp = Math.max(1, splitValue);
         numGroups = Math.max(1, Math.ceil(shuffled.length / perGrp));
       }
 
@@ -331,99 +326,42 @@ export default function ClassForum({
     toast.success('Daftar giliran mahasiswa di-reset!');
   };
 
+  const [voiceOpened,setVoiceOpened] = useState(false);
+  const [inCall,setInCall] = useState(false);
+  const tools = [
+    ['random_group','Bagi kelompok',Dices],
+    ['random_topic','Acak materi',BookOpen],
+    ['lucky_picker','Undi nama',Shuffle],
+    ['online_roster','Anggota online',Users],
+    ['voice','Ruang suara',Radio]
+  ];
   return (
-    <div className="space-y-6 font-sans pb-10">
-      
-      {/* 1. TOP HEADER */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#E2E8F0]">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-amber-500 to-orange-500 text-white flex items-center justify-center shadow-xs">
-            <Dices size={22} />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-xl font-bold tracking-tight text-[#0F172A]">Tools Kelas & Generator</h2>
-              <span className="flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                {onlineUsers.length} Online
-              </span>
-            </div>
-            <p className="text-xs text-[#64748B]">Kumpulan alat bantu Komti & mahasiswa: acak kelompok, acak materi, kocok giliran, dan obrolan suara kelas.</p>
-          </div>
-        </div>
-      </div>
-
-      {/* 2. OBROLAN SUARA KELAS (WEBRTC AUDIO) */}
-      <ClassVoiceRoom 
-        classId={classId} 
-        currentUser={currentUser} 
-        currentClass={currentClass}
-        roomId={`stage_${classId}`} 
-        roomName={`🎙️ Obrolan Suara - ${currentClass?.name || 'Kelas'}`} 
-      />
-
-      {/* 3. TOOL NAVIGATION TABS */}
-      <div className="flex flex-wrap gap-2 p-1.5 bg-slate-100/90 rounded-2xl border border-slate-200 max-w-2xl">
-        <button
-          type="button"
-          onClick={() => setActiveTool('random_group')}
-          className={`flex-1 sm:flex-initial px-4 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
-            activeTool === 'random_group'
-              ? 'bg-white text-amber-700 shadow-xs'
-              : 'text-[#64748B] hover:text-[#0F172A]'
-          }`}
-        >
-          <Dices size={15} />
-          <span>Acak Kelompok</span>
+    <div className="cd-page cd-tools">
+      <header className="cd-heading">
+        <div><h1>Tools kelas</h1><p>{currentClass?.name} · {members.length} anggota</p></div>
+        <button className="cd-online" onClick={()=>setActiveTool('online_roster')}>
+          {presenceLoading?'Memuat…':onlineUsers.length+' online'}
         </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTool('random_topic')}
-          className={`flex-1 sm:flex-initial px-4 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
-            activeTool === 'random_topic'
-              ? 'bg-white text-indigo-700 shadow-xs'
-              : 'text-[#64748B] hover:text-[#0F172A]'
-          }`}
-        >
-          <BookOpen size={15} />
-          <span>Acak Materi & Topik</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTool('lucky_picker')}
-          className={`flex-1 sm:flex-initial px-4 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
-            activeTool === 'lucky_picker'
-              ? 'bg-white text-emerald-700 shadow-xs'
-              : 'text-[#64748B] hover:text-[#0F172A]'
-          }`}
-        >
-          <Shuffle size={15} />
-          <span>Kocok Giliran Mahasiswa</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTool('online_roster')}
-          className={`flex-1 sm:flex-initial px-4 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
-            activeTool === 'online_roster'
-              ? 'bg-white text-teal-700 shadow-xs'
-              : 'text-[#64748B] hover:text-[#0F172A]'
-          }`}
-        >
-          <Users size={15} />
-          <span>Online ({onlineUsers.length})</span>
-        </button>
-      </div>
-
-      {/* =================================================================== */}
+      </header>
+      <nav className="cd-toolbox" aria-label="Pilih alat kelas">
+        {tools.map(([id,title,Icon])=><button key={id} aria-pressed={activeTool===id}
+          onClick={()=>{if(id==='voice') setVoiceOpened(true);setActiveTool(id);}}>
+          <span><Icon size={20}/></span>{title}
+        </button>)}
+      </nav>
+      {inCall && activeTool!=='voice' && <button className="cd-primary" onClick={()=>setActiveTool('voice')}><Radio size={16}/>Panggilan aktif · Kembali ke ruang suara</button>}
+      {voiceOpened && <div hidden={activeTool!=='voice'}>
+        <React.Suspense fallback={<p role="status">Membuka ruang suara…</p>}>
+          <ClassVoiceRoom classId={classId} currentUser={currentUser} currentClass={currentClass}
+            onConnectionChange={setInCall} roomId={`stage_${classId}`} roomName={`Ruang suara · ${currentClass?.name || 'Kelas'}`}/>
+        </React.Suspense>
+      </div>}
       {/* TOOL 1: RANDOM GROUP GENERATOR */}
       {/* =================================================================== */}
       {activeTool === 'random_group' && (
         <div className="space-y-6 animate-in fade-in duration-200">
           
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
             
             {/* Left Config Card (7 cols) */}
             <div className="lg:col-span-7 bg-white rounded-3xl p-6 border border-[#E2E8F0] shadow-xs space-y-5">
@@ -432,8 +370,8 @@ export default function ClassForum({
                   <Dices size={18} />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-[#0F172A]">Pengaturan Acak Kelompok</h3>
-                  <p className="text-[11px] text-[#64748B]">Bagi seluruh mahasiswa secara adil untuk tugas atau proyek kelas.</p>
+                  <h3 className="text-sm font-bold text-[#0F172A]">Bagi kelompok</h3>
+                  <p className="text-[11px] text-[#64748B]">Pilih peserta dan cara membaginya.</p>
                 </div>
               </div>
 
@@ -446,39 +384,41 @@ export default function ClassForum({
                     onClick={() => setGrpSplitMode('by_group_count')}
                     className={`p-3 rounded-2xl border text-xs font-semibold text-left transition-all ${
                       grpSplitMode === 'by_group_count'
-                        ? 'bg-amber-500 text-white border-amber-500 shadow-xs'
+                        ? 'bg-amber-100 text-amber-950 border-amber-400'
                         : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                     }`}
                   >
-                    Bagi Berdasarkan Jumlah Kelompok
+                    Jumlah kelompok
                   </button>
                   <button
                     type="button"
                     onClick={() => setGrpSplitMode('by_member_count')}
                     className={`p-3 rounded-2xl border text-xs font-semibold text-left transition-all ${
                       grpSplitMode === 'by_member_count'
-                        ? 'bg-amber-500 text-white border-amber-500 shadow-xs'
+                        ? 'bg-amber-100 text-amber-950 border-amber-400'
                         : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                     }`}
                   >
-                    Bagi Berdasarkan Anggota per Kelompok
+                    Orang per kelompok
                   </button>
                 </div>
 
                 {/* Slider / Number Input */}
                 <div className="pt-2 p-3 bg-slate-50 rounded-2xl border border-slate-100 space-y-1">
                   <div className="flex justify-between items-center text-xs text-[#64748B]">
-                    <span>{grpSplitMode === 'by_group_count' ? 'Berapa kelompok yang ingin dibuat?' : 'Berapa orang per kelompok?'}</span>
+                    <span>{grpSplitMode === 'by_group_count' ? 'Jumlah kelompok' : 'Batas per kelompok'}</span>
                     <span className="font-bold text-base text-amber-700">
-                      {grpSplitMode === 'by_group_count' ? `${grpGroupCount} Kelompok` : `${grpMemberPerGroup} Orang`}
+                      {grpSplitMode === 'by_group_count' ? `${splitValue} kelompok` : `${splitValue} orang`}
                     </span>
                   </div>
                   <div className="flex items-center gap-3 pt-1">
                     <input
                       type="range"
-                      min={2}
-                      max={Math.max(2, Math.min(20, grpActivePool.length))}
-                      value={grpSplitMode === 'by_group_count' ? grpGroupCount : grpMemberPerGroup}
+                      aria-label={grpSplitMode === 'by_group_count' ? 'Jumlah kelompok' : 'Orang per kelompok'}
+                      min={Math.min(2,groupLimit)}
+                      max={groupLimit}
+                      disabled={groupLimit<=2}
+                      value={splitValue}
                       onChange={(e) => {
                         const val = Number(e.target.value);
                         if (grpSplitMode === 'by_group_count') setGrpGroupCount(val);
@@ -511,7 +451,7 @@ export default function ClassForum({
                       onChange={(e) => setGrpAssignLeader(e.target.checked)}
                       className="w-4 h-4 rounded text-amber-600 border-slate-300 focus:ring-amber-500"
                     />
-                    <span>👑 Tunjuk 1 Ketua Acak</span>
+                    <span>Pilih ketua secara acak</span>
                   </label>
                 </div>
               </div>
@@ -521,20 +461,20 @@ export default function ClassForum({
                 type="button"
                 onClick={handleRandomizeGroups}
                 disabled={grpIsShuffling || grpActivePool.length === 0}
-                className="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-bold text-sm shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                className="cd-primary w-full disabled:opacity-50"
               >
                 <Dices size={18} className={grpIsShuffling ? 'animate-spin' : ''} />
-                <span>{grpIsShuffling ? 'Sedang Mengocok...' : '🎲 Acak Kelompok Sekarang'}</span>
+                <span>{grpIsShuffling ? 'Sedang Mengocok...' : 'Acak kelompok'}</span>
               </button>
             </div>
 
             {/* Right Checklist Card (5 cols) */}
             <div className="lg:col-span-5 bg-white rounded-3xl p-6 border border-[#E2E8F0] shadow-xs space-y-3">
-              <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+              <div className="flex flex-wrap gap-2 items-center justify-between pb-2 border-b border-slate-100">
                 <div className="flex items-center gap-2">
                   <Users size={16} className="text-slate-600" />
                   <span className="text-xs font-bold text-[#0F172A]">
-                    Anggota Diacak ({grpActivePool.length}/{members.length})
+                    Peserta ({grpActivePool.length}/{members.length})
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5 text-[11px]">
@@ -620,7 +560,7 @@ export default function ClassForum({
                     key={g.id || gIdx}
                     className="p-4 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-3"
                   >
-                    <div className="flex items-center justify-between pb-2 border-b border-slate-200">
+                    <div className="flex flex-wrap gap-2 items-center justify-between pb-2 border-b border-slate-200">
                       <span className="font-bold text-xs text-[#0F172A]">{g.name}</span>
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
                         {g.members.length} Orang
@@ -665,7 +605,7 @@ export default function ClassForum({
                 <BookOpen size={18} />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-[#0F172A]">Acak Materi & Topik Presentasi</h3>
+                <h3 className="text-sm font-bold text-[#0F172A]">Acak materi presentasi</h3>
                 <p className="text-[11px] text-[#64748B]">Kocok pembagian bab, topik riset, atau studi kasus ke kelompok atau masing-masing mahasiswa.</p>
               </div>
             </div>
@@ -750,10 +690,10 @@ export default function ClassForum({
               type="button"
               onClick={handleRandomizeTopics}
               disabled={topicIsShuffling}
-              className="w-full py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              className="cd-primary w-full disabled:opacity-50"
             >
               <BookOpen size={17} className={topicIsShuffling ? 'animate-spin' : ''} />
-              <span>{topicIsShuffling ? 'Sedang Membagi...' : '🎲 Kocok & Pasangkan Materi'}</span>
+              <span>{topicIsShuffling ? 'Sedang Membagi...' : 'Bagikan materi'}</span>
             </button>
           </div>
 
@@ -809,7 +749,7 @@ export default function ClassForum({
               <div className="w-16 h-16 rounded-3xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto border border-emerald-200">
                 <Shuffle size={28} className={pickerIsSpinning ? 'animate-spin' : ''} />
               </div>
-              <h3 className="text-lg font-bold text-[#0F172A]">Kocok Giliran Mahasiswa</h3>
+              <h3 className="text-lg font-bold text-[#0F172A]">Undi nama</h3>
               <p className="text-xs text-[#64748B]">
                 Tunjuk mahasiswa secara acak untuk maju presentasi, menjawab pertanyaan dosen, atau jadi perwakilan kelas.
               </p>
@@ -848,10 +788,10 @@ export default function ClassForum({
                 type="button"
                 onClick={handleSpinStudent}
                 disabled={pickerIsSpinning || eligibleStudents.length === 0}
-                className="px-8 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white font-bold text-sm shadow-md hover:shadow-lg transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                className="cd-primary w-full disabled:opacity-50"
               >
                 <Shuffle size={16} />
-                <span>{pickerIsSpinning ? 'Mengocok...' : '🎯 Kocok 1 Nama Sekarang'}</span>
+                <span>{pickerIsSpinning ? 'Mengocok...' : 'Undi satu nama'}</span>
               </button>
 
               {pickerExcludedIds.size > 0 && (
