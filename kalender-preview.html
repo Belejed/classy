@@ -1,0 +1,36 @@
+<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Classy · Demo kalender</title><div id="root"></div>
+<script type="module">
+import React from 'react'
+import {createRoot} from 'react-dom/client'
+import './src/index.css'
+import Sidebar from './src/components/ClassSidebar.jsx'
+import Header from './src/components/ClassTopHeader.jsx'
+import Home from './src/components/ClassSchedule.jsx'
+import {localDay} from './src/utils/taskStatus.js'
+const h=React.createElement, now=new Date(), user={uid:'demo',displayName:'Arya Ghiffari',role:'student'}, cls={userRole:location.search==='?komti'?'komti':'student',uts:{enabled:location.search==='?komti'},id:'demo',name:'Informatika 3A',members:[{...user,userId:'demo'}]}
+const time=m=>new Date(+now+m*60000).toTimeString().slice(0,5)
+const schedules=['Basis Data','Algoritma','Desain Interaksi'].map((title,i)=>({title,id:i,day:now.toLocaleDateString('id-ID',{weekday:'long'}),startTime:time(20+i*120),endTime:time(120+i*120),room:['Lab 2, Gedung B','Ruang A.302','Studio 1'][i]}))
+const tasks=Array.from({length:2},(_,i)=>({id:String(i),title:i?'Wireframe aplikasi':'Laporan SQL',course:i?'Desain Interaksi':'Basis Data',dueDate:localDay(new Date(+now+(i===1?86400000:0))),dueTime:'23:59',submissions:i>1?[{userId:user.uid}]:[]}))
+schedules.forEach((s,i)=>{s.startTime=['08:30','10:30','13:00'][i];s.endTime=['10:10','12:10','14:30'][i];s.type='class';s.id='demo'+i})
+for(let i=1;i<7;i++) schedules.push({...schedules[0],title:['','Matematika Diskrit','Jaringan Komputer','Pemrograman Web','Statistika','Bahasa Inggris','Sistem Operasi'][i],temporaryDate:localDay(new Date(+now+i*86400000)),isTemporary:true,id:'day'+i})
+if(location.search==='?komti')schedules.push({...schedules[0],id:'conflict',title:'Praktikum SQL',room:'Lab 3',temporaryDate:localDay(now),isTemporary:true,startTime:'09:45',endTime:'10:25'})
+for(let i=1;i<=3;i++) schedules.push({...schedules[i%3],day:new Date(+now-i*86400000).toLocaleDateString('id-ID',{weekday:'long'}),title:['','Sistem Digital','Statistika','Pemrograman Web'][i],id:'prev'+i})
+tasks[0].dueTime='12:30'
+cls.uts={...cls.uts,examSchedule:[{id:'utsDemo',course:'Statistika',time:'15.00 - 16.30 WIB',date:localDay(now),room:'A.205',nature:'Buku terbuka',topics:'Analisis data dan distribusi peluang'}]}
+schedules.push({id:'activity',title:'Rapat kelas',type:'other',room:'Aula',temporaryDate:localDay(now),isTemporary:true,day:schedules[0].day,startTime:'17:00',endTime:'17:45'})
+for(const day of [4,12,21]){
+const date=localDay(new Date(now.getFullYear(),now.getMonth(),day))
+tasks.push({...tasks[0],id:'t'+day,title:'Modul '+day,dueDate:date})
+}
+const props={currentUser:user,currentClass:cls,activeTab:'schedule',classes:[cls],schedules,tasks,announcements:[{id:1,title:'Praktikum pindah ke Lab 2',message:'Jadwal praktikum tetap sama.'}]}
+for (const key of ['onAnnouncements','onNavigateTab','onSelectTab','onOpenProfile','onBackToLobby','onOpenAnnouncementDetail','onOpenTaskDetail','onLogout','onSelectClass']) props[key]=()=>alert('Demo kalender · Buka aplikasi untuk menggunakan fitur ini.')
+function Demo(){
+const [list,set]=React.useState(schedules)
+return h(Home,{...props,schedules:list,onAddSchedule:async data=>{window.saved=data;set([...list,{...data,id:Date.now()}])},
+onUpdateSchedule:async(id,data)=>set(list.map(s=>s.id===id?{...data,id}:s)),onDeleteSchedule:async id=>set(list.filter(s=>s.id!==id))})
+}
+props.onNavigateToTask=()=>alert('Demo lokal')
+createRoot(document.querySelector('#root')).render(h('div',{className:'classy-dashboard pastel-home flex flex-col md:flex-row'},h(Sidebar,props),h('div',{className:'flex-1 min-w-0 min-h-screen'},h(Header,props),h('main',{className:'px-3.5 sm:px-8 py-4 max-w-6xl mx-auto pb-28'},h(Demo)))))
+function showMonth(){const btn=Array.from(document.querySelectorAll('button')).find(b=>b.innerText==='Kalender');if(btn)btn.click();else requestAnimationFrame(showMonth)}
+requestAnimationFrame(showMonth)
+</script></html>

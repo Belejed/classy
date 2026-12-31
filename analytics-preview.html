@@ -1,0 +1,13 @@
+<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Classy · Demo Analitik Kelas</title><div id="root"></div>
+<script type="module">
+import React from 'react'
+import {createRoot} from 'react-dom/client'
+import './src/index.css'
+import Sidebar from './src/components/ClassSidebar.jsx'
+import Header from './src/components/ClassTopHeader.jsx'
+import Report from './AnalyticsDemo.jsx'
+const h=React.createElement,user={uid:'demo',displayName:'Arya',role:'komti'},room={name:'Informatika 3A',userRole:'komti',id:'demo',members:[{userId:'demo',role:'komti'}]}
+const props={currentUser:user,currentClass:room,activeTab:'analytics',classes:[room]}
+for(const key of ['onOpenProfile','onBackToLobby','onSelectTab','onLogout','onSelectClass','onAnnouncements'])props[key]=()=>alert('Demo lokal khusus Analitik Kelas')
+createRoot(document.querySelector('#root')).render(h('div',{className:'classy-dashboard flex flex-col md:flex-row bg-[#F6EDE5]'},h(Sidebar,props),h('div',{className:'flex-1 min-w-0 min-h-screen'},h(Header,props),h('main',{className:'px-3.5 sm:px-8 py-4 max-w-6xl mx-auto pb-28 md:pb-8'},h('p',{className:'text-xs font-bold mb-2 text-slate-600'},'PRATINJAU KOMTI · DATA SIMULASI'),h(Report)))))
+</script></html>

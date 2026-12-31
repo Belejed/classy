@@ -1,0 +1,31 @@
+<!doctype html><html lang="id"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="connect-src ws://127.0.0.1:5173; form-action 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Classy · Demo Anggota</title><div id="root"></div>
+<script type="module">
+import React from 'react'
+import {createRoot} from 'react-dom/client'
+import './src/index.css'
+import Sidebar from './src/components/ClassSidebar.jsx'
+import Header from './src/components/ClassTopHeader.jsx'
+import Home from './src/components/ClassMembers.jsx'
+import {localDay} from './src/utils/taskStatus.js'
+const h=React.createElement, now=new Date(), user={uid:'demo',displayName:'Arya Ghiffari',role:'student'}, cls={status:location.hash==='#aktif'?'active':'blocked',userRole:location.search==='?komti'?'komti':'student',uts:{enabled:location.search==='?komti'},id:'demo',name:'Informatika 3A',members:[{...user,userId:'demo'}]}
+cls.userRole=location.search==='?wakil'?'vice_komti':cls.userRole
+cls.joinCode='DEMO26'
+cls.ownerId='admin'
+cls.structure={pjs:[{memberId:'fina',title:'Basis Data'}]}
+const seed=['Arya Ghiffari','Fina Putri','Nadia Zahra','Rizki Pratama','Dr. Arif Hidayat','Aulia Safira','Devina Sari'].map((name,i)=>({
+userId:['demo','fina','admin','rizki','arif','aulia','devina'][i],name,role:[cls.userRole,'student','komti','division_head','lecturer','student','student'][i],email:i===6?'':name.split(' ')[0].toLowerCase()+'@example.org',status:i===6?'pending':'approved',nim:'2026000'+i,joinedAt:Date.now()-i*86400000
+}))
+function Demo(){
+const [members,set]=React.useState(seed)
+const update=(id,patch)=>set(members.map(m=>m.userId===id?{...m,...patch}:m))
+const props={currentUser:user,currentClass:{...cls,members},activeTab:'members',classes:[cls],schedules:[],tasks:[],announcements:[],
+onUpdateMemberRole:async (_,id,role)=>update(id,{role}),
+onApproveMember:async (_,id)=>update(id,{status:'approved'}),
+onDenyMember:async (_,id)=>set(members.filter(m=>m.userId!==id)),
+onRemoveMember:async (_,id)=>set(members.filter(m=>m.userId!==id)),
+onUpdateClassSettings:async()=>alert('Demo lokal')}
+for (const key of ['onAnnouncements','onNavigateTab','onSelectTab','onOpenProfile','onBackToLobby','onOpenAnnouncementDetail','onOpenTaskDetail','onLogout','onSelectClass']) props[key]=()=>alert('Demo lokal · Buka aplikasi untuk menggunakan fitur ini.')
+return h('div',{className:'classy-dashboard pastel-home flex flex-col md:flex-row'},h(Sidebar,props),h('div',{className:'flex-1 min-w-0 min-h-screen'},h(Header,props),h('main',{className:'px-3.5 sm:px-8 py-4 max-w-6xl mx-auto pb-28'},h('p',{className:'text-xs mb-3'},'Demo lokal · Data contoh · Jangan unggah berkas pribadi'),h(Home,props))))
+}
+createRoot(document.querySelector('#root')).render(h(Demo))
+</script></html>
