@@ -1,0 +1,18 @@
+<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Classy · Demo profil lokal</title><div id="root"></div>
+<script type="module">
+import React from 'react'
+import {createRoot} from 'react-dom/client'
+import './src/index.css'
+import Card from './src/components/ProfileCard.jsx'
+const user={uid:'sample',displayName:'Arya Ghiffari',email:'arya@example.com',phoneNumber:'08123456789'}
+const member={userId:'sample',name:user.displayName,role:'student',studentId:'250001'}
+const room={id:'demo-profile',members:[member],name:'Informatika 3A',academicPeriod:'2026/2027'}
+const tasks=Array.from({length:26},(_,i)=>({dueDate:'2020-01-01',submissions:i<24?[{userId:user.uid,submittedAt:i<22?'2020-01-01':'2020-01-03'}]:[]}))
+const store={load:()=>JSON.parse(sessionStorage.getItem('sampleCard')||'{"bio":"Suka ngulik UI dan bikin aplikasi kecil buat teman kampus.","avatar":"🌱","program":"Informatika","year":"2025"}'),save:(id,uid,value)=>sessionStorage.setItem('sampleCard',JSON.stringify(value))}
+const h=React.createElement
+function Demo(){
+ const [open,setOpen]=React.useState('own')
+ return h('main',{className:'p-6'},'Demo lokal · ',h('button',{onClick:()=>setOpen('own')},'Profil saya'),' · ',h('button',{onClick:()=>setOpen('friend')},'Profil teman'),open&&h(Card,{room,store,user:open==='own'?user:null,member:open==='friend'?member:null,tasks,onClose:()=>setOpen(null),onSettings:()=>alert('Pengaturan akun hanya tersedia di aplikasi')}))
+}
+createRoot(document.querySelector('#root')).render(h(Demo))
+</script></html>

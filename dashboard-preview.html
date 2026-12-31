@@ -1,0 +1,17 @@
+<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Classy · Demo dashboard</title><div id="root"></div>
+<script type="module">
+import React from 'react'
+import {createRoot} from 'react-dom/client'
+import './src/index.css'
+import Sidebar from './src/components/ClassSidebar.jsx'
+import Header from './src/components/ClassTopHeader.jsx'
+import Home from './src/components/ClassDashboard.jsx'
+import {localDay} from './src/utils/taskStatus.js'
+const h=React.createElement, now=new Date(), user={uid:'demo',displayName:'Arya Ghiffari',role:'student'}, cls={userRole:location.search==='?komti'?'komti':'student',uts:{enabled:location.search==='?komti'},id:'demo',name:'Informatika 3A',members:[{...user,userId:'demo'}]}
+const time=m=>new Date(+now+m*60000).toTimeString().slice(0,5)
+const schedules=['Basis Data','Algoritma','Desain Interaksi'].map((title,i)=>({title,id:i,day:now.toLocaleDateString('id-ID',{weekday:'long'}),startTime:time(20+i*120),endTime:time(120+i*120),room:['Lab 2, Gedung B','Ruang A.302','Studio 1'][i]}))
+const tasks=Array.from({length:8},(_,i)=>({id:String(i),title:i?'Wireframe aplikasi':'Laporan SQL',course:i?'Desain Interaksi':'Basis Data',dueDate:localDay(new Date(+now+(i===1?86400000:0))),dueTime:'23:59',submissions:i>1?[{userId:user.uid}]:[]}))
+const props={currentUser:user,currentClass:cls,activeTab:'dashboard',classes:[cls],schedules,tasks,announcements:[{id:1,title:'Praktikum pindah ke Lab 2',message:'Jadwal praktikum tetap sama.'}]}
+for (const key of ['onAnnouncements','onNavigateTab','onSelectTab','onOpenProfile','onBackToLobby','onOpenAnnouncementDetail','onOpenTaskDetail','onLogout','onSelectClass']) props[key]=()=>alert('Demo lokal · Buka aplikasi untuk menggunakan fitur ini.')
+createRoot(document.querySelector('#root')).render(h('div',{className:'classy-dashboard pastel-home flex flex-col md:flex-row'},h(Sidebar,props),h('div',{className:'flex-1 min-w-0 min-h-screen'},h(Header,props),h('main',{className:'px-3.5 sm:px-8 py-4 max-w-6xl mx-auto pb-28'},h(Home,props)))))
+</script></html>
