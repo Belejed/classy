@@ -51,3 +51,11 @@
 .wa-filter button{padding:0 11px}
 }
 @container(max-width:390px){.weekly-agenda section:first-child .wa-head h3{width:100%}.weekly-agenda section:first-child .wa-head{justify-content:space-between}.weekly-agenda .wa-head>button{min-width:44px}}
+.wa-warning{display:inline-block;background:#ffe2d4;color:#872b20;border-radius:12px;font-size:12px;padding:4px 9px;margin-top:8px}
+.calendar-tools h3,.calendar-tools button{display:flex;gap:8px;align-items:center}
+.calendar-tools label{display:block;margin-top:14px}
+.calendar-tools select,.calendar-tools button{width:100%;border-radius:14px;padding:11px;background:#eee8fa;margin:6px 0}
+.calendar-tools button{justify-content:center;background:#d7e9ff}
+.calendar-tools button:disabled{opacity:.5}
+.calendar-tools summary{cursor:pointer;padding:14px 0 6px}
+.calendar-tools p{font-size:12px;color:#575361;margin:6px 0}

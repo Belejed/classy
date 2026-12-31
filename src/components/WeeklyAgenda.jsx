@@ -1,3 +1,5 @@
+import CalendarTools from './CalendarTools';
+import {conflicts} from '../utils/scheduleTools';
 import React, {useState,useEffect} from 'react';
 import {ChevronLeft,ChevronRight,MapPin,CalendarDays,NotebookPen,Clock,BookOpen} from 'lucide-react';
 import {isTaskOverdue,localDay} from '../utils/taskStatus';
@@ -11,7 +13,7 @@ const dateAt=(day,delta=0)=>{
 };
 const fmt=(date,options)=>date.toLocaleDateString('id-ID',options);
 
-export default function WeeklyAgenda({day,select,schedules,tasks,openEvent,openTask,submitted,add}) {
+export default function WeeklyAgenda({uid,classId,day,select,schedules,tasks,openEvent,openTask,submitted,add}) {
   const [filter,setFilter]=useState('Semua');
   const [now,setNow]=useState(()=>new Date());
   useEffect(()=>{
@@ -66,6 +68,7 @@ export default function WeeklyAgenda({day,select,schedules,tasks,openEvent,openT
           const active=!task && day===today && time<=clock && clock<item.endTime;
           const status=task ? submitted(item)?'Dikumpulkan':isTaskOverdue(day,time)?'Terlewat':'Tenggat tugas'
             :active?'Berlangsung':e===next?'Berikutnya':day<today || (day===today && clock>=item.endTime)?'Selesai':'Kuliah';
+          const overlap=!task && conflicts(lessons,item,item.id).length>0;
           const lecturer=!task && parseLecturerInfo(item.lecturerRaw || item.lecturer,item.description,item.lecturerPhone).name;
           return <button className="wa-entry" key={kind+item.id} onClick={()=>task?openTask(item):openEvent(item)}>
             <span className="wa-hour">{time}{!task && <small>{item.endTime}</small>}</span>
@@ -73,6 +76,7 @@ export default function WeeklyAgenda({day,select,schedules,tasks,openEvent,openT
               <span className="wa-label">{task?<NotebookPen size={15}/>:<BookOpen size={15}/>}{status}
                 {item.isTemporary && ' · '+(item.temporaryType || 'Sementara')}
                 <ChevronRight size={16} className="ml-auto"/></span>
+              {overlap && <span className="wa-warning">Jam bentrok</span>}
               <strong>{item.title || item.course}</strong>
               {task?<span>{item.course}</span>:<span className="wa-label"><MapPin size={14}/>{[item.room||'Lokasi belum diatur',lecturer].filter(Boolean).join(' · ')}</span>}
             </span>
@@ -86,6 +90,7 @@ export default function WeeklyAgenda({day,select,schedules,tasks,openEvent,openT
           {next && <p className="wa-label"><Clock size={16}/>Kelas berikutnya dalam {Math.ceil((new Date(day+'T'+next.time)-now)/60000)} menit</p>}
           {add && <div className="wa-add"><button onClick={()=>add(false)}>+ Jadwal reguler</button><button onClick={()=>add(true)}>+ Jadwal sementara</button></div>}
         </section>
+        <CalendarTools key={JSON.stringify([uid,classId])} week={week} uid={uid} classId={classId}/>
         <section><h3>Tenggat pekan ini</h3>
           {week.flatMap(w=>w.due).filter(t=>!submitted(t)).sort((a,b)=>(a.dueDate+(a.dueTime||'23:59')).localeCompare(b.dueDate+(b.dueTime||'23:59'))).map(t=>
             <button className="wa-task" key={t.id} onClick={()=>openTask(t)}>{t.title}<small>{fmt(dateAt(t.dueDate),{weekday:'short',day:'numeric',month:'short'})} · {t.dueTime||'23:59'}{isTaskOverdue(t.dueDate,t.dueTime)?' · Terlewat':''}</small></button>)}

@@ -1,3 +1,4 @@
+import {conflicts,validTime} from '../utils/scheduleTools';
 import WeeklyAgenda from './WeeklyAgenda';
 import {localDay} from '../utils/taskStatus';
 import { isTaskOverdue } from '../utils/taskStatus';
@@ -519,12 +520,20 @@ export default function ClassSchedule({
     handleOpenAdd(dayName, `${formattedHour}:00`, `${nextHour}:00`);
   };
 
+  const draftSlot = {
+    day:eventDay, startTime:eventStartTime, endTime:eventEndTime,
+    temporaryDate:isTemporary && temporaryScope==='specific_date' ? temporaryDate : null
+  };
+  const collisions = showAddModal ? conflicts(schedules || [],draftSlot,editingSchedule?.id) : [];
+
   const handleFormSubmit = async (e) => {
     e.preventDefault();
     if (!eventTitle.trim()) {
       toast.error('Judul mata kuliah / agenda wajib diisi');
       return;
     }
+    if (!validTime(draftSlot)) return toast.error('Jam selesai harus setelah jam mulai.');
+    if (collisions.length && !window.confirm('Bentrok dengan '+collisions.map(s=>s.title).join(', ')+'. Tetap simpan jadwal?')) return;
     const schedulePayload = {
       title: eventTitle.trim(),
       course: eventTitle.trim(),
@@ -593,7 +602,7 @@ export default function ClassSchedule({
           <button aria-pressed={!agenda} onClick={()=>setAgenda(false)}>Kalender & tabel</button>
         </div>
       </div>
-      {agenda ? <WeeklyAgenda day={selectedCalendarDateStr}
+      {agenda ? <WeeklyAgenda uid={currentUser.uid} classId={currentClass.id} day={selectedCalendarDateStr}
         select={date=>{setSelectedCalendarDateStr(localDay(date));setCalendarDate(date);}}
         schedules={schedules || []} tasks={tasks || []}
         openTask={setSelectedTaskDetail} openEvent={setSelectedEvent}
@@ -1744,6 +1753,11 @@ export default function ClassSchedule({
                 </div>
               </div>
 
+              {!validTime(draftSlot) && <p role="alert" className="text-sm text-rose-800">Jam selesai harus setelah jam mulai.</p>}
+              {collisions.length>0 && <div role="alert" className="rounded-xl bg-amber-100 text-amber-950 text-sm p-3">
+                <strong>Jadwal bentrok</strong>
+                {collisions.map(s=><p key={s.id}>{s.title} · {s.temporaryDate || s.day} · {s.startTime}–{s.endTime}</p>)}
+              </div>}
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-[#334155]">Ruangan / Lab</label>
                 <input

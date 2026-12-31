@@ -1,3 +1,4 @@
+import ClassReminder from './components/ClassReminder';
 import { canViewAnalytics } from './utils/analytics';
 import { useUsage } from './utils/usage';
 import React, { useState, useEffect, lazy, Suspense } from 'react';
@@ -1645,6 +1646,7 @@ function ClassWorkspace({
     <div className={`classy-dashboard ${activeTab === 'dashboard' ? 'pastel-home' : ''} min-h-screen w-full text-[#17383A] flex flex-col md:flex-row font-sans overflow-x-hidden transition-colors duration-300 ${
       isUtsActive ? 'bg-[#F6EDE5] selection:bg-[#317873] selection:text-white' : 'bg-[#F6EDE5]'
     }`}>
+      {currentClass.id === classId && <ClassReminder uid={user.uid} classId={classId} schedules={schedules}/>}
       {/* Left Navigation Sidebar */}
       <ClassSidebar
         currentClass={currentClass}
