@@ -1,3 +1,4 @@
+import {useConfirmation} from './useConfirmation';
 import React, { useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { 
@@ -37,6 +38,7 @@ export default function TasksView({
   onSaveTasks,
   schedules = []
 }) {
+  const [ask,confirmation] = useConfirmation();
   const [activeTab, setActiveTab] = useState('Today'); // 'Today' | 'Upcoming' | 'Later' | 'Completed'
   const [selectedTaskDetail, setSelectedTaskDetail] = useState(null);
   const [showAddModal, setShowAddModal] = useState(false);
@@ -133,8 +135,8 @@ export default function TasksView({
     setAttachments([]);
   };
 
-  const handleDeleteTask = (taskId) => {
-    if (window.confirm('Hapus tugas ini?')) {
+  const handleDeleteTask = async (taskId) => {
+    if (await ask('Hapus tugas ini?')) {
       onSaveTasks(tasks.filter(t => t.id !== taskId));
       setSelectedTaskDetail(null);
       toast.success('Tugas dihapus.');
@@ -143,7 +145,7 @@ export default function TasksView({
 
   const activeTaskList = getActiveTasks();
 
-  return (
+  return (<>
     <div className="w-full space-y-6 pb-12 text-[#181818] dark:text-[#EDE8DF]">
       
       {/* Header & Tabs */}
@@ -282,7 +284,7 @@ export default function TasksView({
 
       {/* Task Detail Modal */}
       {selectedTaskDetail && createPortal(
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+        <div className="classy-standalone fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
           <div className="bg-[#F7F2E8] dark:bg-[#1C1C1E] border border-[#181818]/15 dark:border-white/15 rounded-[32px] w-full max-w-md p-6 space-y-4 shadow-2xl text-[#181818] dark:text-[#EDE8DF]">
             
             <div className="flex items-center justify-between pb-2 border-b border-[#181818]/10">
@@ -345,7 +347,7 @@ export default function TasksView({
 
       {/* Add Task Modal */}
       {showAddModal && createPortal(
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+        <div className="classy-standalone fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
           <div className="bg-[#F7F2E8] dark:bg-[#1C1C1E] border border-[#181818]/15 dark:border-white/15 rounded-[32px] w-full max-w-md p-6 space-y-4 shadow-2xl text-[#181818] dark:text-[#EDE8DF]">
             
             <div className="flex items-center justify-between pb-2 border-b border-[#181818]/10">
@@ -430,5 +432,7 @@ export default function TasksView({
       )}
 
     </div>
+    {confirmation}
+    </>
   );
 }

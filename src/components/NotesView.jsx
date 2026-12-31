@@ -1,3 +1,4 @@
+import {useConfirmation} from './useConfirmation';
 import React, { useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { 
@@ -27,6 +28,7 @@ export default function NotesView({
   onSaveNotes,
   schedules = []
 }) {
+  const [ask,confirmation] = useConfirmation();
   const [activeNoteId, setActiveNoteId] = useState(notes[0]?.id || null);
   const [mobileMode, setMobileMode] = useState('list'); // 'list' | 'editor'
   const [searchQuery, setSearchQuery] = useState('');
@@ -96,8 +98,8 @@ export default function NotesView({
     toast.success('Catatan tersimpan! ✨');
   };
 
-  const handleDeleteNote = (noteId) => {
-    if (window.confirm('Hapus catatan ini?')) {
+  const handleDeleteNote = async (noteId) => {
+    if (await ask('Hapus catatan ini?')) {
       const updated = notes.filter(n => n.id !== noteId);
       onSaveNotes(updated);
       if (activeNoteId === noteId) {
@@ -137,7 +139,7 @@ export default function NotesView({
     return matchesSearch && matchesCategory;
   });
 
-  return (
+  return (<>
     <div className="w-full space-y-5 pb-12 text-[#181818] dark:text-[#EDE8DF]">
       
       {/* Header */}
@@ -345,5 +347,7 @@ export default function NotesView({
       </div>
 
     </div>
+    {confirmation}
+    </>
   );
 }

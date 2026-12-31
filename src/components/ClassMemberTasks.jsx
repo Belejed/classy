@@ -1004,8 +1004,7 @@ export default function ClassMemberTasks({
 
       {/* 4. Modal: Salin Rekap Broadcast WhatsApp */}
       {showRekapModal && (
-        <ModalPortal>
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-150">
+        <ModalPortal onClose={()=>setShowRekapModal(false)} maxWidth="max-w-xl">
             <div className="bg-white rounded-3xl max-w-xl w-full p-5 sm:p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] flex flex-col">
               
               {/* Modal Header */}
@@ -1093,7 +1092,6 @@ export default function ClassMemberTasks({
               </div>
 
             </div>
-          </div>
         </ModalPortal>
       )}
 

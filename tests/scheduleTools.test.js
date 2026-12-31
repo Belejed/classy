@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {conflicts,validTime,upcoming} from '../src/utils/scheduleTools.js';
+import {conflicts,validTime,upcoming,timetableWeek} from '../src/utils/scheduleTools.js';
 import {weekEvents,ics,syncWeek} from '../src/utils/weekCalendar.js';
 
 const lesson={id:'a',title:'Basis Data',room:'A, 1',day:'Senin',startTime:'08:00',endTime:'09:00'};
@@ -43,4 +43,20 @@ test('calendar resync updates the matching class without changing unrelated even
   events[0].location='Lab 3';
   assert.equal((await syncWeek(events,'sample',send)).updated,1);
   assert.equal(saved.location,'Lab 3');
+});
+
+test('weekly table uses actual dates across year boundaries',()=>{
+  const dates=timetableWeek('2027-01-01',[lesson,{...lesson,id:'tmp',isTemporary:true,temporaryDate:'2027-01-01'}],
+    [{dueDate:'2027-01-01'},{dueDate:'2027-01-08'}]);
+  assert.equal(dates[0].id,'2026-12-28');
+  assert.equal(dates[6].id,'2027-01-03');
+  assert.deepEqual(dates[0].lessons,[lesson]);
+  assert.equal(dates[4].lessons[0].id,'tmp');
+  assert.equal(dates[4].due.length,1);
+});
+test('filtered week retains hidden lessons for conflict checking',()=>{
+  const extra={...lesson,id:'extra',isTemporary:true};
+  const day=timetableWeek('2026-09-14',[lesson,extra],[],'Sementara')[0];
+  assert.deepEqual(day.lessons,[extra]);
+  assert.deepEqual(conflicts(day.all,extra,extra.id),[lesson]);
 });

@@ -23,3 +23,16 @@ export function upcoming(schedules,now,minutes) {
   })).filter(e=>e.left>0 && e.left<=minutes));
 }
 export const reminderKey=(uid,id)=>'classy-reminder:'+JSON.stringify([uid,id]);
+
+export function timetableWeek(day,schedules,tasks,filter='Semua'){
+  const monday=new Date(day+'T12:00:00Z');
+  monday.setUTCDate(monday.getUTCDate()-(monday.getUTCDay()+6)%7);
+  return Array.from({length:7},(_,i)=>{
+    const id=new Date(+monday+i*86400000).toISOString().slice(0,10);
+    const all=schedules.filter(s=>onDate(s,id));
+    const lessons=all.filter(s=>filter==='Semua'||(filter==='Sementara')===Boolean(s.isTemporary))
+      .sort((a,b)=>(a.startTime||'').localeCompare(b.startTime||''));
+    const due=tasks.filter(t=>t.dueDate===id).sort((a,b)=>(a.dueTime||'23:59').localeCompare(b.dueTime||'23:59'));
+    return {id,day:weekday(id),all,lessons,due};
+  });
+}

@@ -1,3 +1,4 @@
+import {useConfirmation} from './useConfirmation';
 import React, { useState, useEffect } from 'react';
 import ModalPortal from './ModalPortal';
 import { dbService, authService, isProtectedClass } from '../utils/db';
@@ -38,6 +39,7 @@ export default function SuperadminDashboardModal({
   onSelectClass,
   onRefreshParentClasses
 }) {
+  const [ask,confirmation] = useConfirmation();
   const [loading, setLoading] = useState(true);
   const [metrics, setMetrics] = useState(null);
   
@@ -73,7 +75,7 @@ export default function SuperadminDashboardModal({
   const [isResettingAllSessions, setIsResettingAllSessions] = useState(false);
 
   const handleTriggerGlobalForceLogout = async () => {
-    const confirm = window.confirm(
+    const confirm = await ask(
       'PERINGATAN KEAMANAN:\\n\\nApakah Anda yakin ingin melakukan Force Logout untuk SEMUA sesi pengguna aktif?\\n\\nSemua sesi pengguna di browser mana pun akan segera dikeluarkan dan mereka harus login kembali menggunakan password mereka.'
     );
     if (!confirm) return;
@@ -267,7 +269,7 @@ export default function SuperadminDashboardModal({
     return true;
   });
 
-  return (
+  return (<>
     <ModalPortal onClose={onClose} maxWidth="max-w-5xl">
       <div className="bg-[#FDFBF7] dark:bg-[#0B0F19] text-[#1E293B] dark:text-slate-100 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[90vh] font-sans">
         
@@ -1263,5 +1265,7 @@ export default function SuperadminDashboardModal({
       )}
 
     </ModalPortal>
+    {confirmation}
+    </>
   );
 }

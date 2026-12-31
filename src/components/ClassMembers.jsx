@@ -1,3 +1,4 @@
+import {useConfirmation} from './useConfirmation';
 import ProfileCard from './ProfileCard';
 import React, { useState, useRef, useEffect } from 'react';
 import { 
@@ -217,6 +218,7 @@ export default function ClassMembers({
   onUpdateClassSettings,
   onNavigateTab
 }) {
+  const [ask,confirmation] = useConfirmation();
   const [profileId, setProfileId] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('all'); // 'all' | 'pending' | 'komti' | 'vice_komti' | 'division_head' | 'lecturer' | 'student'
@@ -536,7 +538,7 @@ export default function ClassMembers({
       return;
     }
 
-    if (!window.confirm(`Keluarkan ${member.name || member.email} dari kelas ini?`)) {
+    if (!await ask(`Keluarkan ${member.name || member.email} dari kelas ini?`)) {
       return;
     }
 
@@ -552,7 +554,7 @@ export default function ClassMembers({
   };
 
   const handleLeaveClass = async () => {
-    if (!window.confirm(`Yakin ingin keluar dari kelas "${currentClass?.name || 'Classy'}"? Anda harus mendaftar ulang jika ingin masuk kembali.`)) {
+    if (!await ask(`Yakin ingin keluar dari kelas "${currentClass?.name || 'Classy'}"? Anda harus mendaftar ulang jika ingin masuk kembali.`)) {
       return;
     }
     setProcessingId(currentUser?.uid);
@@ -617,7 +619,7 @@ export default function ClassMembers({
     return 'bg-gradient-to-br from-slate-700 to-slate-900 text-white ring-1 ring-slate-200';
   };
 
-  return (
+  return (<>
     <div className="space-y-4 sm:space-y-6 font-sans">
       
       {viewed && <ProfileCard key={viewed.userId} room={currentClass}
@@ -1533,5 +1535,7 @@ export default function ClassMembers({
       )}
 
     </div>
+    {confirmation}
+    </>
   );
 }
