@@ -1,3 +1,5 @@
+import WeeklyAgenda from './WeeklyAgenda';
+import {localDay} from '../utils/taskStatus';
 import { isTaskOverdue } from '../utils/taskStatus';
 import React, { useState, useMemo } from 'react';
 import { 
@@ -286,7 +288,8 @@ export default function ClassSchedule({
   // Current Day & Time calculation
   const todayIndex = (new Date().getDay() + 6) % 7; // 0 = Senin, 6 = Minggu
   const todayDayName = DAYS_OF_WEEK[todayIndex] || 'Senin';
-  const [selectedDay, setSelectedDay] = useState(todayDayName);
+  const selectedDay = selectedDateDayName;
+  const [agenda,setAgenda] = useState(true);
   
   const [selectedEvent, setSelectedEvent] = useState(null);
   const [showAddModal, setShowAddModal] = useState(false);
@@ -583,11 +586,25 @@ export default function ClassSchedule({
   return (
     <div className="space-y-3 font-sans">
       
+      <div className="flex justify-between items-center flex-wrap gap-2">
+        <h2 className="text-xl font-bold text-slate-900">Jadwal kuliah</h2>
+        <div className="wa-filter">
+          <button aria-pressed={agenda} onClick={()=>setAgenda(true)}>Agenda</button>
+          <button aria-pressed={!agenda} onClick={()=>setAgenda(false)}>Kalender & tabel</button>
+        </div>
+      </div>
+      {agenda ? <WeeklyAgenda day={selectedCalendarDateStr}
+        select={date=>{setSelectedCalendarDateStr(localDay(date));setCalendarDate(date);}}
+        schedules={schedules || []} tasks={tasks || []}
+        openTask={setSelectedTaskDetail} openEvent={setSelectedEvent}
+        submitted={task=>hasUserSubmitted(task,currentUser)}
+        add={isManager ? temporary=>handleOpenAdd(selectedDay,undefined,undefined,temporary) : null}
+      /> : <>
       {/* Top Header Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2.5 border-b border-[#E2E8F0]">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-xl font-bold tracking-tight text-[#0F172A]">Class Schedule & Calendar</h2>
+            <h2 className="text-xl font-bold tracking-tight text-[#0F172A]">Kalender & tabel mingguan</h2>
             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 whitespace-nowrap shrink-0">
               {String(startHour).padStart(2, '0')}:00 – {String(endHour).padStart(2, '0')}:00 WIB
             </span>
@@ -1299,6 +1316,7 @@ export default function ClassSchedule({
         </div>
 
       </div>
+      </>}
       {/* MODAL 1: EVENT DETAIL MODAL */}
       {selectedEvent && (() => {
         const selectedLecturerInfo = parseLecturerInfo(selectedEvent.lecturer, selectedEvent.description, selectedEvent.lecturerPhone);
