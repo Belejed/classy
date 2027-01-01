@@ -54,3 +54,25 @@ test('Vercel cold start works without synchronous require of ES modules',async()
   execFileSync(process.execPath,['--no-experimental-require-module','--input-type=module','-e',
     "await Promise.all(['nim-login','analytics','ai-office-admin'].map(name=>import('./api/'+name+'.js')))"]);
 });
+
+test('directory reads only member fields and checks all pages for duplicate NIMs',async t=>{
+  const {initializeApp,deleteApp}=await import('firebase-admin/app');
+  const {default:handler}=await import('../api/nim-login.js');
+  const app=initializeApp({projectId:'demo-classy',credential:{
+    getAccessToken:async()=>({access_token:'mock',expires_in:3600})
+  }},'login');
+  t.after(()=>deleteApp(app));
+  const pages=[];
+  t.mock.method(globalThis,'fetch',async url=>{
+    assert.equal(url.searchParams.get('mask.fieldPaths'),'members');
+    const page=url.searchParams.get('pageToken');
+    pages.push(page);
+    const fields={studentId:{stringValue:'00098'},userId:{stringValue:page?'b':'a'}};
+    const members={arrayValue:{values:[{mapValue:{fields}}]}};
+    return Response.json({documents:[{fields:{members}}],nextPageToken:page?undefined:'page2'});
+  });
+  const res={setHeader(){},status(code){this.code=code;return this},json(){return this.code}};
+  const status=await handler({method:'POST',headers:{'content-type':'application/json'},body:{nim:'00098',password:'dummy'}},res);
+  assert.deepEqual(pages,[null,'page2']);
+  assert.equal(status,401);
+});

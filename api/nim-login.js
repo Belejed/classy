@@ -1,6 +1,5 @@
 import {cert, getApps, initializeApp} from 'firebase-admin/app';
 import {getAuth} from 'firebase-admin/auth';
-import {getFirestore} from 'firebase-admin/firestore';
 import {indexNims, normalizeNim} from '../src/utils/nim.js';
 import {defaultApiKey} from '../src/utils/firebasePublic.js';
 
@@ -31,21 +30,52 @@ function loginApp() {
   }
 }
 
+// Read the same projection through Firestore REST to avoid loading the
+// native gRPC client in the serverless runtime.
+async function loadDirectory(app) {
+  const token=await app.options.credential.getAccessToken().catch(()=>{
+    throw Error('directory-credential');
+  });
+  const base='https://firestore.googleapis.com/v1/projects/'+app.options.projectId;
+  const rooms=[];
+  let pageToken;
+  do {
+    const url=new URL(base+'/databases/(default)/documents/workspaces');
+    url.searchParams.set('mask.fieldPaths','members');
+    url.searchParams.set('pageSize','100');
+    if (pageToken) url.searchParams.set('pageToken',pageToken);
+    const response=await fetch(url,{
+      headers:{Authorization:'Bearer '+token.access_token},
+      signal:AbortSignal.timeout(10000)
+    });
+    if (!response.ok) {
+      const reason={401:'auth',403:'permission',404:'database',429:'quota',503:'unavailable'};
+      throw Error('directory-'+(reason[response.status] || 'read'));
+    }
+    const page=await response.json();
+    for (const doc of page.documents || []) {
+      const members=[];
+      for (const item of doc.fields?.members?.arrayValue?.values || []) {
+        const fields=item.mapValue?.fields;
+        if (!fields) continue;
+        const member={};
+        for (const key of ['studentId','nim','userId','uid','status']) {
+          member[key]=fields[key]?.stringValue ?? fields[key]?.integerValue;
+        }
+        members.push(member);
+      }
+      rooms.push({members});
+    }
+    pageToken=page.nextPageToken;
+  } while (pageToken);
+  return indexNims(rooms);
+}
+
 async function lookup(nim) {
   const app=loginApp();
   if (!directory || Date.now()>=expires) {
-    try {
-      const rows=await getFirestore(app).collection('workspaces').select('members').get();
-      directory=indexNims(rows.docs.map(d=>d.data()));
-      expires=Date.now()+60000;
-    } catch (error) {
-      const reason={
-        5:'database',7:'permission',16:'auth',14:'unavailable',4:'timeout',
-        'app/invalid-credential':'credential','MODULE_NOT_FOUND':'dependency',
-        'ERR_REQUIRE_ESM':'module','ERR_MODULE_NOT_FOUND':'dependency'
-      }[error.code];
-      throw Error('directory-'+(reason || 'read'));
-    }
+    directory=await loadDirectory(app);
+    expires=Date.now()+60000;
   }
   const uid=directory.get(nim);
   if (!uid) return null;
@@ -110,7 +140,7 @@ export function createHandler(resolve,request) {
       return res.status(200).json({email:account.email});
     } catch (error) {
       // Only release fixed, account-independent directory setup diagnostics.
-      if (/^directory-(missing|json|fields|project|key|database|permission|auth|unavailable|timeout|credential|dependency|module|read)$/.test(error?.message))
+      if (/^directory-(missing|json|fields|project|key|database|permission|auth|unavailable|quota|credential|read)$/.test(error?.message))
         res.setHeader('X-Classy-Diagnostic',error.message);
       return fail(503);
     }
