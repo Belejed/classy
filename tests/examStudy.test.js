@@ -1,6 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {studyFiles,materialUrl,retryQuestions} from '../src/utils/examStudy.js';
+import {studyFiles,materialUrl,retryQuestions,quizProgress,saveQuizProgress} from '../src/utils/examStudy.js';
+
+test('quiz progress stays within the course and semester and expires when questions change', t=>{
+  const data = new Map();
+  const previous = globalThis.localStorage;
+  globalThis.localStorage = {getItem: key=>data.get(key), setItem: (key,value)=>data.set(key,value)};
+  t.after(()=>{globalThis.localStorage = previous;});
+  const questions = [{id:'a',answer:0}];
+  saveQuizProgress('s1','Basis Data',questions,{score:60,best:80});
+  saveQuizProgress('s1','Basis Data',questions,{session:{answers:{a:0}}});
+  const saved = quizProgress('s1','Basis Data',questions);
+  assert.equal(saved.best,80);
+  assert.equal(saved.session.answers.a,0);
+  assert.deepEqual(quizProgress('s2','Basis Data',questions),{});
+  assert.deepEqual(quizProgress('s1','Algoritma',questions),{});
+  assert.deepEqual(quizProgress('s1','Basis Data',[{id:'a',answer:1}]),{});
+});
 
 test('exam library only includes study materials and rejects unsafe links',()=>{
   const rows=studyFiles([{category:'Material',course:' Basis Data '},{category:'Submission'},{category:'Assignments'}]);

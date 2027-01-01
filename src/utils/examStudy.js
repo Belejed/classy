@@ -12,3 +12,27 @@ export function materialUrl(file) {
 export function retryQuestions(questions,answers) {
   return questions.filter(q=>answers[q.id]!==undefined && answers[q.id]!==q.answer);
 }
+
+export function quizKey(prefix,course) {
+  return prefix+'_quiz_'+encodeURIComponent(course);
+}
+
+export function quizVersion(questions) {
+  return JSON.stringify(questions.map(q=>[q.id,q.question,q.options,q.answer]));
+}
+
+export function quizProgress(prefix,course,questions) {
+  try {
+    const saved=JSON.parse(localStorage.getItem(quizKey(prefix,course)));
+    if (saved?.version!==quizVersion(questions)) return {};
+    return saved;
+  } catch { return {}; }
+}
+
+export function saveQuizProgress(prefix,course,questions,changes) {
+  const previous=quizProgress(prefix,course,questions);
+  const next={...previous,...changes,version:quizVersion(questions)};
+  try { localStorage.setItem(quizKey(prefix,course),JSON.stringify(next)); }
+  catch { return false; }
+  return true;
+}

@@ -1,4 +1,4 @@
-import {retryQuestions} from '../../utils/examStudy';
+import {retryQuestions, quizProgress, saveQuizProgress} from '../../utils/examStudy';
 import React, { useState } from 'react';
 import { 
   HelpCircle, 
@@ -16,6 +16,7 @@ import toast from 'react-hot-toast';
 
 export default function UtsQuizEngine({ 
   quizzes = [], 
+  storagePrefix,
   selectedCourse,
   onSelectCourse,
   isManager = false,
@@ -26,32 +27,43 @@ export default function UtsQuizEngine({
   // Group quizzes by course
   const courses = Array.from(new Set(quizzes.map(q => q.course).filter(Boolean)));
 
-  const [retryIds,setRetryIds]=useState(null);
-  const currentQuizzes = activeCourseId 
-    ? quizzes.filter(q => q.course === activeCourseId && (!retryIds || retryIds.includes(q.id)))
-    : [];
-
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [answers, setAnswers] = useState({});
+  const questions = quizzes.filter(q => q.course === activeCourseId);
+  const [session, setSession] = useState(() =>
+    quizProgress(storagePrefix, activeCourseId, questions).session || {}
+  );
+  const {retryIds = null, currentIndex = 0, answers = {}} = session;
+  const currentQuizzes = retryIds ? questions.filter(q => retryIds.includes(q.id)) : questions;
   const [isFinished, setIsFinished] = useState(false);
 
+  function updateSession(next) {
+    setSession(next);
+    if (!saveQuizProgress(storagePrefix, activeCourseId, questions, {session: next})) {
+      toast.error('Progres kuis hanya tersimpan selama latihan ini.', {id: 'quiz-storage'});
+    }
+  }
+
   const handleSelectOption = (qId, optionIdx) => {
-    if (answers[qId] !== undefined) return; // Prevent changing after seeing answer
-    setAnswers(prev => ({ ...prev, [qId]: optionIdx }));
+    if (answers[qId] !== undefined) return;
+    updateSession({...session, answers: {...answers, [qId]: optionIdx}});
   };
 
   const handleNext = () => {
     if (currentIndex < currentQuizzes.length - 1) {
-      setCurrentIndex(prev => prev + 1);
-    } else {
-      setIsFinished(true);
+      updateSession({...session, currentIndex: currentIndex + 1});
+      return;
     }
+    const result = {session: null};
+    if (!retryIds) {
+      const previous = quizProgress(storagePrefix, activeCourseId, questions);
+      result.score = scorePercent;
+      result.best = Math.max(previous.best ?? 0, scorePercent);
+    }
+    saveQuizProgress(storagePrefix, activeCourseId, questions, result);
+    setIsFinished(true);
   };
 
-  const handleResetQuiz = (retry=null) => {
-    setRetryIds(retry);
-    setAnswers({});
-    setCurrentIndex(0);
+  const handleResetQuiz = (retryIds = null) => {
+    updateSession({retryIds});
     setIsFinished(false);
   };
 
@@ -94,9 +106,7 @@ export default function UtsQuizEngine({
                 key={idx}
                 onClick={() => {
                   setActiveCourseId(courseName);
-                  setRetryIds(null);
-                  setCurrentIndex(0);
-                  setAnswers({});
+                  setSession(quizProgress(storagePrefix, courseName, courseQs).session || {});
                   setIsFinished(false);
                   if (onSelectCourse) onSelectCourse(courseName);
                 }}

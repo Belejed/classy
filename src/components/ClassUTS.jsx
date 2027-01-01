@@ -2,15 +2,11 @@ import ExamLibrary from './uts/ExamLibrary';
 import {studyFiles} from '../utils/examStudy';
 import React, { useState } from 'react';
 import { 
-  Flame, 
   BookOpen, 
   Brain, 
   HelpCircle, 
   Calendar, 
-  TrendingUp, 
-  Edit3, 
   Layers,
-  ShieldCheck
 } from 'lucide-react';
 import { isClassManager } from '../utils/permissions';
 
@@ -91,7 +87,7 @@ export default function ClassUTS({
   const totalTopics = materialsList.reduce((acc, m) => acc + (m.topics?.length || 0), 0);
   const completedTopics = materialsList.reduce((total,material)=>total+
     (material.topics || []).filter((_,i)=>checkedTopics[material.id+'_'+i]).length,0);
-  const studyProgress = totalTopics > 0 ? Math.round((completedTopics / totalTopics) * 100) : 0;
+
 
   const handleOpenManage = (tab = 'quiz') => {
     setManageInitialTab(tab);
@@ -108,79 +104,25 @@ export default function ClassUTS({
   return (
     <div className="space-y-6 font-sans pb-12 animate-in fade-in duration-300">
       
-      {/* 1. Header Banner Zone */}
-      <div className="relative overflow-hidden rounded-3xl bg-[#39324b] p-6 sm:p-8 text-white shadow-sm">
-        <div className="absolute -right-8 -bottom-8 w-48 h-48 bg-white/10 rounded-full blur-2xl pointer-events-none" />
-        <div className="absolute right-12 top-6 opacity-15 hidden sm:block pointer-events-none">
-          <Flame size={120} />
+      <header className="rounded-3xl bg-[#fffdf9] p-5 sm:p-6 flex flex-wrap gap-4 justify-between items-center">
+        <div className="min-w-0 flex-1 basis-64">
+          <p className="text-xs text-slate-600">Semester {currentClass?.semester || 1} · {currentClass?.name}</p>
+          <h1 className="text-2xl font-bold tracking-tight mt-1 break-words">{uts.title || 'Persiapan UTS'}</h1>
+          {uts.notes && <p className="text-sm mt-2 text-slate-600 break-words">{uts.notes}</p>}
         </div>
-
-        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-2 max-w-xl">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 backdrop-blur-md border border-white/20 text-xs font-black uppercase tracking-wider text-yellow-200">
-              <Flame size={14} className="text-yellow-300 animate-bounce" />
-              <span>Persiapan UTS • {currentClass?.name}</span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
-              {uts.title || 'Persiapan ujian semester ' + (currentClass?.semester || 1)}
-            </h1>
-            <p className="text-xs sm:text-sm text-white/90 leading-relaxed font-medium">
-              {uts.notes || 'Pelajari materi kelas, cek kisi-kisi, dan ulangi soal yang belum kamu kuasai.'}
-            </p>
-          </div>
-
-          <div className="flex flex-col sm:items-end gap-3 shrink-0">
-            {isManager && (
-              <div className="flex items-center gap-2 flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => handleOpenManage('control')}
-                  className="px-3.5 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-950 text-white text-xs font-black transition-all flex items-center gap-1.5 shadow-md cursor-pointer self-start sm:self-auto active:scale-95 border border-white/20"
-                >
-                  <ShieldCheck size={14} className="text-yellow-300" />
-                  <span>Pengaturan ujian</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleOpenManage('quiz')}
-                  className="px-3.5 py-2 rounded-xl bg-white text-red-700 hover:bg-yellow-300 hover:text-red-950 text-xs font-black transition-all flex items-center gap-1.5 shadow-md cursor-pointer self-start sm:self-auto active:scale-95"
-                >
-                  <Edit3 size={14} />
-                  <span>Kelola soal dan materi</span>
-                </button>
-              </div>
-            )}
-
-            {/* Quick Study Progress Gauge */}
-            {totalTopics>0 && <div className="bg-black/25 backdrop-blur-md border border-white/15 rounded-2xl p-3 min-w-[170px]">
-              <div className="flex items-center justify-between gap-2 text-xs font-bold text-white mb-1.5">
-                <span className="flex items-center gap-1 text-[11px] text-yellow-200">
-                  <TrendingUp size={13} />
-                  <span>Progres Belajar</span>
-                </span>
-                <span className="font-mono text-yellow-300 font-extrabold">{studyProgress}%</span>
-              </div>
-              <div className="w-full h-2 rounded-full bg-white/20 overflow-hidden">
-                <div 
-                  className="h-full bg-gradient-to-r from-yellow-300 to-emerald-400 transition-all duration-500 rounded-full"
-                  style={{ width: `${studyProgress}%` }}
-                />
-              </div>
-              <p className="text-[10px] text-white/80 mt-1">
-                {completedTopics} dari {totalTopics} kisi-kisi tuntas dipelajari
-              </p>
-            </div>}
-          </div>
-        </div>
-      </div>
+        {isManager && <div className="flex flex-wrap gap-2 text-sm font-semibold">
+          <button onClick={()=>handleOpenManage('control')} className="rounded-full bg-[#eee9fa] px-4 py-3">Pengaturan ujian</button>
+          <button onClick={()=>handleOpenManage('quiz')} className="rounded-full bg-[#292534] text-white px-4 py-3">Kelola soal dan materi</button>
+        </div>}
+      </header>
 
       {/* 2. Primary Feature Navigation Bar */}
       <div className="flex flex-wrap gap-1.5 p-1.5 bg-white rounded-2xl shadow-xs">
         {[
           { id: 'library', label: 'Bahan belajar', icon: Layers, badge: resources.length },
-          { id: 'schedule', label: 'Jadwal & Countdown', icon: Calendar, badge: examScheduleList.length },
-          { id: 'materials', label: 'Materi & Kisi-Kisi', icon: BookOpen, badge: `${completedTopics}/${totalTopics}` },
-          { id: 'flashcards', label: 'Flashcard Belajar', icon: Brain, badge: `${flashcardsList.length}` },
+          { id: 'schedule', label: 'Jadwal ujian', icon: Calendar, badge: examScheduleList.length },
+          { id: 'materials', label: 'Kisi-kisi', icon: BookOpen, badge: `${completedTopics}/${totalTopics}` },
+          { id: 'flashcards', label: 'Flashcard', icon: Brain, badge: `${flashcardsList.length}` },
           { id: 'quiz', label: 'Latihan kuis', icon: HelpCircle, badge: quizzesList.length }
         ].map((tab) => {
           const Icon = tab.icon;
@@ -246,7 +188,7 @@ export default function ClassUTS({
       )}
 
       {activeSection === 'quiz' && (
-        <UtsQuizEngine
+        <UtsQuizEngine storagePrefix={storagePrefix}
           quizzes={quizzesList}
           selectedCourse={selectedCourseFilter === 'all' ? null : selectedCourseFilter}
           onSelectCourse={setSelectedCourseFilter}
