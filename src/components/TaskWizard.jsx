@@ -1,5 +1,7 @@
+import TaskMessageDraft from './TaskMessageDraft';
+import {missingDraftFields} from '../utils/taskDraft';
 import React, { useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Paperclip, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Paperclip, Sparkles, X } from 'lucide-react';
 import ModalPortal from './ModalPortal';
 import { useConfirmation } from './useConfirmation';
 import { localDay, isTaskOverdue } from '../utils/taskStatus';
@@ -32,6 +34,11 @@ export default function TaskWizard({ task, courses, schedules, currentClass, onS
     attachments: Array.isArray(task?.attachments) ? task.attachments : [],
     ...(!task && { sendEmailNotification: true })
   }));
+  const [original,setOriginal]=useState('');
+  const [message,setMessage]=useState('');
+  const [drafting,setDrafting]=useState(false);
+  const [applied,setApplied]=useState(false);
+  const [verified,setVerified]=useState(false);
   const [step, setStep] = useState(0);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -43,20 +50,36 @@ export default function TaskWizard({ task, courses, schedules, currentClass, onS
   const body = useRef(null);
 
   function update(patch) {
+    if (!Object.hasOwn(patch,'sendEmailNotification')) setVerified(false);
     setData(prev => ({ ...prev, ...patch }));
     setDirty(true);
     setError('');
+  }
+  async function applyDraft(draft) {
+    const course=draft.course;
+    if (dirty && !await ask('Draf akan mengganti isian tugas. Berkas dan tautan yang sudah dilampirkan tetap ada.',{
+      title:'Gunakan draf baru?',confirmText:'Gunakan draf',cancelText:'Batal',type:'warning'
+    })) return;
+    update({...draft,lecturer:course?teacher(course):'',sendEmailNotification:false});
+    setOriginal(message);
+    setApplied(true);
+    setDrafting(false);
+    body.current.scrollTop=0;
+
   }
   function input(key) {
     return { className: field, value: data[key], onChange: e => update({ [key]: e.target.value }) };
   }
   async function dismiss() {
-    if ((!dirty && !link && !name) || await ask('Isian yang belum disimpan akan hilang.', {
+    if ((!dirty && !link && !name && !message.trim()) || await ask('Isian yang belum disimpan akan hilang.', {
       title: 'Buang perubahan?', cancelText: 'Lanjut mengisi', confirmText: 'Buang perubahan', type: 'warning'
     })) onClose();
   }
   function move(index) {
+    if (drafting) return;
     if (index > step) {
+      if (step===1 && !data.submissionType) return setError('Pilih individu atau kelompok.');
+      if (step===1 && data.submissionRequired==null) return setError('Pilih cara pengumpulan tugas.');
       if (!data.title.trim()) return setError('Isi judul tugas terlebih dahulu.');
       if (!data.course.trim()) return setError('Isi mata kuliah terlebih dahulu.');
       if (step === 1 && (!data.dueDate || !data.dueTime)) return setError('Lengkapi tanggal dan jam pengumpulan.');
@@ -82,7 +105,7 @@ export default function TaskWizard({ task, courses, schedules, currentClass, onS
   }
 
   async function save() {
-    if (busy) return;
+    if (busy || (applied && (!verified || missingDraftFields(data).length))) return;
     setBusy(true);
     setError('');
     try {
@@ -123,22 +146,33 @@ export default function TaskWizard({ task, courses, schedules, currentClass, onS
   return <>
     <ModalPortal onClose={busy ? undefined : dismiss} maxWidth="max-w-xl">
       <div className="bg-white overflow-hidden flex flex-col text-sm font-semibold">
-        <header className="bg-gradient-to-r from-blue-100 to-purple-100 p-4 sm:p-6">
+        <header className="bg-gradient-to-r from-[#e0edff] to-[#f1e6fc] p-4 sm:p-6">
           <div className={row}>
             <h2 className="text-xl font-bold">{task ? 'Edit tugas' : 'Tambah tugas'}</h2>
-            <span className="ml-auto text-xs">Langkah {step + 1} dari 4</span>
+            <span className="ml-auto text-xs">{drafting?"AI Office":"Langkah "+(step+1)+" dari 4"}</span>
             <button disabled={busy} aria-label="Tutup" className="rounded-full bg-white/70 p-2" onClick={dismiss}><X size={17}/></button>
           </div>
-          <nav aria-label="Tahapan tugas" className="flex mt-4 gap-1.5">
+          {!drafting && <nav aria-label="Tahapan tugas" className="flex mt-4 gap-1.5">
             {steps.map((label, i) => <button key={label} disabled={busy || i >= step} onClick={() => move(i)}
               aria-current={i === step ? 'step' : undefined}
               className={'flex-1 text-[10px] sm:text-xs border-t-4 pt-2 ' + (i <= step ? 'border-indigo-600 text-indigo-900' : 'border-white text-slate-600')}>
               {label}
             </button>)}
-          </nav>
+          </nav>}
         </header>
         <div ref={body} tabIndex={-1} className="overflow-y-auto outline-none p-4 sm:p-6 space-y-4">
-          {step === 0 && <>
+          {drafting && error && <p role="alert">{error}</p>}
+          {drafting && <TaskMessageDraft classId={currentClass?.id} courses={courses} message={message}
+            onMessage={setMessage} onApply={applyDraft} onCancel={()=>{setDrafting(false);setError('')}}/>}
+          {applied && !drafting && <details className="rounded-2xl bg-[#f3effb] px-4 py-3">
+            <summary className="cursor-pointer">Pesan asli dosen</summary>
+            <p className="whitespace-pre-wrap break-words mt-2 font-normal">{original}</p>
+          </details>}
+          {step === 0 && !drafting && <>
+            {!task && <button type="button" className="w-full flex items-center gap-2 rounded-2xl bg-[#eae2fb] px-4 py-3 text-[#392b54] hover:bg-[#dfd5fa]"
+              onClick={()=>{setError('');setDrafting(true);body.current.scrollTop=0;}}>
+              <Sparkles size={18}/>Isi dari pesan dosen<ArrowRight size={16} className="ml-auto"/>
+            </button>}
             <label className="block">Judul tugas<input {...input('title')} placeholder="Contoh: Laporan praktikum 3" required/></label>
             <label className="block">Mata kuliah
               <input {...input('course')} list="task-courses" required placeholder="Pilih atau ketik mata kuliah"
@@ -150,8 +184,9 @@ export default function TaskWizard({ task, courses, schedules, currentClass, onS
           {step === 1 && <>
             <Choices label="Dikerjakan oleh" options={[['individual','Individu'],['group','Kelompok']]} value={data.submissionType} change={submissionType => update({submissionType})}/>
             <Choices label="Cara pengumpulan" options={[[true,'Unggah file'],[false,'Kertas']]} value={data.submissionRequired} change={submissionRequired => update({submissionRequired})}/>
-            {!data.submissionRequired && <p className="font-normal">Mahasiswa menandai tugas selesai sendiri tanpa mengunggah file.</p>}
-            <div className="grid grid-cols-[3fr_2fr] gap-2">
+            {data.submissionRequired===false && <p className="font-normal">Mahasiswa menandai tugas selesai sendiri tanpa mengunggah file.</p>}
+            {applied && data.instructions && <p className="bg-amber-50 p-3 rounded-xl font-normal break-words">{data.instructions}</p>}
+            <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-2">
               <label className="min-w-0">Tenggat<input {...input('dueDate')} type="date"/></label>
               <label className="min-w-0">Jam<input {...input('dueTime')} type="time"/></label>
             </div>
@@ -194,23 +229,27 @@ export default function TaskWizard({ task, courses, schedules, currentClass, onS
                 <div className={row + ' mb-1 text-xs text-indigo-800'}>{steps[i]}<button disabled={busy} className="px-2 py-1" onClick={() => move(i)}>Ubah</button></div>
                 {lines.length ? lines.map((line,j) => <p key={j} className="whitespace-pre-wrap font-normal">{line}</p>) : 'Tanpa materi tambahan'}
               </section>)}
+            {applied && <label className="flex items-start gap-2 rounded-xl bg-[#e2efdb] p-3">
+              <input type="checkbox" disabled={busy} className="mt-1 shrink-0" checked={verified} onChange={e=>setVerified(e.target.checked)}/>
+              Saya sudah mencocokkan semua isian dengan pesan dosen.
+            </label>}
             {!task && <label className="flex items-center gap-2"><input type="checkbox" disabled={busy} checked={data.sendEmailNotification} onChange={e => update({sendEmailNotification:e.target.checked})}/>Kirim notifikasi email ke kelas</label>}
           </>}
           {(step === 1 || step === 3) && isTaskOverdue(data.dueDate,data.dueTime) && <p className="text-amber-900 bg-amber-100 p-3 rounded-xl">Tenggat ini sudah lewat.</p>}
         </div>
-        <footer className="border-t border-stone-200 p-4">
+        {!drafting && <footer className="border-t border-stone-200 p-4">
           {error && <p role="alert" className="text-red-700 mb-3 break-words">{error}</p>}
           <div className={row}>
             <button disabled={busy} className="flex items-center gap-1 py-3" onClick={() => step ? move(step-1) : dismiss()}>
               {step ? <><ArrowLeft size={15}/> Kembali</> : 'Batal'}
             </button>
-            {step === 3 ? <button disabled={busy} className="rounded-xl bg-slate-900 text-white px-4 py-3" onClick={save}>
+            {step === 3 ? <button disabled={busy || (applied && !verified)} className="disabled:opacity-50 rounded-xl bg-slate-900 text-white px-4 py-3" onClick={save}>
               {busy ? 'Menyimpan…' : task ? 'Simpan perubahan' : 'Publikasikan'}
             </button> : <button className="rounded-xl bg-slate-900 text-white px-5 py-3 flex items-center gap-2" onClick={() => move(step+1)}>
               {step === 2 ? 'Periksa tugas' : 'Lanjut'} <ArrowRight size={15}/>
             </button>}
           </div>
-        </footer>
+        </footer>}
       </div>
     </ModalPortal>
     {confirmation}

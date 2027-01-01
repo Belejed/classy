@@ -22,6 +22,8 @@ export default async function handler(req,res) {
       if (!settings) return fail(409);
       return res.status(200).json({settings});
     }
-    return res.status(200).json(await dashboard(db));
+    const reserve=Number(process.env.AI_TASK_RESERVE_IDR);
+    const taskProviderReady=Boolean(process.env.OPENAI_API_KEY?.trim() && Number.isSafeInteger(reserve) && reserve>0);
+    return res.status(200).json({...await dashboard(db),taskProviderReady});
   } catch { return fail(503); }
 }

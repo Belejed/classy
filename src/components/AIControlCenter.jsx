@@ -63,7 +63,8 @@ export default function AIControlCenter() {
         onClick={()=>{if (!dirty || window.confirm('Buang perubahan yang belum disimpan?')) {setMessage('');reload(n=>n+1);}}}><RefreshCw size={16} className={busy?'animate-spin':''}/></button>
     </header>
     {message && !data && <p role="status" className="rounded-xl bg-amber-100 p-3 text-amber-950">{message} Gunakan tombol muat ulang di atas untuk mencoba lagi.</p>}
-    <p className="text-xs leading-relaxed">Model AI belum terhubung. Pengaturan ini menyiapkan izin dan batas bulanan. Belum ada permintaan yang dikirim ke penyedia AI.</p>
+    <p className="text-xs leading-relaxed">{data && <strong>{data.taskProviderReady?'Konfigurasi server tersedia. ':'Konfigurasi server belum lengkap. '}</strong>}Untuk draf tugas, pilih OpenAI dan aktifkan Kelola tugas. Server memerlukan kunci OpenAI dan anggaran per permintaan. Pengolahan di perangkat bisa dipakai tanpa biaya API.</p>
+    <p className="text-xs leading-relaxed">Biaya merupakan estimasi anggaran yang dicadangkan per percobaan, termasuk jika koneksi terputus.</p>
     <div className="grid gap-3 sm:grid-cols-2">
       {['monthly_requests','monthly_idr'].map((key,i)=>{
         const used = i ? data?.usage.cost_idr : data?.usage.requests;
