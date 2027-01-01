@@ -3,7 +3,27 @@ import {getAuth} from 'firebase-admin/auth';
 import {indexNims, normalizeNim} from '../src/utils/nim.js';
 import {defaultApiKey} from '../src/utils/firebasePublic.js';
 
-let directory, expires=0;
+// Each warm instance shares a single directory read across concurrent logins.
+// Never reuse expired NIM mappings for password resets.
+export function directoryCache(load,now=Date.now) {
+  let directory, pending, expires=0, retryAt=0;
+  return async app=>{
+    if (directory && now()<expires) return directory;
+    if (now()<retryAt) throw Error('directory-quota');
+    if (!pending) {
+      pending=load(app).then(next=>{
+        directory=next;
+        expires=now()+60000;
+        return next;
+      }).catch(error=>{
+        if (error.message==='directory-quota') retryAt=now()+60000;
+        throw error;
+      }).finally(()=>{pending=undefined;});
+    }
+    return pending;
+  };
+}
+const cachedDirectory=directoryCache(loadDirectory);
 
 function loginApp() {
   const existing=getApps().find(app=>app.name==='login');
@@ -73,10 +93,7 @@ async function loadDirectory(app) {
 
 async function lookup(nim) {
   const app=loginApp();
-  if (!directory || Date.now()>=expires) {
-    directory=await loadDirectory(app);
-    expires=Date.now()+60000;
-  }
+  const directory=await cachedDirectory(app);
   const uid=directory.get(nim);
   if (!uid) return null;
   const user=await getAuth(app).getUser(uid).catch(err=>{

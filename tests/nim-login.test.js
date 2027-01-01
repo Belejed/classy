@@ -76,3 +76,22 @@ test('directory reads only member fields and checks all pages for duplicate NIMs
   assert.deepEqual(pages,[null,'page2']);
   assert.equal(status,401);
 });
+
+test('concurrent logins share one directory read and back off for a minute on quota errors',async()=>{
+  const {directoryCache}=await import('../api/nim-login.js');
+  let now=0, reads=0;
+  const cached=directoryCache(async()=>{
+    reads++;
+    if (reads===2) throw Error('directory-quota');
+    return new Map([['0012',String(reads)]]);
+  },()=>now);
+  await Promise.all(Array.from({length:30},()=>cached()));
+  assert.equal(reads,1);
+  now=60000;
+  await assert.rejects(cached(),/directory-quota/);
+  now+=59999;
+  await assert.rejects(cached(),/directory-quota/);
+  assert.equal(reads,2);
+  now++;
+  assert.equal((await cached()).get('0012'),'3');
+});

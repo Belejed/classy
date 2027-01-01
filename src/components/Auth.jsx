@@ -37,6 +37,7 @@ export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
   const [nim, setNim] = useState('');
   const [staff,setStaff] = useState(false);
   const [needsEmail,setNeedsEmail] = useState(false);
+  const [quotaLimited,setQuotaLimited] = useState(false);
   const [password, setPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
@@ -169,6 +170,7 @@ export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
           if (unavailable && (!result.email || cleanPass.toUpperCase()===id || cleanPass==='123456')) {
             setPassword('');
             setShowPassword(false);
+            setQuotaLimited(response.headers.get('x-classy-diagnostic')==='directory-quota');
             if (cleanPass.toUpperCase()===id || cleanPass==='123456') {
               toast('Masukkan email terdaftar untuk membuat password pribadi.');
               navigate('/forgot-password');
@@ -240,7 +242,7 @@ export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
             <button className="cl-submit" onClick={()=>setMode('login')}>Kembali ke halaman masuk</button>
           </> : <>
             <h1>{staff?'Masuk dengan email':'Masuk ke kelas'}</h1>
-            <p>{staff?(needsEmail?'Pencarian NIM sedang tidak tersedia. Masuk dengan email dan password akun Classy agar perangkat ini bisa mengenali NIM kamu.':'Gunakan email yang terdaftar di Classy.'):'Pertama kali masuk? Isi kedua kolom dengan NIM untuk membuat password lewat email.'}</p>
+            <p>{staff?(needsEmail?(quotaLimited?'Kuota baca kelas sedang terbatas. Masuk dengan email dan password Classy. Data kelas mungkin belum bisa dimuat.':'Pencarian NIM sedang tidak tersedia. Gunakan email dan password Classy.'):'Gunakan email yang terdaftar di Classy.'):'Pertama kali masuk? Isi kedua kolom dengan NIM untuk membuat password lewat email.'}</p>
             <form onSubmit={handleSubmit}>
               <fieldset disabled={loading}>
                 <label htmlFor="login-id">{staff?'Email':'NIM'}</label>
