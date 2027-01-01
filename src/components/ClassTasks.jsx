@@ -1,3 +1,4 @@
+import {classRequest} from '../utils/classRequest.js';
 import { useNotificationTarget } from './useNotificationTarget';
 import SubmissionWizard from './SubmissionWizard';
 import { TimeLeft, PreviewFile, Receipt, ExportReport } from './SubmissionTools';
@@ -230,10 +231,7 @@ export default function ClassTasks({
         return;
       }
 
-      const res = await fetch('/api/send-email', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const res = await classRequest('/api/send-email', {
           classId: currentClass?.id,
           recipients: recipientEmails,
           sendIndividual: true,
@@ -249,8 +247,7 @@ export default function ClassTasks({
             ['Dosen Pengajar', task.lecturer || '-'],
             ['Ruang Kelas', currentClass?.name || 'Classy']
           ]
-        })
-      });
+        });
 
       const data = await res.json();
       if (!res.ok && !data.success) {
@@ -401,7 +398,7 @@ export default function ClassTasks({
       // Limit to 20 files per check to keep network fast and stay well within quota
       const filesToQuery = fileIdsToCheck.slice(0, 20);
       if (filesToQuery.length > 0) {
-        checkDriveFiles(filesToQuery).then(results => {
+        checkDriveFiles(filesToQuery, currentClass.id).then(results => {
           recordDriveStatuses(results);
         }).catch(err => {
           console.warn('Initial drive check failed:', err);
@@ -431,7 +428,7 @@ export default function ClassTasks({
     // Check only files that haven't been checked yet in this session
     const uncachedIds = fileIds.filter(id => !checkedDriveIdsRef.current.has(id));
     if (uncachedIds.length > 0) {
-      checkDriveFiles(uncachedIds).then(results => {
+      checkDriveFiles(uncachedIds, currentClass.id).then(results => {
         recordDriveStatuses(results);
       }).catch(err => console.warn('Task drive file verification failed:', err));
     }
@@ -1056,17 +1053,13 @@ export default function ClassTasks({
 
       if (driveFileId) {
 
-        fetch('/api/upload-drive', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
+        classRequest('/api/upload-drive', {
             createShortcut: true,
             targetUrl: cleanUrl,
             fileId: driveFileId,
             fileName: `${cleanTitle} (Google Docs Link)`,
             destination: taskDestination(currentClass, selectedTask)
-          })
-        }).catch(err => console.warn('Auto-create shortcut warning:', err));
+          }).catch(err => console.warn('Auto-create shortcut warning:', err));
       }
 
       const memberIds = new Set([currentUser.uid, ...(groupMembersList || []).map(m => m.userId)]);
@@ -1320,7 +1313,7 @@ export default function ClassTasks({
 
     setIsCrosschecking(true);
     try {
-      const results = await checkDriveFiles(fileIds);
+      const results = await checkDriveFiles(fileIds, currentClass.id);
       recordDriveStatuses(results);
       toast.success('Status Google Drive diperbarui');
     } catch (err) {

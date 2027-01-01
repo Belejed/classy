@@ -1,3 +1,4 @@
+import {classRequest} from './classRequest.js';
 import {semesterState,changeSemester,inSemester} from './semesters.js';
 import {changeContacts} from './lecturerContacts.js';
 import { revisionHistory } from './taskStatus.js';
@@ -984,10 +985,8 @@ export const dbService = {
 
       // Send approval confirmation email to administrator (arya@exars.my.id)
       try {
-        fetch('/api/send-email', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
+        classRequest('/api/send-email', {
+            classId: newDbRecord.id,
             recipients: ['arya@exars.my.id'],
             subject: `[PERMINTAAN KELAS BARU] Pengajuan Ruang Kelas: ${name.trim()}`,
             type: 'class_approval_request',
@@ -1007,8 +1006,7 @@ export const dbService = {
             ],
             ctaLabel: 'Buka Portal & Kelola Kelas',
             ctaUrl: 'https://classy.exars.my.id/lobby'
-          })
-        }).catch(err => console.warn('Gagal mengirim email konfirmasi kelas ke arya@exars.my.id:', err));
+          }).catch(err => console.warn('Gagal mengirim email konfirmasi kelas ke arya@exars.my.id:', err));
       } catch (emailErr) {
         console.warn('Error dispatching class creation email:', emailErr);
       }

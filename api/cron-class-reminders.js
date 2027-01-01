@@ -1,20 +1,6 @@
 import {inSemester} from '../src/utils/semesters.js';
-import { initializeApp, getApps } from 'firebase/app';
-import { getFirestore, collection, getDocs, doc, getDoc, setDoc } from 'firebase/firestore';
-
-const firebaseConfig = {
-  apiKey: process.env.VITE_FIREBASE_API_KEY || "AIzaSyAmTz5EH4Iy-CubYMuKcCwhhnltxbEmDs0",
-  authDomain: process.env.VITE_FIREBASE_AUTH_DOMAIN || "noted-7deda.firebaseapp.com",
-  projectId: process.env.VITE_FIREBASE_PROJECT_ID || "noted-7deda",
-  storageBucket: process.env.VITE_FIREBASE_STORAGE_BUCKET || "noted-7deda.firebasestorage.app",
-  messagingSenderId: process.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "697162701405",
-  appId: process.env.VITE_FIREBASE_APP_ID || "1:697162701405:web:d8977c319e8a6399684bb4"
-};
-
-const getDb = () => {
-  const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
-  return getFirestore(app);
-};
+import {classDatabase} from '../server/classAccess.js';
+import {timingSafeEqual} from 'node:crypto';
 
 const RESEND_BATCH_URL = 'https://api.resend.com/emails/batch';
 const RESEND_API_KEY = process.env.RESEND_API_KEY || '';
@@ -289,24 +275,30 @@ function buildDailyDigestHtml({ className, dayName, displayDate, todaySchedules 
 
 export default async function handler(req, res) {
   try {
-    const db = getDb();
+    const secret = process.env.CRON_SECRET;
+    const expected = Buffer.from('Bearer ' + secret);
+    const supplied = Buffer.from(req.headers.authorization || '');
+    if (!secret || supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
+      return res.status(401).json({error:'Unauthorized'});
+    }
+    const {db} = classDatabase();
     const { dateStr, dayName, displayDate } = getWibDateTime();
     const todayDate = new Date(dateStr);
 
     // 1. Fetch all classes (workspaces) from Firestore
-    const wsSnap = await getDocs(collection(db, 'workspaces'));
+    const wsSnap = await db.collection('workspaces').get();
     const workspaces = wsSnap.docs.map(d => ({ id: d.id, ...d.data() }));
 
     // 2. Fetch all schedules from Firestore
-    const schSnap = await getDocs(collection(db, 'schedules'));
+    const schSnap = await db.collection('schedules').get();
     const allSchedules = schSnap.docs.map(d => ({ id: d.id, ...d.data() }));
 
     // 3. Fetch all active tasks from Firestore
-    const taskSnap = await getDocs(collection(db, 'tasks'));
+    const taskSnap = await db.collection('tasks').get();
     const allTasks = taskSnap.docs.map(d => ({ id: d.id, ...d.data() }));
 
     // 4. Fetch announcements from Firestore
-    const annSnap = await getDocs(collection(db, 'notes'));
+    const annSnap = await db.collection('notes').get();
     const allAnnouncements = annSnap.docs
       .map(d => ({ id: d.id, ...d.data() }))
       .filter(a => a.category === 'announcement')
@@ -338,10 +330,10 @@ export default async function handler(req, res) {
 
       // Check deduplication: 1 morning digest per class per day
       const dedupKey = `cron_morning_digest_${classId}_${dateStr}`;
-      const dedupRef = doc(db, 'notes', dedupKey);
-      const dedupSnap = await getDoc(dedupRef);
+      const dedupRef = db.collection('notes').doc(dedupKey);
+      const dedupSnap = await dedupRef.get();
 
-      if (dedupSnap.exists()) {
+      if (dedupSnap.exists) {
         continue; // Already dispatched today
       }
 
@@ -439,7 +431,7 @@ export default async function handler(req, res) {
         });
 
         if (batchRes.ok) {
-          await setDoc(dedupRef, {
+          await dedupRef.set({
             id: dedupKey,
             workspace_id: classId,
             title: dedupKey,

@@ -1,3 +1,5 @@
+import {authorize} from '../server/classAccess.js';
+import {canManageAnnouncements, canManageFiles, canManageTasks} from '../src/utils/permissions.js';
 import {drivePrivateKey} from '../src/utils/driveCredentials.js';
 import {drivePath} from '../src/utils/driveFolders.js';
 import { google } from 'googleapis';
@@ -123,8 +125,36 @@ export default async function handler(req, res) {
 
   try {
     const {fileName, mimeType, fileData, destination, resolveOnly, moveOnly, fileId, createShortcut, targetUrl} = req.body || {};
-    if (!resolveOnly && !moveOnly && !createShortcut && (!fileName || !fileData)) {
+    const access = await authorize(req,res,destination?.classId);
+    if (!access) return;
+    const {role,owner,room} = access;
+    if (moveOnly || (destination.task && destination.announcement) || destination.semester !== Number(room.activeSemester ?? 1)) {
+      return res.status(403).json({error:'Tujuan unggahan tidak diizinkan.'});
+    }
+    const allowed = destination.announcement ? canManageAnnouncements(role,owner)
+      : destination.task ? canManageTasks(role,owner) : canManageFiles(role,owner);
+    if (!allowed) {
+      const task = destination.task;
+      if (destination.announcement || !task || resolveOnly || !task.id || !/^[a-zA-Z0-9_-]{1,128}$/.test(task.id)) {
+        return res.status(403).json({error:'Akses unggahan ditolak.'});
+      }
+      const records = await access.db.collection('tasks').where('workspace_id','==',destination.classId).get();
+      const valid = records.docs.some(doc => {
+        const row = doc.data();
+        if (Number(row.semester ?? 1) !== destination.semester) return false;
+        let meta;
+        try { meta = JSON.parse(row.description || '{}'); } catch { return false; }
+        const location = meta.driveTask || {id:doc.id,title:row.title,course:row.subject};
+        return location.id === task.id && location.title === task.title &&
+          (location.course || '') === (destination.course || '') && meta.submissionRequired !== false;
+      });
+      if (!valid) return res.status(403).json({error:'Tugas tidak tersedia.'});
+    }
+    if (!resolveOnly && !createShortcut && (!fileName || !fileData)) {
       return res.status(400).json({error:'Nama dan isi berkas wajib diisi.'});
+    }
+    if (fileName && (typeof fileName !== 'string' || fileName.length > 250 || /[\x00-\x1f]/.test(fileName))) {
+      return res.status(400).json({error:'Nama berkas tidak valid.'});
     }
     let path;
     try {
@@ -132,11 +162,17 @@ export default async function handler(req, res) {
     } catch {
       return res.status(400).json({error:'Tujuan Drive tidak valid.'});
     }
+    if (!resolveOnly && !createShortcut && (typeof fileData !== 'string' || fileData.length > 4200000)) {
+      return res.status(413).json({error:'Ukuran berkas melebihi batas.'});
+    }
     const drive = getDriveClient();
     const resolvedFolderId = await resolveFolder(drive, path);
     if (resolveOnly) return res.status(200).json({success:true, folderId:resolvedFolderId});
 
     // Create a Google Drive Shortcut inside folder for external Docs / Drive links
+    if (createShortcut && (!destination.task || !/^[a-zA-Z0-9_-]{1,128}$/.test(fileId || ''))) {
+      return res.status(400).json({error:'Tautan tidak valid.'});
+    }
     if (createShortcut && (targetUrl || fileId)) {
       try {
         const matchD = (targetUrl || '').match(/\/d\/([a-zA-Z0-9_-]+)/);
@@ -145,7 +181,7 @@ export default async function handler(req, res) {
 
         if (targetFileId && resolvedFolderId) {
           const shortcutName = fileName || 'Tautan Berkas Tugas (Shortcut)';
-          const safeShortcutName = shortcutName.replace(/'/g, "\\'");
+          const safeShortcutName = shortcutName.replaceAll('\\','\\\\').replace(/'/g, "\\'");
 
           // Deduplicate if shortcut with same name already exists in this folder
           const checkRes = await drive.files.list({
@@ -189,11 +225,6 @@ export default async function handler(req, res) {
       }
     }
 
-    if (moveOnly && fileId) {
-      await placeFile(drive, fileId, resolvedFolderId);
-      return res.status(200).json({success:true, fileId, folderId:resolvedFolderId});
-    }
-
     // Forward to Google Apps Script Web App
     const scriptBody = {
       fileName,
@@ -234,9 +265,9 @@ export default async function handler(req, res) {
     });
 
   } catch (error) {
-    console.error('Google Drive Upload Error:', error);
+    console.error('Google Drive Upload Error:', error.code);
     return res.status(500).json({ 
-      error: error.message || 'Internal server error during Google Drive upload' 
+      error: 'Unggahan Drive gagal.'
     });
   }
 }

@@ -1,3 +1,4 @@
+import {authorize} from '../server/classAccess.js';
 import {drivePrivateKey} from '../src/utils/driveCredentials.js';
 import { google } from 'googleapis';
 
@@ -89,7 +90,12 @@ export default async function handler(req, res) {
   }
 
   try {
-    const { fileIds = [] } = req.body || {};
+    const { fileIds = [], classId } = req.body || {};
+    const access = await authorize(req,res,classId);
+    if (!access) return;
+    if (!Array.isArray(fileIds) || !fileIds.every(id=>typeof id === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(id))) {
+      return res.status(400).json({error:'ID berkas tidak valid.'});
+    }
 
     if (!Array.isArray(fileIds) || fileIds.length === 0) {
       return res.status(400).json({ error: 'fileIds array is required' });
@@ -98,10 +104,25 @@ export default async function handler(req, res) {
     const drive = getDriveClient();
     const trashFolderId = await getTrashFolderId(drive);
     const results = {};
+    const allowed = new Set();
+    const references = await Promise.all(['tasks','notes'].map(table =>
+      access.db.collection(table).where('workspace_id','==',classId).get()
+    ));
+    for (const snap of references) {
+      for (const doc of snap.docs) {
+        const row = doc.data();
+        let meta;
+        try { meta = JSON.parse(row.description || row.content || '{}'); } catch { continue; }
+        for (const file of [meta, ...(meta.attachments || []), ...(meta.submissions || []).flatMap(sub => sub.files || [])]) {
+          const id = file?.driveFileId || file?.fileId;
+          if (id) allowed.add(id);
+        }
+      }
+    }
 
     // Check files concurrently (limit max 30 at a time)
     const checkPromises = fileIds.slice(0, 30).map(async (fileId) => {
-      if (!fileId) return;
+      if (!allowed.has(fileId)) return;
       try {
         const fileRes = await drive.files.get({
           fileId: fileId,

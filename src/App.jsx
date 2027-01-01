@@ -1,3 +1,4 @@
+import {classRequest} from './utils/classRequest.js';
 import {useSemester} from './utils/useSemester';
 import {classFiles} from './utils/classFiles';
 import {semesterUts} from './utils/semesters';
@@ -433,10 +434,7 @@ export default function App() {
         .filter(m => (m.status || 'approved') === 'approved' && m.email)
         .map(m => m.email);
 
-      const res = await fetch('/api/send-email', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const res = await classRequest('/api/send-email', {
           classId: currentClass?.id,
           recipients,
           sendIndividual,
@@ -447,8 +445,7 @@ export default function App() {
           message,
           metaRows,
           photoUrl
-        })
-      });
+        });
       return await res.json();
     } catch (err) {
       console.warn('Could not send notification email:', err);

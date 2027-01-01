@@ -507,7 +507,7 @@ export default function ClassFiles({
     if (!silent) setIsSyncing(true);
 
     try {
-      const driveResults = await checkDriveFiles(fileIds);
+      const driveResults = await checkDriveFiles(fileIds, currentClass.id);
       const updates = {};
       let changedCount = 0;
 

@@ -1,3 +1,4 @@
+import {classRequest} from '../utils/classRequest.js';
 import { useNotificationTarget } from './useNotificationTarget';
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
@@ -92,10 +93,7 @@ export default function ClassAnnouncements({
         .filter(m => (m.status || 'approved') === 'approved' && m.email)
         .map(m => m.email);
 
-      const res = await fetch('/api/send-email', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const res = await classRequest('/api/send-email', {
           classId: currentClass?.id,
           recipients,
           sendIndividual: true,
@@ -112,8 +110,7 @@ export default function ClassAnnouncements({
             ['Ruang Kelas', currentClass?.name || 'Classy'],
             ['Waktu', new Date(announcement.createdAt).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' WIB']
           ]
-        })
-      });
+        });
 
       const data = await res.json();
       if (data.paused) {
@@ -160,13 +157,10 @@ export default function ClassAnnouncements({
     const attachment = item.attachment && { ...item.attachment };
     if (attachment && !attachment.driveFileId) {
       try {
-        const response = await fetch('/api/upload-drive', {
-          method: 'POST', headers: {'Content-Type':'application/json'},
-          body: JSON.stringify({
+        const response = await classRequest('/api/upload-drive', {
             fileName: attachment.name, mimeType: attachment.type, fileData: attachment.url,
             destination: {classId:currentClass.id, semester:currentClass.semester, announcement:true}
-          })
-        });
+          });
         if (!response.ok) throw new Error();
         const data = await response.json();
         attachment.driveUrl = data.storageUrl || data.webViewLink;

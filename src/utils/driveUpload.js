@@ -1,9 +1,5 @@
+import {classRequest} from './classRequest.js';
 import { taskDestination } from './driveFolders.js';
-
-/**
- * Helper to upload files to Google Drive via /api/upload-drive or directly to Google Apps Script
- */
-const DIRECT_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwi3vHYbWBRva2OhDZVefspXZsr_dOid3hdtQ7rwxWtCoiRsS-24gU4l4A167mNVHEeww/exec';
 
 // Existing Semester 1 links only. New uploads use the semester destination.
 const KNOWN_SUBFOLDER_IDS = {
@@ -32,10 +28,7 @@ const KNOWN_SUBFOLDER_IDS = {
 };
 
 async function resolveDriveFolderId(destination) {
-  const response = await fetch('/api/upload-drive', {
-    method: 'POST', headers: {'Content-Type':'application/json'},
-    body: JSON.stringify({destination, resolveOnly:true})
-  });
+  const response = await classRequest('/api/upload-drive', {destination, resolveOnly:true});
   const data = await response.json();
   if (!response.ok || !data.folderId) throw new Error('Folder semester di Google Drive belum tersedia.');
   return data.folderId;
@@ -53,6 +46,7 @@ export function legacyTaskFolder(workspace, task) {
 export async function uploadToGoogleDrive({ file, name, destination }) {
   if (!file) throw new Error('File tidak ditemukan');
 
+  if (file.size > 3 * 1024 * 1024) throw Error('Unggahan Drive maksimal 3 MB untuk sementara.');
   const reader = new FileReader();
   const fileData = await new Promise((resolve, reject) => {
     reader.onload = () => resolve(reader.result);
@@ -62,57 +56,10 @@ export async function uploadToGoogleDrive({ file, name, destination }) {
 
   const fileName = name || file.name;
   const mimeType = file.type || 'application/octet-stream';
-  if (file.size <= 3 * 1024 * 1024) {
-    const res = await fetch('/api/upload-drive', {
-      method: 'POST', headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({fileName, mimeType, fileData, destination})
-    });
-    const data = await res.json();
-    if (res.ok && data.success) return data;
-    if (res.status !== 413) throw new Error('Google Drive belum bisa menyimpan berkas.');
-  }
-
-  const resolvedFolderId = await resolveDriveFolderId(destination);
-  // 2. Direct upload to Google Apps Script Web App (handles any file size up to 50MB)
-  const scriptPayload = {
-    fileName,
-    mimeType,
-    fileData,
-    folderId: resolvedFolderId
-  };
-
-  const directRes = await fetch(DIRECT_SCRIPT_URL, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'text/plain;charset=utf-8'
-    },
-    body: JSON.stringify(scriptPayload),
-    signal: AbortSignal.timeout(180000)
-  });
-
-  const directData = await directRes.json();
-  if (!directData.success || !directData.fileId) {
-    throw new Error(directData.error || 'Gagal mengunggah ke Google Drive');
-  }
-
-  const placement = await fetch('/api/upload-drive', {
-    method: 'POST', headers: {'Content-Type':'application/json'},
-    body: JSON.stringify({moveOnly:true, fileId:directData.fileId, destination})
-  });
-  if (!placement.ok) throw new Error('Drive belum mengonfirmasi lokasi berkas.');
-
-  return {
-    success: true,
-    fileId: directData.fileId,
-    name: directData.fileName || fileName,
-    fileSize: directData.fileSize || `${(file.size / (1024 * 1024)).toFixed(2)} MB`,
-    fileType: fileName.split('.').pop()?.toLowerCase() || 'pdf',
-    mimeType: mimeType,
-    storageUrl: directData.webViewLink,
-    webViewLink: directData.webViewLink,
-    webContentLink: directData.webContentLink,
-    previewUrl: `https://drive.google.com/file/d/${directData.fileId}/preview`
-  };
+  const res = await classRequest('/api/upload-drive', {fileName, mimeType, fileData, destination});
+  const data = await res.json();
+  if (!res.ok || !data.success) throw Error(data.error || 'Google Drive belum bisa menyimpan berkas.');
+  return data;
 }
 
 /**
@@ -136,7 +83,7 @@ export function extractDriveFileId(url) {
 /**
  * Crosscheck Google Drive file statuses in batch
  */
-export async function checkDriveFiles(fileIds = []) {
+export async function checkDriveFiles(fileIds = [], classId) {
   const validIds = Array.from(new Set(fileIds.filter(Boolean)));
   if (!validIds.length) return {};
 
@@ -145,10 +92,7 @@ export async function checkDriveFiles(fileIds = []) {
 
   for (let i = 0; i < validIds.length; i += chunkSize) {
     const chunk = validIds.slice(i, i + chunkSize);
-    const res = await fetch('/api/check-drive-file', {
-      method: 'POST', headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({fileIds:chunk})
-    });
+    const res = await classRequest('/api/check-drive-file', {fileIds:chunk, classId});
     if (!res.ok) throw new Error('Status Google Drive belum bisa diperiksa.');
     const data = await res.json();
     Object.assign(allResults, data.results);
@@ -176,13 +120,7 @@ export async function moveFileToDriveTrash(fileUrlOrId) {
   }
 
   try {
-    const res = await fetch('/api/trash-drive-file', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({ fileId })
-    });
+    const res = await classRequest('/api/trash-drive-file', { fileId });
 
     const data = await res.json();
     if (!res.ok || !data.success) {
@@ -209,13 +147,7 @@ export async function moveFilesToDriveTrash(fileUrlsOrIds = []) {
   if (!validIds.length) return null;
 
   try {
-    const res = await fetch('/api/trash-drive-file', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({ fileIds: validIds })
-    });
+    const res = await classRequest('/api/trash-drive-file', { fileIds: validIds });
 
     if (res.ok) {
       return await res.json();

@@ -1,21 +1,11 @@
-import { initializeApp, getApps } from 'firebase/app';
-import { getFirestore, doc, getDoc } from 'firebase/firestore';
+import {authorize} from '../server/classAccess.js';
+import {canManageTasks,canManageSchedule,canManageAnnouncements} from '../src/utils/permissions.js';
 
-const firebaseConfig = {
-  apiKey: process.env.VITE_FIREBASE_API_KEY || "AIzaSyAmTz5EH4Iy-CubYMuKcCwhhnltxbEmDs0",
-  authDomain: process.env.VITE_FIREBASE_AUTH_DOMAIN || "noted-7deda.firebaseapp.com",
-  projectId: process.env.VITE_FIREBASE_PROJECT_ID || "noted-7deda",
-  storageBucket: process.env.VITE_FIREBASE_STORAGE_BUCKET || "noted-7deda.firebasestorage.app",
-  messagingSenderId: process.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "697162701405",
-  appId: process.env.VITE_FIREBASE_APP_ID || "1:697162701405:web:d8977c319e8a6399684bb4"
-};
+function escapeText(value) {
+  return String(value ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+    .replaceAll('"','&quot;').replaceAll("'","&#39;");
+}
 
-const getDb = () => {
-  const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
-  return getFirestore(app);
-};
-
-const RESEND_API_URL = 'https://api.resend.com/emails';
 const RESEND_BATCH_URL = 'https://api.resend.com/emails/batch';
 const RESEND_API_KEY = process.env.RESEND_API_KEY || '';
 const DEFAULT_FROM = process.env.RESEND_FROM_EMAIL || 'Classy Academic Hub <notifikasi@classy.exars.my.id>';
@@ -201,91 +191,43 @@ export default async function handler(req, res) {
   }
 
   try {
+    const {recipients,subject,type,title,subtitle,message,metaRows=[],photoUrl,classId} = req.body || {};
+    const access = await authorize(req,res,classId);
+    if (!access) return;
     const apiKey = process.env.RESEND_API_KEY || RESEND_API_KEY;
     if (!apiKey) {
       return res.status(500).json({ error: 'RESEND_API_KEY is not configured' });
     }
 
-    const {
-      recipients = [],
-      subject,
-      type = 'announcement',
-      title,
-      subtitle,
-      message,
-      html: customHtml,
-      metaRows = [],
-      ctaLabel,
-      ctaUrl,
-      photoUrl,
-      attachmentName,
-      attachments = [],
-      ccEmails = [],
-      sendIndividual = true,
-      classId
-    } = req.body || {};
 
-    if (!subject) {
-      return res.status(400).json({ error: 'subject is required' });
+    const {role,owner,room} = access;
+    const permitted = type === 'schedule_update' ? canManageSchedule(role,owner)
+      : ['task_new','task_deadline'].includes(type) ? canManageTasks(role,owner)
+      : ['announcement','important'].includes(type) && canManageAnnouncements(role,owner);
+    if (!permitted) return res.status(403).json({error:'Izin pengiriman email ditolak.'});
+    if (typeof subject !== 'string' || !subject.trim() || subject.length > 300 || /[\r\n]/.test(subject)
+      || !Array.isArray(recipients) || !Array.isArray(metaRows) || metaRows.length > 20
+      || !metaRows.every(row => Array.isArray(row) && row.length === 2)) {
+      return res.status(400).json({error:'Data email tidak valid.'});
     }
-
-    // Check if class is blocked / paused (except for Superadmin approval requests)
-    if (classId && type !== 'class_approval_request') {
-      try {
-        const db = getDb();
-        const snap = await getDoc(doc(db, 'workspaces', classId));
-        if (snap.exists()) {
-          const ws = snap.data();
-          let meta = {};
-          try {
-            meta = typeof ws.description === 'string' && ws.description.startsWith('{') ? JSON.parse(ws.description) : {};
-          } catch {}
-          const isMlogB = (ws.name || '').toLowerCase().includes('log') && (ws.name || '').toLowerCase().includes('b');
-          const isBlocked = meta.isBlocked !== undefined ? Boolean(meta.isBlocked) : (!isMlogB);
-          if (isBlocked) {
-            console.log(`[send-email] Pengiriman email di-pause karena kelas terblokir: ${ws.name} (${classId})`);
-            return res.status(200).json({
-              success: false,
-              paused: true,
-              message: 'Pengiriman email notifikasi di-pause karena kelas sedang dalam status terblokir.'
-            });
-          }
-        }
-      } catch (checkErr) {
-        console.warn('[send-email] Gagal mengecek status blokir kelas:', checkErr);
-      }
+    const members = new Set((room.members || []).filter(m=>m && (!m.status || m.status==='approved'))
+      .map(m=>String(m.email || '').trim().toLowerCase()).filter(Boolean));
+    const cleanRecipients = [...new Set(recipients.filter(value=>typeof value==='string')
+      .map(value=>value.trim().toLowerCase()).filter(email=>members.has(email) && !email.endsWith('@example.com')))];
+    if (!cleanRecipients.length || cleanRecipients.length > 99) {
+      return res.status(400).json({error:'Penerima email tidak valid.'});
     }
-
-    // Process recipient list (clean and deduplicate)
-    const rawRecipients = Array.isArray(recipients) ? recipients : [recipients];
-    const cleanRecipients = [...new Set(
-      rawRecipients
-        .filter(Boolean)
-        .map(e => String(e).trim().toLowerCase())
-        .filter(e => e.includes('@') && !e.includes('example.com'))
-    )];
-
-    // Target CC: always include DEFAULT_CC (exars.012@gmail.com)
-    const combinedCc = [...new Set([
-      DEFAULT_CC,
-      ...(Array.isArray(ccEmails) ? ccEmails : [ccEmails]).filter(Boolean).map(e => String(e).trim().toLowerCase())
-    ])];
-
-    // Build standard HTML if not fully custom
-    const finalHtml = customHtml || buildHtmlTemplate({
-      type,
-      title: title || subject,
-      subtitle: subtitle || 'Classy Notification',
-      contentHtml: (message || '').replace(/\n/g, '<br/>'),
-      metaRows,
-      ctaLabel,
-      ctaUrl,
-      photoUrl
+    const image = typeof photoUrl === 'string' && /^data:image\/(jpeg|png|webp);base64,[a-zA-Z0-9+/=]+$/.test(photoUrl)
+      ? photoUrl : null;
+    const finalHtml = buildHtmlTemplate({
+      type, title:escapeText(title || subject), subtitle:escapeText(subtitle),
+      contentHtml:escapeText(message).replace(/\n/g,'<br/>'),
+      metaRows:metaRows.map(row=>row.map(escapeText)), photoUrl:image
     });
 
     // Process attachments: attach base64 image cleanly if provided
-    const payloadAttachments = Array.isArray(attachments) ? [...attachments] : [];
-    if (photoUrl && photoUrl.startsWith('data:')) {
+    const payloadAttachments = [];
+    if (image) {
       const parts = photoUrl.split(',');
       if (parts.length > 1) {
         const mimeMatch = photoUrl.match(/^data:([^;]+);/);
@@ -296,7 +238,7 @@ export default async function handler(req, res) {
         else if (mimeType.includes('webp')) ext = 'webp';
 
         payloadAttachments.push({
-          filename: attachmentName || `lampiran_pengumuman.${ext}`,
+          filename: `lampiran_pengumuman.${ext}`,
           content: parts[1],
           content_id: 'announcement-photo'
         });
@@ -304,176 +246,55 @@ export default async function handler(req, res) {
     }
 
     // 1-ON-1 INDIVIDUAL BATCH DISPATCH (If sendIndividual is true)
-    if (sendIndividual && cleanRecipients.length > 0) {
-      const batchPayload = cleanRecipients.map(rEmail => {
-        const item = {
-          from: process.env.RESEND_FROM_EMAIL || DEFAULT_FROM,
-          to: [rEmail],
-          reply_to: DEFAULT_CC,
-          subject: subject,
-          html: finalHtml
-        };
-        if (payloadAttachments.length > 0) item.attachments = payloadAttachments;
-        return item;
-      });
+    const batchPayload = cleanRecipients.map(rEmail => {
+      const item = {
+        from: process.env.RESEND_FROM_EMAIL || DEFAULT_FROM,
+        to: [rEmail],
+        reply_to: DEFAULT_CC,
+        subject: subject,
+        html: finalHtml
+      };
+      if (payloadAttachments.length > 0) item.attachments = payloadAttachments;
+      return item;
+    });
 
-      // Always include coordinator DEFAULT_CC copy if not already in recipients
-      if (!cleanRecipients.includes(DEFAULT_CC)) {
-        const coordItem = {
-          from: process.env.RESEND_FROM_EMAIL || DEFAULT_FROM,
-          to: [DEFAULT_CC],
-          reply_to: DEFAULT_CC,
-          subject: subject,
-          html: finalHtml
-        };
-        if (payloadAttachments.length > 0) coordItem.attachments = payloadAttachments;
-        batchPayload.push(coordItem);
-      }
-
-      const batchResponse = await fetch(RESEND_BATCH_URL, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${apiKey}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(batchPayload)
-      });
-
-      const batchData = await batchResponse.json();
-
-      if (!batchResponse.ok) {
-        console.error('Resend Batch API error:', batchData);
-        return res.status(batchResponse.status).json({
-          error: batchData.message || 'Gagal mengirim batch email via Resend',
-          details: batchData
-        });
-      }
-
-      return res.status(200).json({
-        success: true,
-        mode: 'individual_batch',
-        data: batchData,
-        count: batchPayload.length,
-        recipients: cleanRecipients
-      });
+    // Always include coordinator DEFAULT_CC copy if not already in recipients
+    if (!cleanRecipients.includes(DEFAULT_CC)) {
+      const coordItem = {
+        from: process.env.RESEND_FROM_EMAIL || DEFAULT_FROM,
+        to: [DEFAULT_CC],
+        reply_to: DEFAULT_CC,
+        subject: subject,
+        html: finalHtml
+      };
+      if (payloadAttachments.length > 0) coordItem.attachments = payloadAttachments;
+      batchPayload.push(coordItem);
     }
 
-    // BROADCAST VIA BCC (Default mass broadcast)
-    // Best Practice for mass/broadcast email:
-    // If multiple recipients (> 1), send with TO = DEFAULT_CC (coordinator/owner) and BCC = all members.
-    // This prevents revealing students' private emails to each other, avoids spam filters triggered by bulk 'To',
-    // and prevents Gmail greylisting/rate-limiting on custom domains.
-    let targetTo = [];
-    let targetBcc = [];
-    let targetCc = [];
-
-    if (cleanRecipients.length === 1) {
-      // Single recipient (e.g. personal test or direct individual notice)
-      targetTo = cleanRecipients;
-      targetCc = combinedCc.filter(cc => !targetTo.includes(cc));
-    } else if (cleanRecipients.length > 1) {
-      // Broadcast to multiple members -> Use BCC!
-      targetTo = [DEFAULT_CC];
-      targetBcc = cleanRecipients.filter(r => r !== DEFAULT_CC);
-      targetCc = combinedCc.filter(cc => cc !== DEFAULT_CC && !targetBcc.includes(cc));
-    } else {
-      // Fallback if no recipients provided
-      targetTo = [DEFAULT_CC];
-    }
-
-    const payload = {
-      from: process.env.RESEND_FROM_EMAIL || DEFAULT_FROM,
-      to: targetTo,
-      reply_to: DEFAULT_CC,
-      subject: subject,
-      html: finalHtml
-    };
-
-    if (targetCc.length > 0) {
-      payload.cc = targetCc;
-    }
-
-    if (targetBcc.length > 0) {
-      payload.bcc = targetBcc;
-    }
-
-    if (payloadAttachments.length > 0) {
-      payload.attachments = payloadAttachments;
-    }
-
-    // Call Resend API
-    const response = await fetch(RESEND_API_URL, {
+    const batchResponse = await fetch(RESEND_BATCH_URL, {
       method: 'POST',
       headers: {
         'Authorization': `Bearer ${apiKey}`,
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify(payload)
+      body: JSON.stringify(batchPayload)
     });
 
-    const data = await response.json();
 
-    if (!response.ok) {
-      // If Resend free tier error (e.g. "can only send to your own email address")
-      // Retry sending directly to the verified CC email so that the admin/organizer still receives it!
-      if (data.name === 'validation_error' && data.message?.includes('testing email')) {
-        const match = data.message.match(/\(([^)]+@.+)\)/);
-        const ownerEmail = match ? match[1] : 'blajed27@gmail.com';
-        const fallbackPayload = {
-          from: process.env.RESEND_FROM_EMAIL || DEFAULT_FROM,
-          to: [ownerEmail],
-          subject: `[UJI COBA CLASSY] ${subject}`,
-          html: `
-            <div style="padding: 14px 18px; margin-bottom: 20px; background-color: #FEF3C7; border: 1px solid #F59E0B; border-radius: 12px; font-size: 13px; color: #92400E; line-height: 1.6;">
-              <strong style="font-size: 14px;">⚠️ Info Mode Sandbox Resend:</strong><br/>
-              Email notifikasi ini berhasil dikirim oleh sistem Classy, namun karena akun Resend Anda masih menggunakan domain bawaan pengujian (<code>onboarding@resend.dev</code>), Resend membatasi penerima hanya ke email pemilik akun terdaftar (<strong>${ownerEmail}</strong>).<br/><br/>
-              <strong>Daftar Tujuan Asli:</strong> ${cleanRecipients.length > 0 ? cleanRecipients.join(', ') : '(Tidak ada penerima)'}<br/>
-              <strong>Target CC Asli:</strong> <code>${DEFAULT_CC}</code><br/><br/>
-              💡 <strong>Agar email terkirim langsung ke SEMUA siswa & CC ke ${DEFAULT_CC}:</strong><br/>
-              Verifikasikan domain Anda di <a href="https://resend.com/domains" style="color: #B45309; font-weight: bold; text-decoration: underline;">resend.com/domains</a> (misalnya domain <code>exars.my.id</code>), lalu atur pengirim menggunakan domain tersebut.
-            </div>
-            ${finalHtml}
-          `
-        };
-
-        const fallbackRes = await fetch(RESEND_API_URL, {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${apiKey}`,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify(fallbackPayload)
-        });
-
-        const fallbackData = await fallbackRes.json();
-        return res.status(200).json({
-          success: true,
-          mode: 'resend_sandbox_delivered_to_owner',
-          message: `Berhasil dikirim ke email pemilik akun (${ownerEmail}) melalui sandbox testing Resend.`,
-          data: fallbackData,
-          recipientsCount: cleanRecipients.length,
-          sandboxNotice: `Untuk dapat mengirim ke semua email siswa dan CC ke ${DEFAULT_CC}, verifikasikan domain Anda di resend.com/domains.`
-        });
-      }
-
-      console.error('Resend API error:', data);
-      return res.status(response.status).json({
-        error: data.message || 'Gagal mengirim email via Resend',
-        details: data
+    if (!batchResponse.ok) {
+      console.error('Resend Batch API error:', batchResponse.status);
+      return res.status(batchResponse.status).json({
+        error: 'Gagal mengirim email via Resend'
       });
     }
 
     return res.status(200).json({
       success: true,
-      id: data.id,
-      to: targetTo,
-      bcc: targetBcc,
-      cc: targetCc,
-      recipientsCount: cleanRecipients.length
-    });
+      mode: 'individual_batch',
+      count: batchPayload.length,
 
-  } catch (err) {
-    console.error('Error sending email:', err);
-    return res.status(500).json({ error: err.message || 'Internal Server Error' });
+    });
+  } catch {
+    return res.status(500).json({error:'Email belum bisa dikirim.'});
   }
 }
