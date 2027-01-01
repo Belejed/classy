@@ -64,3 +64,12 @@
 }
 .theme-dark .daily { color:#faf6ef; --surface:#28262e; --quiet:#cec9d5; --rule:#ffffff20 }
 .daily .urgent { display:flex; align-items:center; gap:7px; padding:10px 12px; margin-top:8px; border-radius:14px; font-size:13px; color:#733124; background:#ffdfcf; width:100% }
+
+.daily .start-actions { display:flex; flex-wrap:wrap; gap:8px; margin:14px 0 4px }
+.daily .start-actions button { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 16px; min-height:44px; border-radius:15px; background:var(--cl-blue); color:#211e28 }
+.daily .start-actions button:nth-child(2) { background:var(--cl-gold) }
+.daily .start-actions button:nth-child(3) { background:var(--cl-lilac) }
+@container (max-width:480px) {
+  .daily .start-actions button { flex:1 1 100% }
+}
+.daily .semester-start .more { min-height:44px; margin-top:6px }

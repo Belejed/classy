@@ -46,6 +46,7 @@ const formatDateIndonesian = (dateStr) => {
 };
 
 export default function ClassSchedule({
+  startCreate,
   notificationTarget,
   currentClass,
   currentUser,
@@ -69,11 +70,13 @@ export default function ClassSchedule({
 
   const [selectedEvent, setSelectedEvent] = useState(null);
   useNotificationTarget(notificationTarget, schedules, setSelectedEvent);
-  const [draft,setDraft] = useState(null);
+
 
   const role = currentClass?.userRole;
   const isOwner = !!currentUser?.uid && currentClass?.ownerId === currentUser?.uid;
   const isManager = canManageSchedule(role, isOwner);
+  const [draft,setDraft] = useState(() => startCreate && isManager
+    ? {kind:'regular', date:selectedCalendarDateStr, lecturer:currentClass?.lecturer} : null);
   const canDeleteSchedule = canDeleteAnything(role, isOwner);
 
   function handleStartEdit(schedule) {

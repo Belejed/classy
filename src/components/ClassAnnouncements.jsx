@@ -25,6 +25,7 @@ import { isClassBlocked } from '../utils/db';
 import { canManageAnnouncements, canDeleteAnything } from '../utils/permissions';
 
 export default function ClassAnnouncements({
+  startCreate,
   notificationTarget,
   currentClass,
   currentUser,
@@ -33,7 +34,7 @@ export default function ClassAnnouncements({
   onPinAnnouncement,
   onDeleteAnnouncement
 }) {
-  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showCreateModal, setShowCreateModal] = useState(Boolean(startCreate));
   const [selectedAnnouncement, setSelectedAnnouncement] = useState(null);
   useNotificationTarget(notificationTarget, announcements, setSelectedAnnouncement);
   const [fullscreenPhoto, setFullscreenPhoto] = useState(null);
@@ -163,15 +164,14 @@ export default function ClassAnnouncements({
           method: 'POST', headers: {'Content-Type':'application/json'},
           body: JSON.stringify({
             fileName: attachment.name, mimeType: attachment.type, fileData: attachment.url,
-            folderName: 'Lampiran Pengumuman', workspaceName: currentClass?.name || 'M.Log B'
+            destination: {classId:currentClass.id, semester:currentClass.semester, announcement:true}
           })
         });
-        if (response.ok) {
-          const data = await response.json();
-          attachment.driveUrl = data.storageUrl || data.webViewLink;
-          attachment.driveFileId = data.fileId;
-        }
-      } catch { /* The original image remains embedded in the announcement. */ }
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        attachment.driveUrl = data.storageUrl || data.webViewLink;
+        attachment.driveFileId = data.fileId;
+      } catch { toast.error('Lampiran hanya tersimpan di Classy. Google Drive belum tersedia.'); }
     }
     const created = await onCreateAnnouncement({ ...item, attachment });
     setShowCreateModal(false);

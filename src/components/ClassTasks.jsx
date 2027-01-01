@@ -35,7 +35,8 @@ import {
   Link2,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { uploadToGoogleDrive, checkDriveFiles, extractDriveFileId, ensureDriveTaskFolder, tidyDriveWorkspace } from '../utils/driveUpload';
+import { taskDestination } from '../utils/driveFolders';
+import { uploadToGoogleDrive, checkDriveFiles, extractDriveFileId, ensureDriveTaskFolder, legacyTaskFolder } from '../utils/driveUpload';
 import ModalPortal from './ModalPortal';
 import ConfirmModal from './ConfirmModal';
 import TaskBoard from './TaskBoard';
@@ -188,6 +189,7 @@ export const renderLinkifiedText = (text) => {
 };
 
 export default function ClassTasks({
+  startCreate,
   notificationTarget,
   currentClass,
   currentUser,
@@ -201,46 +203,13 @@ export default function ClassTasks({
 }) {
   const submissionArea = useRef(null);
   const [selectedTask, setSelectedTask] = useState(null);
+  const oldFolder = selectedTask && legacyTaskFolder(currentClass, selectedTask);
   useNotificationTarget(notificationTarget, tasks, setSelectedTask);
-  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showCreateModal, setShowCreateModal] = useState(Boolean(startCreate));
   const [autoRenameEnabled, setAutoRenameEnabled] = useState(true);
   const [managerTab, setManagerTab] = useState('unsubmitted'); // 'unsubmitted' | 'submitted'
 
   const [isSendingDeadlineEmail, setIsSendingDeadlineEmail] = useState(false);
-  const [isTidyingDrive, setIsTidyingDrive] = useState(false);
-
-  // Tidy up Google Drive: organize stray files, ensure folders exist, and clean up duplicate submissions
-  const handleTidyDrive = async () => {
-    setIsTidyingDrive(true);
-    const toastId = toast.loading('Sedang merapikan Google Drive & memeriksa berkas duplikat...', { duration: 60000 });
-    try {
-      const taskTitles = (tasks || []).map(t => t.title).filter(Boolean);
-      const res = await tidyDriveWorkspace(currentClass?.name || 'M.Log B', taskTitles);
-      
-      const moved = res.movedFilesCount || 0;
-      const dupes = res.duplicatesCleaned || 0;
-      const folders = res.createdFoldersCount || 0;
-      
-      let msg = 'Google Drive rapi!';
-      if (dupes > 0 && moved > 0) {
-        msg = `Drive berhasil dirapikan! ${dupes} berkas duplikat dibersihkan ke Trash, ${moved} berkas tercecer ditata.`;
-      } else if (dupes > 0) {
-        msg = `Drive bersih! ${dupes} berkas duplikat berhasil dipindahkan ke Trash.`;
-      } else if (moved > 0) {
-        msg = `Drive rapi! ${moved} berkas tercecer berhasil dipindahkan ke foldernya.`;
-      } else {
-        msg = 'Google Drive sudah 100% rapi dan tidak ada berkas duplikat!';
-      }
-
-      toast.success(msg, { id: toastId, duration: 6000, icon: '✨' });
-    } catch (err) {
-      console.error('Failed to tidy drive:', err);
-      toast.error(err.message || 'Gagal merapikan Google Drive', { id: toastId });
-    } finally {
-      setIsTidyingDrive(false);
-    }
-  };
-
   // Send 1-on-1 task deadline reminder email to all unsubmitted students
   const handleSendTaskDeadlineEmail = async (task, unsubmittedList = []) => {
     if (!task) return;
@@ -777,7 +746,7 @@ export default function ClassTasks({
   const isManager = canManageTasks(role, isOwner);
   const canDeleteTask = canDeleteAnything(role, isOwner);
 
-  const runBackgroundUpload = async (job, taskObj, taskFolder) => {
+  const runBackgroundUpload = async (job) => {
     const { id, file, files, fileNames, fileName, taskId, taskTitle, groupMembersList, isGroupSubmission, groupName, rawSize } = job;
 
     const filesToUpload = (Array.isArray(files) && files.length > 0) ? files : (file ? [file] : []);
@@ -810,8 +779,7 @@ export default function ClassTasks({
         const driveRes = await uploadToGoogleDrive({
           file: currentFile,
           name: currentName,
-          folderName: taskFolder,
-          workspaceName: currentClass?.name || 'M.Log B'
+          destination: job.destination
         });
 
         const fileUrl = driveRes.webViewLink || driveRes.previewUrl;
@@ -940,8 +908,7 @@ export default function ClassTasks({
   };
 
   const handleRetryUpload = (job) => {
-    const taskObj = tasks?.find(t => t.id === job.taskId) || { id: job.taskId, title: job.taskTitle };
-    const taskFolder = `Tugas: ${job.taskTitle}`;
+
     if (pendingUploadStorageKey) {
       try {
         localStorage.setItem(pendingUploadStorageKey, JSON.stringify({
@@ -956,7 +923,7 @@ export default function ClassTasks({
       } catch {}
     }
     setBackgroundUploads(prev => prev.map(u => u.id === job.id ? { ...u, status: 'uploading', progress: 0, error: null } : u));
-    runBackgroundUpload(job, taskObj, taskFolder);
+    runBackgroundUpload(job);
   };
 
   const handleMarkPaperTaskDone = async () => {
@@ -1088,7 +1055,7 @@ export default function ClassTasks({
       const driveFileId = matchD ? matchD[1] : (matchId ? matchId[1] : null);
 
       if (driveFileId) {
-        const taskFolder = `Tugas: ${selectedTask.title}`;
+
         fetch('/api/upload-drive', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -1097,8 +1064,7 @@ export default function ClassTasks({
             targetUrl: cleanUrl,
             fileId: driveFileId,
             fileName: `${cleanTitle} (Google Docs Link)`,
-            folderName: taskFolder,
-            workspaceName: currentClass?.name || 'M.Log B'
+            destination: taskDestination(currentClass, selectedTask)
           })
         }).catch(err => console.warn('Auto-create shortcut warning:', err));
       }
@@ -1210,7 +1176,7 @@ export default function ClassTasks({
       ? `${filesToUpload.length} berkas (${(totalBytes / (1024 * 1024)).toFixed(2)} MB)`
       : `${(totalBytes / (1024 * 1024)).toFixed(2)} MB`;
 
-    const taskFolder = `Tugas: ${taskToSubmit.title}`;
+
 
     const groupMembersList = isGroupSubmission
       ? [
@@ -1230,6 +1196,7 @@ export default function ClassTasks({
     const uploadJob = {
       id: uploadJobId,
       taskId: currentTaskId,
+      destination: taskDestination(currentClass, taskToSubmit),
       taskTitle: currentTaskTitle,
       fileName: fileNames[0] || 'Tugas',
       fileNames,
@@ -1280,7 +1247,7 @@ export default function ClassTasks({
     );
 
     // Run the upload in background
-    runBackgroundUpload(uploadJob, taskToSubmit, taskFolder);
+    runBackgroundUpload(uploadJob);
   };
 
   const handleConfirmDeleteTask = async () => {
@@ -2749,22 +2716,26 @@ export default function ClassTasks({
                           Monitor Pengumpulan Kelas
                         </h4>
                       </div>
-                      <button className="text-xs font-bold text-indigo-800 flex items-center gap-1 shrink-0"
-                        onClick={async () => {
-                          const tab = window.open('about:blank', '_blank');
-                          if (!tab) return toast.error('Izinkan tab baru untuk membuka Drive.');
-                          tab.opener = null;
-                          try {
-                            const id = await ensureDriveTaskFolder(selectedTask.title, currentClass.name || 'M.Log B');
-                            if (!id) throw new Error();
-                            tab.location.replace('https://drive.google.com/drive/folders/' + encodeURIComponent(id));
-                          } catch {
-                            tab.close();
-                            toast.error('Folder tugas belum bisa dibuka.');
-                          }
-                        }}>
-                        <ExternalLink size={14}/> Folder tugas
-                      </button>
+                      <div className="flex flex-col items-end gap-2">
+                        {oldFolder && <a className="text-xs font-bold text-indigo-800" target="_blank" rel="noopener noreferrer"
+                          href={'https://drive.google.com/drive/folders/' + encodeURIComponent(oldFolder)}>Folder lama</a>}
+                        <button className="text-xs font-bold text-indigo-800 flex items-center gap-1 shrink-0"
+                          onClick={async () => {
+                            const tab = window.open('about:blank', '_blank');
+                            if (!tab) return toast.error('Izinkan tab baru untuk membuka Drive.');
+                            tab.opener = null;
+                            try {
+                              const id = await ensureDriveTaskFolder(currentClass, selectedTask);
+                              if (!id) throw new Error();
+                              tab.location.replace('https://drive.google.com/drive/folders/' + encodeURIComponent(id));
+                            } catch {
+                              tab.close();
+                              toast.error('Folder tugas belum bisa dibuka.');
+                            }
+                          }}>
+                          <ExternalLink size={14}/> Folder tugas
+                        </button>
+                      </div>
                     </div>
 
                     {/* Progress Bar */}
@@ -3138,9 +3109,6 @@ export default function ClassTasks({
             if (editingTask) {
               const updated = await onUpdateTask(editingTask.id, payload);
               setSelectedTask(prev => prev?.id === editingTask.id ? { ...prev, ...updated, ...payload } : prev);
-              if (payload.title !== editingTask.title) {
-                ensureDriveTaskFolder(payload.title, currentClass?.name || 'M.Log B').catch(console.warn);
-              }
               toast.success('Perubahan tugas disimpan');
               setEditingTask(null);
             } else {

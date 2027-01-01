@@ -40,7 +40,7 @@ export default function ClassWorkspace({
   currentClass: baseClass,
   term,
   setCurrentClass,
-  contentLoading,
+  contentLoading, contentErrors, retryContent,
   schedules,
   tasks,
   files,
@@ -79,7 +79,9 @@ export default function ClassWorkspace({
   }),[baseClass,term.number]);
 
   const { classId, tab } = useParams();
-  const notificationTarget = useLocation().state?.notification;
+  const {state} = useLocation();
+  const notificationTarget = state?.notification;
+  const startCreate = state?.createSemester === term.number && term.number === term.active;
   const navigate = useNavigate();
   const [isTogglingBlock, setIsTogglingBlock] = useState(false);
   const [showSuperadminModal, setShowSuperadminModal] = useState(false);
@@ -365,6 +367,12 @@ export default function ClassWorkspace({
             )}
 
             </Suspense>
+            {contentErrors.length > 0 && <div role="alert" className="rounded-2xl bg-amber-50 p-4 text-sm text-amber-950">
+              Gagal memuat {contentErrors.join(', ')}. Data mungkin belum lengkap.
+              <button className="ml-2 font-bold underline" disabled={contentLoading} onClick={retryContent}>
+                {contentLoading ? 'Memuat…' : 'Coba lagi'}
+              </button>
+            </div>}
             {term.failed ? null : !isDataReady ? (
               activeTab === 'tasks' ? <TasksSkeleton /> :
               activeTab === 'schedule' ? <ScheduleSkeleton /> :
@@ -374,14 +382,17 @@ export default function ClassWorkspace({
                 activeTab === 'tasks' ? <TasksSkeleton /> :
                 activeTab === 'schedule' ? <ScheduleSkeleton /> : <DashboardSkeleton />
               }>
-                {activeTab === 'dashboard' && (
+                {activeTab === 'dashboard' && !contentErrors.length && (
                   <ClassDashboard
                     currentClass={currentClass}
                     currentUser={user}
+                    activeSemester={term.active}
                     schedules={schedules}
                     tasks={tasks}
                     announcements={announcements}
-                    onNavigateTab={(targetTab) => navigate(`/class/${currentClass.id}/${targetTab}`)}
+                    onNavigateTab={(targetTab, create) => navigate(`/class/${currentClass.id}/${targetTab}`, {
+                      state: create ? {createSemester:term.number} : null
+                    })}
                     onOpenTaskDetail={id => navigate(`/class/${currentClass.id}/tasks?task=${encodeURIComponent(id)}`)}
                     onOpenAnnouncementDetail={() => navigate(`/class/${currentClass.id}/announcements`)}
                   />
@@ -398,7 +409,7 @@ export default function ClassWorkspace({
             )}
 
             {activeTab === 'schedule' && (
-              <ClassSchedule
+              <ClassSchedule startCreate={startCreate}
                 notificationTarget={notificationTarget?.tab === activeTab ? notificationTarget : null}
                 currentClass={currentClass}
                 currentUser={user}
@@ -412,7 +423,7 @@ export default function ClassWorkspace({
             )}
 
             {activeTab === 'tasks' && (
-              <ClassTasks
+              <ClassTasks startCreate={startCreate}
                 notificationTarget={notificationTarget?.tab === activeTab ? notificationTarget : null}
                 currentClass={currentClass}
                 currentUser={user}
@@ -441,7 +452,7 @@ export default function ClassWorkspace({
             )}
 
             {activeTab === 'announcements' && (
-              <ClassAnnouncements
+              <ClassAnnouncements startCreate={startCreate}
                 notificationTarget={notificationTarget?.tab === activeTab ? notificationTarget : null}
                 currentClass={currentClass}
                 currentUser={user}

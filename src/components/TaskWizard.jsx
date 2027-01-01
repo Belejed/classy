@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight, Paperclip, Sparkles, X } from 'lucide-react';
 import ModalPortal from './ModalPortal';
 import { useConfirmation } from './useConfirmation';
 import { localDay, isTaskOverdue } from '../utils/taskStatus';
+import { taskDestination } from '../utils/driveFolders';
 import { uploadToGoogleDrive } from '../utils/driveUpload';
 
 const steps = ['Info tugas', 'Pengumpulan', 'Materi', 'Periksa'];
@@ -47,6 +48,7 @@ export default function TaskWizard({ task, courses, schedules, currentClass, onS
   const [name, setName] = useState('');
   const [ask, confirmation] = useConfirmation();
   const uploads = useRef(new WeakMap());
+  const driveTask = useRef(task?.driveTask);
   const body = useRef(null);
 
   function update(patch) {
@@ -111,6 +113,10 @@ export default function TaskWizard({ task, courses, schedules, currentClass, onS
     try {
       const payload = { ...data, attachments: [] };
       for (const key of ['title','course','lecturer','description','instructions']) payload[key] = data[key].trim();
+      driveTask.current ??= {
+        id: task?.id || crypto.randomUUID(), title: payload.title, course: payload.course
+      };
+      payload.driveTask = driveTask.current;
       for (const item of data.attachments) {
         if (!(item instanceof File)) {
           payload.attachments.push(item);
@@ -118,8 +124,7 @@ export default function TaskWizard({ task, courses, schedules, currentClass, onS
         }
         if (!uploads.current.has(item)) {
           const result = await uploadToGoogleDrive({
-            file: item, name: item.name, folderName: 'Tugas: ' + payload.title,
-            workspaceName: currentClass?.name || 'M.Log B'
+            file: item, name: item.name, destination: taskDestination(currentClass, payload)
           });
           const url = result.webViewLink || result.previewUrl;
           if (!url) throw new Error('Gagal mengunggah ' + item.name);

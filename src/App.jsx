@@ -324,6 +324,7 @@ export default function App() {
   const scopeRef=useRef(scope);
   React.useLayoutEffect(()=>{scopeRef.current=scope;},[scope]);
   const contentRequest = useRef(0);
+  const [contentErrors,setContentErrors] = useState([]);
   const [loadedClass,setLoadedClass] = useState(null);
   const [refreshExtra,setRefreshExtra] = useState(0);
   const resource = classResource(location.pathname,semesterUts(currentClass,semester).enabled);
@@ -356,6 +357,8 @@ export default function App() {
         if (result[i].status === 'fulfilled') set(result[i].value || []);
         else if (!silent) set([]);
       });
+      const labels = ['jadwal', 'tugas', 'pengumuman'];
+      setContentErrors(labels.filter((_, index) => result[index].status === 'rejected'));
       setLoadedClass(scope);
       if (silent) setRefreshExtra(n=>n+1);
       if (user?.uid && user.phoneNumber && cls.members?.find(m=>m.userId===user.uid)?.phoneNumber !== user.phoneNumber) {
@@ -553,7 +556,7 @@ export default function App() {
     if (scopeRef.current===scope) setTasks(prev => [created, ...prev]);
 
     // Automatically create designated task folder in Google Drive
-    ensureDriveTaskFolder(item.title, currentClass?.name || 'M.Log B').catch(err => {
+    ensureDriveTaskFolder({...currentClass, semester}, created).catch(err => {
       console.warn('Gagal menyiapkan folder Drive untuk tugas baru:', err);
     });
 
@@ -1292,6 +1295,8 @@ export default function App() {
                   currentClass={currentClass}
                   setCurrentClass={setCurrentClass}
                   contentLoading={contentLoading}
+                  contentErrors={loadedClass===scope ? contentErrors : []}
+                  retryContent={() => loadClassContent(currentClass)}
                   schedules={loadedClass===scope?schedules:null}
                   tasks={loadedClass===scope?tasks:null}
                   files={files}

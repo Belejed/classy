@@ -30,3 +30,14 @@ test('Monday to Sunday progress and separate overdue tasks', () => {
   assert.equal(result.late.length,2);
   assert.equal(result.pending[0].dueTime,'09:00');
 });
+
+test('next class looks ahead across weeks and skips expired temporary dates', () => {
+  const result = at('11:00');
+  assert.equal(result.upcoming.day, '2026-09-21');
+  assert.equal(result.upcoming.item, schedules[0]);
+  const next = dashboardFor(new Date('2026-09-14T11:00'), [
+    ...schedules, {temporaryDate:'2026-09-15', startTime:'12:00', endTime:'13:00'}
+  ], [], {});
+  assert.equal(next.upcoming.day, '2026-09-15');
+  assert.equal(at('08:30').upcoming, null);
+});

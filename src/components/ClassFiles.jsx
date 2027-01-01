@@ -312,14 +312,13 @@ export default function ClassFiles({
         const driveRes = await uploadToGoogleDrive({
           file: fileObj,
           name: fileName,
-          folderName: targetFolder,
-          workspaceName: currentClass?.name || 'M.Log B'
+          destination: {classId:currentClass.id, semester, course:finalCourse, folder:targetFolder, category}
         });
         fileUrl = driveRes.webViewLink || driveRes.previewUrl;
         driveFileId = driveRes.fileId || null;
         fileSize = driveRes.fileSize || fileSize;
       } catch (driveErr) {
-        console.warn('Google Drive fallback to local encoding:', driveErr);
+        toast.error('Drive tidak tersedia. Berkas hanya akan disimpan di Classy.');
         const reader = new FileReader();
         fileUrl = await new Promise((resolve,reject) => {
           reader.onerror = ()=>reject(new Error("Berkas tidak dapat dibaca."));

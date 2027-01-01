@@ -1429,7 +1429,7 @@ export const dbService = {
   schedules: {
     list: async (classId, semester=1) => {
       const { data, error } = await supabase.from('schedules').select('*').eq('workspace_id', classId).eq('semester',semester).order('start_time', { ascending: true });
-      if (error) return [];
+      if (error) throw error;
       return (data || []).map(s => {
         const parsed = parseLecturerInfo(s.lecturer, s.notes);
         return {
@@ -1567,7 +1567,7 @@ export const dbService = {
   tasks: {
     list: async (classId, semester=1) => {
       const { data, error } = await supabase.from('tasks').select('*').eq('workspace_id', classId).eq('semester',semester).order('created_at', { ascending: false });
-      if (error) return [];
+      if (error) throw error;
       return (data || []).map(t => {
         let meta = {};
         let isJson = false;
@@ -1600,6 +1600,7 @@ export const dbService = {
           submissionRequired: meta.submissionRequired !== false,
           submissionType,
           attachments,
+          driveTask: meta.driveTask,
           submissions,
           createdAt: t.created_at
         };
@@ -1615,6 +1616,7 @@ export const dbService = {
         submissionRequired: item.submissionRequired !== false,
         submissionType: item.submissionType || 'individual',
         attachments: item.attachments || [],
+        driveTask: item.driveTask,
         submissions: []
       };
 
@@ -1651,6 +1653,7 @@ export const dbService = {
         submissionRequired: meta.submissionRequired,
         submissionType: meta.submissionType,
         attachments: row.attachments,
+        driveTask: meta.driveTask,
         submissions: [],
         createdAt: row.created_at
       };
@@ -1861,6 +1864,7 @@ export const dbService = {
       if (updates.lecturer !== undefined) meta.lecturer = updates.lecturer;
       if (updates.submissionRequired !== undefined) meta.submissionRequired = updates.submissionRequired;
       if (updates.submissionType !== undefined) meta.submissionType = updates.submissionType;
+      if (updates.driveTask) meta.driveTask = updates.driveTask;
       if (updates.attachments !== undefined) meta.attachments = updates.attachments;
 
       const rowUpdates = {
@@ -1889,6 +1893,7 @@ export const dbService = {
         instructions: meta.instructions || '',
         submissionRequired: meta.submissionRequired !== false,
         submissionType: meta.submissionType || 'individual',
+        driveTask: meta.driveTask,
         attachments: updates.attachments !== undefined ? updates.attachments : (existing.attachments || meta.attachments || []),
         submissions,
         createdAt: existing.created_at,
@@ -2098,7 +2103,7 @@ export const dbService = {
   announcements: {
     list: async (classId, semester=1) => {
       const { data, error } = await supabase.from('notes').select('*').eq('workspace_id', classId).eq('semester',semester).eq('category', 'announcement').order('updated_at', { ascending: false });
-      if (error) return [];
+      if (error) throw error;
       return (data || []).map(a => {
         let meta = {};
         try {

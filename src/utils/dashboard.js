@@ -1,4 +1,17 @@
+import {onDate, validTime} from './scheduleTools.js';
 import { localDay, isTaskOverdue, isUserMatchingSubmission } from './taskStatus.js';
+
+function nextClassDay(now, schedules) {
+  const date = new Date(now);
+  for (let offset = 1; offset <= 7; offset++) {
+    date.setDate(date.getDate() + 1);
+    const day = localDay(date);
+    const item = schedules.filter(s => onDate(s, day) && validTime(s))
+      .sort((a,b) => a.startTime.localeCompare(b.startTime))[0];
+    if (item) return {item, day};
+  }
+  return null;
+}
 
 export function dashboardFor(now, schedules, tasks, user) {
   const day = localDay(now);
@@ -33,7 +46,7 @@ export function dashboardFor(now, schedules, tasks, user) {
   const deadline = t => (t.dueDate || '9999-12-31') + (t.dueTime || '23:59');
   pending.sort((a,b) => deadline(a).localeCompare(deadline(b)));
   late.sort((a,b) => deadline(b).localeCompare(deadline(a)));
-  return { day, classes, featured, minutes, pending, late, total, done,
+  return { day, classes, featured, upcoming: featured ? null : nextClassDay(now, schedules), minutes, pending, late, total, done,
     today: pending.filter(t => t.dueDate === day),
     remaining: classes.filter(s => s !== featured && (s.startTime > clock || running.includes(s))) };
 }
