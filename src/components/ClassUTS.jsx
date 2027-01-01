@@ -1,20 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import ExamLibrary from './uts/ExamLibrary';
+import {studyFiles} from '../utils/examStudy';
+import React, { useState } from 'react';
 import { 
   Flame, 
   BookOpen, 
   Brain, 
   HelpCircle, 
   Calendar, 
-  Clock, 
-  Sparkles, 
   TrendingUp, 
   Edit3, 
-  X, 
-  Save, 
   Layers,
   ShieldCheck
 } from 'lucide-react';
-import toast from 'react-hot-toast';
 import { isClassManager } from '../utils/permissions';
 
 // Subcomponents
@@ -34,10 +31,11 @@ export default function ClassUTS({
   currentClass, 
   currentUser, 
   schedules = [], 
-  tasks = [], 
+  tasks = [],
+  files,
   onUpdateClassSettings 
 }) {
-  const [activeSection, setActiveSection] = useState('schedule'); // 'schedule' | 'materials' | 'flashcards' | 'quiz'
+  const [activeSection, setActiveSection] = useState('library');
   const [selectedCourseFilter, setSelectedCourseFilter] = useState('all');
   const [showManageModal, setShowManageModal] = useState(false);
   const [manageInitialTab, setManageInitialTab] = useState('control');
@@ -70,47 +68,29 @@ export default function ClassUTS({
     });
   };
 
-  // Default curriculum courses of the class (M.Log B)
-  const defaultClassCourses = [
-    'Pengantar Logistik',
-    'Pengantar Transportasi',
-    'Ekonomi Mikro',
-    'Matematika Ekonomi',
-    'Pengantar Akuntansi',
-    'Pengantar Bisnis dan Inovasi',
-    'Prinsip - Prinsip Manajemen',
-    'Pendidikan Pancasila'
-  ];
-
-  // Check if UTS data has ever been customized or saved by user
-  const isCustomized = Boolean(uts.customized || uts.updatedAt || uts.isCustomized);
-
-  const materialsList = !isCustomized
-    ? initialUtsMaterials 
-    : (uts.materials || []);
-
-  const flashcardsList = !isCustomized
-    ? initialUtsFlashcards 
-    : (uts.flashcards || []);
-
-  const quizzesList = !isCustomized
-    ? initialUtsQuizzes 
-    : (uts.quizzes || []);
-
-  const examScheduleList = !isCustomized
-    ? initialUtsExamSchedule 
-    : (uts.examSchedule || []);
+  const useLegacy=Boolean(uts.enabled && !(currentClass?.semester>1) &&
+    !uts.customized && !uts.updatedAt && !uts.isCustomized);
+  const materialsList=uts.materials ?? (useLegacy ? initialUtsMaterials : []);
+  const flashcardsList=uts.flashcards ?? (useLegacy ? initialUtsFlashcards : []);
+  const quizzesList=uts.quizzes ?? (useLegacy ? initialUtsQuizzes : []);
+  const examScheduleList=uts.examSchedule ?? (useLegacy ? initialUtsExamSchedule : []);
+  const resources=studyFiles(files);
+  function open(section,course='all') {
+    setSelectedCourseFilter(course);
+    setActiveSection(section);
+  }
 
   const availableCourses = Array.from(new Set([
     ...(schedules || []).map(s => s.subject || s.title || s.course),
     ...(tasks || []).map(t => t.course),
     ...materialsList.map(m => m.course),
-    ...(!isCustomized ? defaultClassCourses : [])
+    ...resources.map(f=>f.course), ...quizzesList.map(q=>q.course)
   ].filter(Boolean))).sort((a, b) => a.localeCompare(b, 'id'));
 
   // Progress summary
   const totalTopics = materialsList.reduce((acc, m) => acc + (m.topics?.length || 0), 0);
-  const completedTopics = Object.values(checkedTopics).filter(Boolean).length;
+  const completedTopics = materialsList.reduce((total,material)=>total+
+    (material.topics || []).filter((_,i)=>checkedTopics[material.id+'_'+i]).length,0);
   const studyProgress = totalTopics > 0 ? Math.round((completedTopics / totalTopics) * 100) : 0;
 
   const handleOpenManage = (tab = 'quiz') => {
@@ -126,10 +106,10 @@ export default function ClassUTS({
   };
 
   return (
-    <div className="space-y-6 font-sans select-none pb-12 animate-in fade-in duration-300">
+    <div className="space-y-6 font-sans pb-12 animate-in fade-in duration-300">
       
       {/* 1. Header Banner Zone */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-red-600 via-rose-600 to-amber-600 p-6 sm:p-8 text-white shadow-xl shadow-red-500/20">
+      <div className="relative overflow-hidden rounded-3xl bg-[#39324b] p-6 sm:p-8 text-white shadow-sm">
         <div className="absolute -right-8 -bottom-8 w-48 h-48 bg-white/10 rounded-full blur-2xl pointer-events-none" />
         <div className="absolute right-12 top-6 opacity-15 hidden sm:block pointer-events-none">
           <Flame size={120} />
@@ -139,13 +119,13 @@ export default function ClassUTS({
           <div className="space-y-2 max-w-xl">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 backdrop-blur-md border border-white/20 text-xs font-black uppercase tracking-wider text-yellow-200">
               <Flame size={14} className="text-yellow-300 animate-bounce" />
-              <span>ZONA PERSIAPAN MINGGU UTS • {currentClass?.name}</span>
+              <span>Musim Ujian • {currentClass?.name}</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
-              {uts.title || 'Pusat Persiapan & Latihan UTS Terpadu'}
+              {uts.title || 'Persiapan ujian semester ' + (currentClass?.semester || 1)}
             </h1>
             <p className="text-xs sm:text-sm text-white/90 leading-relaxed font-medium">
-              {uts.notes || 'Jadwal ujian, rangkuman materi lengkap per mata kuliah, flashcard interaktif, dan simulasi CBT siap membantu kamu lulus dengan nilai A!'}
+              {uts.notes || 'Pelajari materi kelas, cek kisi-kisi, dan ulangi soal yang belum kamu kuasai.'}
             </p>
           </div>
 
@@ -158,7 +138,7 @@ export default function ClassUTS({
                   className="px-3.5 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-950 text-white text-xs font-black transition-all flex items-center gap-1.5 shadow-md cursor-pointer self-start sm:self-auto active:scale-95 border border-white/20"
                 >
                   <ShieldCheck size={14} className="text-yellow-300" />
-                  <span>Control Panel UTS</span>
+                  <span>Pengaturan ujian</span>
                 </button>
                 <button
                   type="button"
@@ -166,13 +146,13 @@ export default function ClassUTS({
                   className="px-3.5 py-2 rounded-xl bg-white text-red-700 hover:bg-yellow-300 hover:text-red-950 text-xs font-black transition-all flex items-center gap-1.5 shadow-md cursor-pointer self-start sm:self-auto active:scale-95"
                 >
                   <Edit3 size={14} />
-                  <span>Kelola Soal & Konten</span>
+                  <span>Kelola soal dan materi</span>
                 </button>
               </div>
             )}
 
             {/* Quick Study Progress Gauge */}
-            <div className="bg-black/25 backdrop-blur-md border border-white/15 rounded-2xl p-3 min-w-[170px]">
+            {totalTopics>0 && <div className="bg-black/25 backdrop-blur-md border border-white/15 rounded-2xl p-3 min-w-[170px]">
               <div className="flex items-center justify-between gap-2 text-xs font-bold text-white mb-1.5">
                 <span className="flex items-center gap-1 text-[11px] text-yellow-200">
                   <TrendingUp size={13} />
@@ -189,36 +169,37 @@ export default function ClassUTS({
               <p className="text-[10px] text-white/80 mt-1">
                 {completedTopics} dari {totalTopics} kisi-kisi tuntas dipelajari
               </p>
-            </div>
+            </div>}
           </div>
         </div>
       </div>
 
       {/* 2. Primary Feature Navigation Bar */}
-      <div className="flex items-center gap-1.5 p-1.5 bg-white border border-rose-200/80 rounded-2xl shadow-xs overflow-x-auto no-scrollbar">
+      <div className="flex flex-wrap gap-1.5 p-1.5 bg-white rounded-2xl shadow-xs">
         {[
-          { id: 'schedule', label: 'Jadwal & Countdown', icon: Calendar, badge: 'Live' },
+          { id: 'library', label: 'Bahan belajar', icon: Layers, badge: resources.length },
+          { id: 'schedule', label: 'Jadwal & Countdown', icon: Calendar, badge: examScheduleList.length },
           { id: 'materials', label: 'Materi & Kisi-Kisi', icon: BookOpen, badge: `${completedTopics}/${totalTopics}` },
           { id: 'flashcards', label: 'Flashcard Belajar', icon: Brain, badge: `${flashcardsList.length}` },
-          { id: 'quiz', label: 'Latihan Quiz', icon: HelpCircle, badge: 'Quiz' }
+          { id: 'quiz', label: 'Latihan kuis', icon: HelpCircle, badge: quizzesList.length }
         ].map((tab) => {
           const Icon = tab.icon;
           const isActive = activeSection === tab.id;
           return (
             <button
               key={tab.id}
-              onClick={() => setActiveSection(tab.id)}
-              className={`flex-1 min-w-[150px] flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+              aria-pressed={isActive} onClick={() => open(tab.id)}
+              className={`flex-1 min-w-[130px] flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                 isActive
-                  ? 'bg-gradient-to-r from-red-600 via-rose-600 to-amber-600 text-white shadow-sm'
+                  ? 'bg-[#a9c8f4] text-[#1c263a]'
                   : 'text-slate-600 hover:text-red-600 hover:bg-rose-50/50'
               }`}
             >
-              <Icon size={15} className={isActive ? 'text-white' : 'text-slate-400'} />
+              <Icon size={15} className={isActive ? 'text-[#1c263a]' : 'text-slate-400'} />
               <span>{tab.label}</span>
               {tab.badge && (
                 <span className={`text-[10px] px-1.5 py-0.2 rounded-md font-mono ${
-                  isActive ? 'bg-white/25 text-white' : 'bg-rose-100 text-rose-700'
+                  isActive ? 'bg-white/65 text-[#1c263a]' : 'bg-rose-100 text-rose-700'
                 }`}>
                   {tab.badge}
                 </span>
@@ -229,10 +210,11 @@ export default function ClassUTS({
       </div>
 
       {/* 3. Section Content Rendering */}
+      {activeSection==='library' && <ExamLibrary files={resources} loading={files===null}
+        quizzes={quizzesList} materials={materialsList} storagePrefix={storagePrefix} open={open}/>}
       {activeSection === 'schedule' && (
         <UtsScheduleCountdown
-          uts={uts}
-          schedules={schedules}
+          examList={examScheduleList}
           onSelectCourse={(courseName) => {
             setSelectedCourseFilter(courseName);
             setActiveSection('materials');
@@ -274,7 +256,7 @@ export default function ClassUTS({
       )}
 
       {/* 4. Full UTS Content & Quiz Manager Modal for Komti */}
-      <UtsManageModal
+      {showManageModal && isManager && <UtsManageModal
         isOpen={showManageModal && isManager}
         onClose={() => setShowManageModal(false)}
         initialTab={manageInitialTab}
@@ -286,7 +268,7 @@ export default function ClassUTS({
         examSchedule={examScheduleList}
         availableCourses={availableCourses}
         onSave={handleSaveAllUtsData}
-      />
+      />}
 
     </div>
   );

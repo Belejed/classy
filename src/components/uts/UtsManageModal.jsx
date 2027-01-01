@@ -84,17 +84,6 @@ export default function UtsManageModal({
   const [localQuizzes, setLocalQuizzes] = useState(quizzes);
   const [localSchedule, setLocalSchedule] = useState(examSchedule);
 
-  const fallbackCourses = [
-    'Pengantar Logistik',
-    'Pengantar Transportasi',
-    'Ekonomi Mikro',
-    'Matematika Ekonomi',
-    'Pengantar Akuntansi',
-    'Pengantar Bisnis dan Inovasi',
-    'Prinsip - Prinsip Manajemen',
-    'Pendidikan Pancasila'
-  ];
-
   // Active courses currently present in UTS data (used for Audit Table)
   const activeCourseNames = Array.from(new Set([
     ...localMaterials.map(m => m.course?.trim()),
@@ -106,8 +95,7 @@ export default function UtsManageModal({
   // Available course names for dropdowns
   const existingCourses = Array.from(new Set([
     ...activeCourseNames,
-    ...availableCourses,
-    ...(activeCourseNames.length === 0 ? fallbackCourses : [])
+    ...availableCourses
   ].filter(Boolean))).sort((a, b) => a.localeCompare(b, 'id'));
 
   // --- EXCEL & IMPORT REFS & STATES ---
@@ -185,14 +173,14 @@ export default function UtsManageModal({
 
   // --- FLASHCARD FORM STATE ---
   const [editingFcId, setEditingFcId] = useState(null);
-  const [fcCourse, setFcCourse] = useState(existingCourses[0] || 'Pengantar Logistik');
+  const [fcCourse, setFcCourse] = useState(existingCourses[0] || '__new__');
   const [fcNewCourse, setFcNewCourse] = useState('');
   const [fcQuestion, setFcQuestion] = useState('');
   const [fcAnswer, setFcAnswer] = useState('');
 
   // --- QUIZ FORM STATE ---
   const [editingQzId, setEditingQzId] = useState(null);
-  const [qzCourse, setQzCourse] = useState(existingCourses[0] || 'Pengantar Logistik');
+  const [qzCourse, setQzCourse] = useState(existingCourses[0] || '__new__');
   const [qzNewCourse, setQzNewCourse] = useState('');
   const [qzQuestion, setQzQuestion] = useState('');
   const [qzOptions, setQzOptions] = useState(['', '', '', '']);
@@ -201,7 +189,7 @@ export default function UtsManageModal({
 
   // --- MATERIAL & SUMMARY MODULES FORM STATE ---
   const [editingMatId, setEditingMatId] = useState(null);
-  const [matCourse, setMatCourse] = useState(existingCourses[0] || 'Pengantar Logistik');
+  const [matCourse, setMatCourse] = useState(existingCourses[0] || '__new__');
   const [matCode, setMatCode] = useState('');
   const [matDescription, setMatDescription] = useState('');
   const [matTopicsText, setMatTopicsText] = useState(''); // newline separated
@@ -218,7 +206,7 @@ export default function UtsManageModal({
 
   // --- SCHEDULE FORM STATE ---
   const [editingSchId, setEditingSchId] = useState(null);
-  const [schCourse, setSchCourse] = useState(existingCourses[0] || 'Pengantar Logistik');
+  const [schCourse, setSchCourse] = useState(existingCourses[0] || '__new__');
   const [schNewCourse, setSchNewCourse] = useState('');
   const [schDate, setSchDate] = useState('');
   const [schDayName, setSchDayName] = useState('Senin');
@@ -935,7 +923,7 @@ export default function UtsManageModal({
     try {
       await onSave({
         ...uts,
-        enabled: true,
+        enabled: Boolean(uts.enabled),
         customized: true,
         title: localTitle.trim(),
         banner: localBanner.trim(),

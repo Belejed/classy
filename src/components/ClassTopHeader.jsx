@@ -42,7 +42,7 @@ export default function ClassTopHeader({
     structure: { label: 'Struktur Kelas', icon: Network },
     contacts: { label: 'Kontak Dosen', icon: Phone },
     members: { label: 'Anggota Kelas', icon: Users },
-    uts: { label: 'Zona Minggu UTS', icon: Flame },
+    uts: { label: 'Musim Ujian', icon: Flame },
     'member-tasks': { label: 'Cek Tugas', icon: CheckSquare },
     submissions: { label: 'Rapikan Tugas', icon: Sparkles },
     logs: { label: 'Log Aktivitas', icon: History }

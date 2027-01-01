@@ -67,7 +67,7 @@ test('device fallback uses only unique matching email hints, ignoring UID entrie
 test('Vercel cold start works without synchronous require of ES modules',async()=>{
   const {execFileSync}=await import('node:child_process');
   execFileSync(process.execPath,['--no-experimental-require-module','--input-type=module','-e',
-    "await Promise.all(['nim-login','analytics','ai-office-admin'].map(name=>import('./api/'+name+'.js')))"]);
+    "await Promise.all(['nim-login','analytics'].map(name=>import('./api/'+name+'.js')))"]);
 });
 
 test('directory reads only member fields and checks all pages for duplicate NIMs',async t=>{

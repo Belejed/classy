@@ -143,7 +143,6 @@ export default function ClassSidebar({
   const isOwner = currentClass?.ownerId === currentUser?.uid;
   const canAccessSubmissions = canAccessSubmissionsManager(role, isOwner);
   const canAccessMemberProgress = canAccessMemberTasks(role, isOwner, currentClass, currentUser);
-  const isUtsActive = Boolean(currentClass?.uts?.enabled);
 
   const primary = [
     { id: 'dashboard', label: 'Beranda', icon: LayoutDashboard },
@@ -163,7 +162,7 @@ export default function ClassSidebar({
     canAccessSubmissions && { id: 'submissions', label: 'Rapikan Tugas', icon: Sparkles },
     canDeleteAnything(role,isOwner) && { id: 'logs', label: 'Log Aktivitas', icon: History },
   ].filter(Boolean);
-  const uts = { id: 'uts', label: 'Persiapan UTS', icon: Flame };
+  const uts = { id: 'uts', label: 'Musim Ujian', icon: Flame };
 
   const renderLink = ({ id, label, icon: Icon }) => (
     <button key={id} aria-current={activeTab === id ? 'page' : undefined}
@@ -356,7 +355,7 @@ export default function ClassSidebar({
 
           {primary.map(renderLink)}
           {renderGroup('Lainnya', Menu, extras)}
-          {isUtsActive && renderLink(uts)}
+          {renderLink(uts)}
           {management.length > 0 && renderGroup('Kelola Kelas', Shield, management)}
         </nav>
       </div>
@@ -573,7 +572,7 @@ export default function ClassSidebar({
                   Fitur Lainnya
                 </span>
 
-                {isUtsActive && renderLink(uts)}
+                {renderLink(uts)}
                 {extras.map(renderLink)}
                 {management.length > 0 && renderGroup('Kelola Kelas', Shield, management)}
               </div>

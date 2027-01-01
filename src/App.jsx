@@ -333,8 +333,12 @@ export default function App() {
     const rows=await dbService.logs.list(currentClass.id);
     if(scopeRef.current===scope) {setLogs(rows);setLogError(false);}
   };
-  const files = useMemo(() => extra === 'files' && materials && tasks
-    ? classFiles(materials,tasks) : null, [extra,materials,tasks]);
+  const examPage = /\/uts\/?$/.test(location.pathname);
+  const files = useMemo(() => {
+    if (extra !== 'files' || !materials) return null;
+    if (examPage) return materials;
+    return tasks ? classFiles(materials,tasks) : null;
+  }, [extra,materials,tasks,examPage]);
 
   const loadClassContent = async (cls, silent = false) => {
     if (!cls?.id || !semester || scopeRef.current!==scope) return;

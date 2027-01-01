@@ -12,13 +12,8 @@ import {
   CheckCircle2,
   FileText
 } from 'lucide-react';
-import { initialUtsExamSchedule } from '../../data/utsData';
 
-export default function UtsScheduleCountdown({ uts, schedules = [], onSelectCourse }) {
-  const examList = uts?.examSchedule && uts.examSchedule.length > 0 
-    ? uts.examSchedule 
-    : initialUtsExamSchedule;
-
+export default function UtsScheduleCountdown({ examList, onSelectCourse }) {
   // Robustly parse exam start timestamp (handles 08.30, 08:30, 08.30-10.30 WIB)
   const getExamTimestamp = (exam) => {
     if (!exam?.date) return 0;

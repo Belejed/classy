@@ -103,7 +103,7 @@ export default function ClassWorkspace({
   const validTabs = ['dashboard', 'schedule', 'tasks', 'files', 'announcements', 'forum', 'structure', 'contacts', 'members', 'logs', 'submissions', 'member-tasks', 'uts'];
   if (canViewAnalytics(currentClass?.userRole)) validTabs.push('analytics');
   const owner=Boolean(user?.uid && currentClass?.ownerId===user.uid);
-  const activeTab = validTabs.includes(tab) && (tab!=='uts' || currentClass?.uts?.enabled) ? tab : 'dashboard';
+  const activeTab = validTabs.includes(tab) ? tab : 'dashboard';
 
   const [toolsClass,setToolsClass]=useState(null);
   useEffect(()=>{
@@ -387,8 +387,8 @@ export default function ClassWorkspace({
                   />
                 )}
 
-            {activeTab === 'uts' && currentClass?.uts?.enabled && (
-              <ClassUTS
+            {activeTab === 'uts' && (
+              <ClassUTS key={JSON.stringify([classId,user.uid,term.number])} files={files}
                 currentClass={currentClass}
                 currentUser={user}
                 schedules={schedules || []}

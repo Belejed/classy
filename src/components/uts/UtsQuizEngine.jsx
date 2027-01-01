@@ -1,3 +1,4 @@
+import {retryQuestions} from '../../utils/examStudy';
 import React, { useState } from 'react';
 import { 
   HelpCircle, 
@@ -25,8 +26,9 @@ export default function UtsQuizEngine({
   // Group quizzes by course
   const courses = Array.from(new Set(quizzes.map(q => q.course).filter(Boolean)));
 
+  const [retryIds,setRetryIds]=useState(null);
   const currentQuizzes = activeCourseId 
-    ? quizzes.filter(q => q.course === activeCourseId)
+    ? quizzes.filter(q => q.course === activeCourseId && (!retryIds || retryIds.includes(q.id)))
     : [];
 
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -46,20 +48,21 @@ export default function UtsQuizEngine({
     }
   };
 
-  const handleResetQuiz = () => {
+  const handleResetQuiz = (retry=null) => {
+    setRetryIds(retry);
     setAnswers({});
     setCurrentIndex(0);
     setIsFinished(false);
   };
 
   // If no course is selected, show Course Selection Cards
-  if (!activeCourseId) {
+  if (!activeCourseId || !currentQuizzes.length) {
     return (
       <div className="space-y-5 animate-in fade-in duration-200">
         <div className="bg-white p-5 rounded-3xl border border-slate-200/90 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h3 className="text-base font-extrabold text-slate-900 tracking-tight">
-              Pilih Mata Kuliah Latihan Quiz
+              Pilih Mata Kuliah Latihan kuis
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
               Klik mata kuliah di bawah untuk mulai menguji pemahaman dengan soal latihan & pembahasan instan.
@@ -82,6 +85,7 @@ export default function UtsQuizEngine({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {!courses.length && <p className="text-sm text-slate-600">Belum ada soal latihan untuk semester ini.</p>}
           {courses.map((courseName, idx) => {
             const courseQs = quizzes.filter(q => q.course === courseName);
 
@@ -90,6 +94,7 @@ export default function UtsQuizEngine({
                 key={idx}
                 onClick={() => {
                   setActiveCourseId(courseName);
+                  setRetryIds(null);
                   setCurrentIndex(0);
                   setAnswers({});
                   setIsFinished(false);
@@ -116,7 +121,7 @@ export default function UtsQuizEngine({
                     type="button"
                     className="w-full py-2.5 rounded-xl bg-slate-900 group-hover:bg-red-600 text-white text-xs font-bold transition-colors text-center"
                   >
-                    Mulai Latihan Quiz Ini →
+                    Mulai kuis →
                   </button>
                 </div>
               </div>
@@ -129,6 +134,7 @@ export default function UtsQuizEngine({
 
   // Active Quiz Practice View
   const currentQ = currentQuizzes[currentIndex];
+  const missed=retryQuestions(currentQuizzes,answers);
   const totalCorrect = currentQuizzes.filter(q => answers[q.id] === q.answer).length;
   const scorePercent = currentQuizzes.length > 0 
     ? Math.round((totalCorrect / currentQuizzes.length) * 100) 
@@ -152,7 +158,7 @@ export default function UtsQuizEngine({
           </button>
           <div className="min-w-0">
             <span className="text-[10px] font-bold uppercase tracking-wider text-red-600 block">
-              Latihan Quiz
+              Latihan kuis
             </span>
             <h3 className="text-sm sm:text-base font-black text-slate-900 truncate">
               {activeCourseId}
@@ -181,7 +187,7 @@ export default function UtsQuizEngine({
 
           <div className="space-y-1">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-              Hasil Latihan Quiz • {activeCourseId}
+              Hasil Latihan kuis • {activeCourseId}
             </span>
             <h2 className="text-3xl font-black text-slate-900">
               Skor: <span className="text-red-600">{scorePercent}%</span>
@@ -191,7 +197,9 @@ export default function UtsQuizEngine({
             </p>
           </div>
 
-          <div className="flex items-center justify-center gap-2 pt-2">
+          {missed.length>0 && <button type="button" className="w-full rounded-2xl bg-[#a9c8f4] p-3 font-semibold"
+            onClick={()=>handleResetQuiz(missed.map(q=>q.id))}>Ulangi {missed.length} soal yang salah</button>}
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
             <button
               type="button"
               onClick={() => setActiveCourseId(null)}
@@ -201,11 +209,11 @@ export default function UtsQuizEngine({
             </button>
             <button
               type="button"
-              onClick={handleResetQuiz}
+              onClick={()=>handleResetQuiz()}
               className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-sm transition-all flex items-center gap-1.5 cursor-pointer"
             >
               <RotateCcw size={13} />
-              <span>Ulangi Latihan</span>
+              <span>Ulangi semua soal</span>
             </button>
           </div>
         </div>

@@ -35,7 +35,7 @@ function deadline(message) {
   return {dueDate:relative?'':single(dates),dueTime:ambiguous?'':single(times)};
 }
 
-export function taskDraft(raw,courses=[],suggestion={}) {
+export function taskDraft(raw,courses=[]) {
   const message=raw.trim().replace(/\r\n?/g,'\n');
   const lower=message.toLowerCase();
   const words=value=>value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
@@ -62,13 +62,6 @@ export function taskDraft(raw,courses=[],suggestion={}) {
     course,dueDate,dueTime,submissionType:mode,submissionRequired:method,
     description:message,instructions:details.filter(Boolean).join(' · ')
   };
-  // Free-form model output is restricted to editable prose. Keep the evidence
-  // for course, deadline and submission rules in the original message.
-  for (const [key,max] of [['title',100],['description',1500]]) {
-    const value=suggestion?.[key];
-    if (typeof value==='string' && value.trim() && value.length<=max && !/https?:|[<>]|\[[^\]]*\]\(/i.test(value))
-      result[key]=value.trim();
-  }
   return result;
 }
 

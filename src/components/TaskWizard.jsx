@@ -149,7 +149,7 @@ export default function TaskWizard({ task, courses, schedules, currentClass, onS
         <header className="bg-gradient-to-r from-[#e0edff] to-[#f1e6fc] p-4 sm:p-6">
           <div className={row}>
             <h2 className="text-xl font-bold">{task ? 'Edit tugas' : 'Tambah tugas'}</h2>
-            <span className="ml-auto text-xs">{drafting?"AI Office":"Langkah "+(step+1)+" dari 4"}</span>
+            <span className="ml-auto text-xs">{drafting?"Draf tugas":"Langkah "+(step+1)+" dari 4"}</span>
             <button disabled={busy} aria-label="Tutup" className="rounded-full bg-white/70 p-2" onClick={dismiss}><X size={17}/></button>
           </div>
           {!drafting && <nav aria-label="Tahapan tugas" className="flex mt-4 gap-1.5">
@@ -162,7 +162,7 @@ export default function TaskWizard({ task, courses, schedules, currentClass, onS
         </header>
         <div ref={body} tabIndex={-1} className="overflow-y-auto outline-none p-4 sm:p-6 space-y-4">
           {drafting && error && <p role="alert">{error}</p>}
-          {drafting && <TaskMessageDraft classId={currentClass?.id} courses={courses} message={message}
+          {drafting && <TaskMessageDraft courses={courses} message={message}
             onMessage={setMessage} onApply={applyDraft} onCancel={()=>{setDrafting(false);setError('')}}/>}
           {applied && !drafting && <details className="rounded-2xl bg-[#f3effb] px-4 py-3">
             <summary className="cursor-pointer">Pesan asli dosen</summary>
