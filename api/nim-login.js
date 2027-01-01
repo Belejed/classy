@@ -5,15 +5,47 @@ import {indexNims, normalizeNim} from '../src/utils/nim.js';
 import {defaultApiKey} from '../src/utils/firebasePublic.js';
 
 let directory, expires=0;
+
+function loginApp() {
+  const existing=getApps().find(app=>app.name==='login');
+  if (existing) return existing;
+  const raw=process.env.CLASSY_LOGIN_CREDENTIALS || process.env.CLASSY_ANALYTICS_CREDENTIALS;
+  if (!raw?.trim()) throw Error('directory-missing');
+  let credentials;
+  try {
+    credentials=JSON.parse(raw.trim());
+    if (typeof credentials==='string') credentials=JSON.parse(credentials);
+  } catch {
+    throw Error('directory-json');
+  }
+  if (!credentials?.project_id || !credentials.client_email || typeof credentials.private_key!=='string')
+    throw Error('directory-fields');
+  const projectId=process.env.VITE_FIREBASE_PROJECT_ID || 'noted-7deda';
+  if (credentials.project_id!==projectId) throw Error('directory-project');
+  try {
+    const privateKey=credentials.private_key.replace(/\\n/g,'\n');
+    const credential=cert({...credentials,private_key:privateKey});
+    return initializeApp({credential,projectId},'login');
+  } catch {
+    throw Error('directory-key');
+  }
+}
+
 async function lookup(nim) {
-  const credentials=process.env.CLASSY_LOGIN_CREDENTIALS || process.env.CLASSY_ANALYTICS_CREDENTIALS;
-  if (!credentials) throw Error('Login directory unavailable');
-  const app=getApps().find(a=>a.name==='login') ||
-    initializeApp({credential:cert(JSON.parse(credentials))},'login');
+  const app=loginApp();
   if (!directory || Date.now()>=expires) {
-    const rows=await getFirestore(app).collection('workspaces').select('members').get();
-    directory=indexNims(rows.docs.map(d=>d.data()));
-    expires=Date.now()+60000;
+    try {
+      const rows=await getFirestore(app).collection('workspaces').select('members').get();
+      directory=indexNims(rows.docs.map(d=>d.data()));
+      expires=Date.now()+60000;
+    } catch (error) {
+      const reason={
+        5:'database',7:'permission',16:'auth',14:'unavailable',4:'timeout',
+        'app/invalid-credential':'credential','MODULE_NOT_FOUND':'dependency',
+        'ERR_REQUIRE_ESM':'module','ERR_MODULE_NOT_FOUND':'dependency'
+      }[error.code];
+      throw Error('directory-'+(reason || 'read'));
+    }
   }
   const uid=directory.get(nim);
   if (!uid) return null;
@@ -76,7 +108,10 @@ export function createHandler(resolve,request) {
       if (!proof?.idToken || proof.localId!==account.uid || proof.mfaPendingCredential) return fail(401);
       // The client completes normal Firebase sign-in, retaining existing UID and provider.
       return res.status(200).json({email:account.email});
-    } catch {
+    } catch (error) {
+      // Only release fixed, account-independent directory setup diagnostics.
+      if (/^directory-(missing|json|fields|project|key|database|permission|auth|unavailable|timeout|credential|dependency|module|read)$/.test(error?.message))
+        res.setHeader('X-Classy-Diagnostic',error.message);
       return fail(503);
     }
   };
