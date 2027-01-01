@@ -160,57 +160,72 @@ class FirestoreQueryBuilder {
   async execute() {
     try {
       const idFilter = this.filters.find(f => f.field === 'id' && f.op === 'eq');
-      if (idFilter && this.filters.length === 1 && (this.isSingle || this.isMaybeSingle)) {
-        const docRef = doc(db, this.tableName, String(idFilter.value));
-        const docSnap = await getDoc(docRef);
-        if (!docSnap.exists()) {
-          return { data: null, error: this.isSingle ? new Error('Record not found') : null, count: 0 };
-        }
-        return { data: { id: docSnap.id, ...docSnap.data() }, error: null, count: 1 };
-      }
-
-      let q;
       const wsFilter = this.filters.find(f => f.field === 'workspace_id' && f.op === 'eq');
-      if (wsFilter) {
-        const constraints = [where('workspace_id', '==', wsFilter.value)];
-        // Legacy documents have no semester field, so semester 1 also needs local filtering.
-        const term = this.filters.find(f=>f.field==='semester' && f.op==='eq');
-        if (term?.value>1) constraints.push(where('semester','in',[term.value,String(term.value)]));
-        const category = this.filters.find(f => f.field === 'category' && f.op === 'eq');
-        if (this.tableName === 'notes' && category?.value) {
-          constraints.push(where('category', '==', category.value));
-        }
-        // Push the activity feed limit down to Firestore before downloading logs.
-        // Keep the existing local filtering path for older deployments without the index.
-        if (this.tableName==='notes' && category?.value==='activity_log' &&
-            this.filters.length===2 && this.sorts.length===1 &&
-            this.sorts[0].field==='updated_at' && !this.sorts[0].ascending &&
-            this.limitCount===150 && this.rangeFrom===null && !this.countExact && !this.isHead) {
-          constraints.push(orderBy('updated_at','desc'),firestoreLimit(150));
-        }
-        q = query(collection(db, this.tableName), ...constraints);
+      const term = this.filters.find(f => f.field === 'semester' && f.op === 'eq');
+      const category = this.filters.find(f => f.field === 'category' && f.op === 'eq');
+      let records;
+      const readClass = this.tableName === 'workspaces' && (!this.filters.length || (idFilter && this.filters.length === 1));
+      const readContent = wsFilter && ['tasks','schedules','notes'].includes(this.tableName) &&
+        (term || category?.value === 'activity_log');
+      if (readClass || readContent) {
+        const response = await classRequest('/api/class-data', {
+          table:this.tableName, classId:wsFilter?.value ?? idFilter?.value,
+          semester:term?.value, category:category?.value
+        });
+        if (!response.ok) throw Error('Akses data kelas tidak tersedia.');
+        records = (await response.json()).rows;
       } else {
-        q = collection(db, this.tableName);
-      }
-
-      let snapshot;
-      try {
-        snapshot = await getDocs(q);
-      } catch (err1) {
-        console.warn(`[FirestoreQueryBuilder] Initial query on ${this.tableName} failed, retrying...`, err1);
-        if (err1.code === 'failed-precondition' && wsFilter) {
-          // Older deployments may lack the category index. Local filters still apply.
-          const fallback=[where('workspace_id','==',wsFilter.value)];
-          if (this.tableName==='notes' && this.filters.some(f=>f.field==='category' && f.value==='activity_log' && f.op==='eq'))
-            fallback.push(where('category','==','activity_log'));
-          q = query(collection(db, this.tableName), ...fallback);
-        } else {
-          await new Promise(r => setTimeout(r, 400));
+        if (idFilter && this.filters.length === 1 && (this.isSingle || this.isMaybeSingle)) {
+          const docRef = doc(db, this.tableName, String(idFilter.value));
+          const docSnap = await getDoc(docRef);
+          if (!docSnap.exists()) {
+            return { data: null, error: this.isSingle ? new Error('Record not found') : null, count: 0 };
+          }
+          return { data: { id: docSnap.id, ...docSnap.data() }, error: null, count: 1 };
         }
-        snapshot = await getDocs(q);
-      }
-      let records = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
 
+        let q;
+        if (wsFilter) {
+          const constraints = [where('workspace_id', '==', wsFilter.value)];
+          // Legacy documents have no semester field, so semester 1 also needs local filtering.
+          const term = this.filters.find(f=>f.field==='semester' && f.op==='eq');
+          if (term?.value>1) constraints.push(where('semester','in',[term.value,String(term.value)]));
+          const category = this.filters.find(f => f.field === 'category' && f.op === 'eq');
+          if (this.tableName === 'notes' && category?.value) {
+            constraints.push(where('category', '==', category.value));
+          }
+          // Push the activity feed limit down to Firestore before downloading logs.
+          // Keep the existing local filtering path for older deployments without the index.
+          if (this.tableName==='notes' && category?.value==='activity_log' &&
+              this.filters.length===2 && this.sorts.length===1 &&
+              this.sorts[0].field==='updated_at' && !this.sorts[0].ascending &&
+              this.limitCount===150 && this.rangeFrom===null && !this.countExact && !this.isHead) {
+            constraints.push(orderBy('updated_at','desc'),firestoreLimit(150));
+          }
+          q = query(collection(db, this.tableName), ...constraints);
+        } else {
+          q = collection(db, this.tableName);
+        }
+
+        let snapshot;
+        try {
+          snapshot = await getDocs(q);
+        } catch (err1) {
+          console.warn(`[FirestoreQueryBuilder] Initial query on ${this.tableName} failed, retrying...`, err1);
+          if (err1.code === 'failed-precondition' && wsFilter) {
+            // Older deployments may lack the category index. Local filters still apply.
+            const fallback=[where('workspace_id','==',wsFilter.value)];
+            if (this.tableName==='notes' && this.filters.some(f=>f.field==='category' && f.value==='activity_log' && f.op==='eq'))
+              fallback.push(where('category','==','activity_log'));
+            q = query(collection(db, this.tableName), ...fallback);
+          } else {
+            await new Promise(r => setTimeout(r, 400));
+          }
+          snapshot = await getDocs(q);
+        }
+        records = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+
+      }
       for (const filter of this.filters) {
         if (filter.field==='semester' && filter.op==='eq') {
           records=records.filter(r=>inSemester(r,filter.value));
@@ -690,7 +705,7 @@ export const authService = {
 // Helper to parse lecturer name, role, and contact phone number
 export const parseLecturerInfo = (rawLecturer = '', rawNotes = '', explicitPhone = '') => {
   const text = `${rawLecturer || ''} ${rawNotes || ''} ${explicitPhone || ''}`;
-  
+
   // Normalize if someone accidentally typed 625x... (missing the 8 for Indosat 085x)
   const typoMatch = text.match(/(?:\+?62)(5\d{8,11})/);
   let normalizedText = text;
@@ -761,10 +776,19 @@ function escapeRegExp(string) {
 export const dbService = {
   semesters: {
     subscribe(classId,receive,fail) {
-      return onSnapshot(doc(db,'workspaces',classId),snapshot=>{
-        if (!snapshot.exists()) return fail();
-        try { receive(semesterState(snapshot.data())); } catch { fail(); }
-      },fail);
+      let active = true;
+      async function readTerm() {
+        try {
+          const response = await classRequest('/api/class-data', {table:'workspaces',classId});
+          if (!response.ok) throw Error('Semester tidak tersedia.');
+          const {rows} = await response.json();
+          if (active) receive(semesterState(rows[0]));
+        } catch {
+          if (active) fail();
+        }
+      }
+      readTerm();
+      return () => {active = false;};
     },
     activate(classId,expected,target) {
       const ref=doc(db,'workspaces',classId);
@@ -780,8 +804,7 @@ export const dbService = {
     list: async (userId, userEmail, userPhone = null) => {
       const { data, error } = await supabase.from('workspaces').select('*').order('created_at', { ascending: false });
       if (error) {
-        console.error('Error fetching classes:', error);
-        return [];
+        throw error;
       }
 
       const isSuper = isSuperAdminEmail(userEmail);
@@ -1909,6 +1932,7 @@ export const dbService = {
     listMaterials: async (classId, semester=1) => {
       const notesRes = await supabase.from('notes').select('*').eq('workspace_id', classId).eq('semester',semester)
         .eq('category', 'file').order('updated_at', { ascending: false });
+      if (notesRes.error) throw notesRes.error;
       const filesData = (notesRes.data || []).map(f => {
         let meta = {};
         try {

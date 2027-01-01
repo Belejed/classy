@@ -324,6 +324,9 @@ export default function ClassWorkspace({
           onOpenProfile={onOpenProfile}
         />
 
+        <div role="status" className="mx-4 mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-950">
+          Mode baca sementara. Perubahan kelas dan pengumpulan tugas sedang dijeda untuk pengamanan data.
+        </div>
         {currentClass.id===classId && <SemesterBar key={classId} term={term} workspace={currentClass} user={user}/>}
 
         {/* Continuous Scrolling Banner for UTS Week */}

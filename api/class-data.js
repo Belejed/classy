@@ -1,0 +1,91 @@
+import {classDatabase, membership} from '../server/classAccess.js';
+import {canManageTasks, canDeleteAnything, isClassManager} from '../src/utils/permissions.js';
+import {semesterState, inSemester} from '../src/utils/semesters.js';
+
+export function workspaceView(doc, access) {
+  const room = doc.data();
+  const meta = room.description?.startsWith('{') ? JSON.parse(room.description) : {};
+  const {uid,role,owner} = access;
+  const manager = isClassManager(role,owner);
+  const members = (room.members || []).filter(m => m && (!m.status || m.status === 'approved'))
+    .map(m => {
+      const userId = m.userId || m.uid || m.id;
+      const basic = {userId, name:m.name, role:m.role, status:'approved'};
+      return manager || userId === uid ? {...basic,email:m.email,nim:m.nim,phoneNumber:m.phoneNumber} : basic;
+    });
+  const term = semesterState(room);
+  const description = JSON.stringify({
+    classIdentifier:meta.classIdentifier, lecturer:meta.lecturer, academicPeriod:meta.academicPeriod,
+    waGroupLink:meta.waGroupLink, uts:meta.uts, semesterExams:meta.semesterExams,
+    isBlocked:false, status:'active'
+  });
+  return {id:doc.id, name:room.name, owner_id:room.owner_id, created_at:room.created_at,
+    members, description, activeSemester:term.active, semesterCount:term.count};
+}
+
+export function taskView(row, access) {
+  if (canManageTasks(access.role,access.owner)) return row;
+  let meta;
+  try { meta = JSON.parse(row.description); } catch { meta = {text:row.description}; }
+  const submissions = (meta.submissions || []).filter(sub => sub.userId === access.uid ||
+    sub.groupMembers?.some(m => (typeof m === 'string' ? m : m?.userId) === access.uid));
+  const {id,workspace_id,title,subject,due_date,due_time,created_at,attachments,semester} = row;
+  return {id,workspace_id,title,subject,due_date,due_time,created_at,attachments,semester,description:JSON.stringify({
+    text:meta.text, instructions:meta.instructions, lecturer:meta.lecturer,
+    submissionRequired:meta.submissionRequired, submissionType:meta.submissionType,
+    attachments:meta.attachments, driveTask:meta.driveTask, submissions
+  })};
+}
+
+export default async function handler(req,res) {
+  res.setHeader('Cache-Control','private, no-store');
+  const fail = status => res.status(status).json({error:status});
+  if (req.method !== 'POST') return fail(405);
+  const token = req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];
+  if (!token) return fail(401);
+  const {table,classId,semester,category} = req.body || {};
+  try {
+    const {auth,db} = classDatabase();
+    const identity = await auth.verifyIdToken(token,true).catch(()=>null);
+    if (!identity) return fail(401);
+    if (table === 'workspaces' && classId === undefined) {
+      const rooms = await db.collection('workspaces').get();
+      const rows = [];
+      for (const doc of rooms.docs) {
+        if (doc.id.startsWith('personal_')) continue;
+        const access = membership(doc.data(),identity);
+        if (access) rows.push(workspaceView(doc,access));
+      }
+      return res.status(200).json({rows});
+    }
+    if (typeof classId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(classId)) return fail(400);
+    const doc = await db.collection('workspaces').doc(classId).get();
+    const access = membership(doc.data(),identity);
+    if (!access) return fail(403);
+    if (table === 'workspaces') return res.status(200).json({rows:[workspaceView(doc,access)]});
+    if (!['tasks','schedules','notes'].includes(table)) return fail(403);
+    if (table === 'notes' && !['file','announcement','activity_log'].includes(category)) return fail(403);
+    if (category === 'activity_log' && !canDeleteAnything(access.role,access.owner)) return fail(403);
+    if (table !== 'notes' && category !== undefined) return fail(400);
+    if (category !== 'activity_log' && (!Number.isSafeInteger(semester) || semester < 1 ||
+      semester > semesterState(doc.data()).count)) return fail(400);
+    let query = db.collection(table).where('workspace_id','==',classId);
+    if (table === 'notes') query = query.where('category','==',category);
+    if (category === 'activity_log') query = query.orderBy('updated_at','desc').limit(150);
+    if (semester > 1) query = query.where('semester','in',[semester,String(semester)]);
+    const snap = await query.get();
+    const rows = snap.docs.map(d=>({...d.data(),id:d.id}))
+      .filter(row=>{
+        if (category !== 'file' || isClassManager(access.role,access.owner)) return true;
+        try {
+          const meta = JSON.parse(row.content);
+          return meta.category === 'Material' || meta.category === 'Other';
+        } catch { return false; }
+      })
+      .filter(row=>category === 'activity_log' || inSemester(row,semester))
+      .map(row=>table === 'tasks' ? taskView(row,access) : row);
+    return res.status(200).json({rows});
+  } catch {
+    return fail(503);
+  }
+}

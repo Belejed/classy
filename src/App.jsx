@@ -279,28 +279,14 @@ export default function App() {
     if (!user) return;
     setClassesLoading(true);
     try {
-      // Instant SWR cache read so users never see an empty screen on slow cellular connections
-      const cacheKey = `classy_cached_user_classes_${user.uid}`;
-      try {
-        const cached = localStorage.getItem(cacheKey);
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            setClasses(parsed);
-          }
-        }
-      } catch {}
-
+      // Old cached membership must not grant access after a role change.
+      try { localStorage.removeItem(`classy_cached_user_classes_${user.uid}`); } catch {}
       const userClasses = await dbService.classes.list(user.uid, user.email, user.phoneNumber);
       setClasses(userClasses);
 
-      try {
-        localStorage.setItem(cacheKey, JSON.stringify(userClasses));
-      } catch {}
-
       if (currentClass) {
         const stillValid = userClasses.find(c => c.id === currentClass.id);
-        if (stillValid) setCurrentClass(stillValid);
+        setCurrentClass(stillValid || null);
       }
     } catch (err) {
       console.error('Failed to load classes:', err);
