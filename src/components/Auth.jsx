@@ -1,5 +1,6 @@
+import ChangeTemporaryPasswordModal from './ChangeTemporaryPasswordModal';
 import './login.css';
-import {normalizeNim,deviceLoginEmail,rememberDeviceLogin} from '../utils/nim';
+import {normalizeNim,deviceLoginEmail,rememberDeviceLogin,temporaryPassword} from '../utils/nim';
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { authService, getFriendlyAuthErrorMessage } from '../utils/db';
@@ -27,7 +28,7 @@ export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
     if (location.pathname === '/reset-password') return 'update_password';
     if (location.pathname === '/forgot-password') return 'forgot';
     return initialMode;
-  }); // 'login' | 'activation' | 'forgot' | 'reset_sent' | 'update_password'
+  }); // 'login' | 'forgot' | 'reset_sent' | 'update_password'
 
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -42,6 +43,25 @@ export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
   const [password, setPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
+
+  const [changing,setChanging]=useState(false);
+  const [firstLogin,setFirstLogin]=useState(false);
+
+  async function requestNim(id,pass,newPassword) {
+    const response=await fetch('/api/nim-login',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({nim:id,password:pass,newPassword})
+    });
+    if (response.status===429) throw Error('Terlalu banyak percobaan. Coba lagi dalam satu menit.');
+    if (response.status===401) throw Error('NIM atau password salah. Periksa kembali atau hubungi Komti.');
+    return response;
+  }
+
+  async function finishActivation(next) {
+    const response=await requestNim(normalizeNim(nim),password,next);
+    if (response.status===400) throw Error('Password ditolak. Pilih password lain yang lebih kuat.');
+    if (!response.ok || !(await response.json()).email) throw Error('Password belum bisa disimpan. Coba lagi.');
+  }
 
   // Sync mode with route changes
   useEffect(() => {
@@ -159,41 +179,39 @@ export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
         if (!staff) {
           const id=normalizeNim(nim);
           if (!id) throw Error('Periksa kembali format NIM.');
-          const localEmail=deviceLoginEmail(id,cleanPass);
+          if (cleanPass.toUpperCase()===id || cleanPass==='123456') {
+            if (firstLogin) throw Error('Masukkan password sementara unik dari admin.');
+            setPassword('');
+            setShowPassword(false);
+            setFirstLogin(true);
+            return;
+          }
+          const localEmail=temporaryPassword(cleanPass)?'':deviceLoginEmail(id,cleanPass);
           let result={email:localEmail};
           if (!localEmail) {
-            const response=await fetch('/api/nim-login',{
-              method:'POST',headers:{'Content-Type':'application/json'},
-              body:JSON.stringify({nim:id,password:cleanPass})
-            });
-            if (response.status===429) throw Error('Terlalu banyak percobaan. Coba lagi dalam satu menit.');
-            if (response.status===401) throw Error('NIM atau password salah. Periksa kembali atau hubungi Komti.');
+            const response=await requestNim(id,cleanPass);
             if (response.status>=500) {
               setQuotaLimited(response.headers.get('x-classy-diagnostic')==='directory-quota');
               setShowPassword(false);
-              if (cleanPass.toUpperCase()===id || cleanPass==='123456') {
-                setPassword('');
-                toast('Masukkan email terdaftar untuk membuat password pribadi.');
-                navigate('/forgot-password');
-              } else {
-                setNeedsEmail(true);
-                setStaff(true);
-              }
+              if (temporaryPassword(cleanPass)) throw Error('Aktivasi sedang terganggu. Coba lagi nanti.');
+              setNeedsEmail(true);
+              setStaff(true);
               return;
             }
             result=response.ok && response.headers.get('content-type')?.includes('application/json')
               ? await response.json() : {};
           }
-          if (result.activation) {
-            setPassword('');
+          if (result.changeRequired) {
+            setPassword(cleanPass);
             setShowPassword(false);
-            setMode('activation');
+            setChanging(true);
             return;
           }
           if (!result.email) throw Error('Login NIM gagal.');
           cleanEmail=result.email;
         }
 
+        if (staff && temporaryPassword(cleanPass)) throw Error('Gunakan NIM untuk mengaktifkan akun.');
         const nowEpoch = Date.now().toString();
         try {
           localStorage.setItem('classy_last_login_epoch', nowEpoch);
@@ -237,20 +255,18 @@ export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
     }
   };
 
-  if (mode==='login' || mode==='activation') return (
+  if (changing && mode==='login') return <ChangeTemporaryPasswordModal
+    nim={normalizeNim(nim)} savePassword={finishActivation}
+    onLogout={()=>{setChanging(false);setPassword('')}}
+    onSuccess={()=>{setChanging(false);setFirstLogin(false);setPassword('');setShowPassword(false)}}/>;
+
+  if (mode==='login') return (
     <main className="cl-login">
       <div className="cl-login-inner">
         <div className="cl-brand"><img src="/icon-192.png" alt=""/>Classy</div>
         <section className="cl-login-panel">
-          {mode==='activation' ? <>
-            <Mail size={36} className="mb-4"/>
-            <h1>Cek email kamu</h1>
-            <p>Jika NIM terdaftar, buka tautan di email akun Classy untuk membuat password pribadi. Cek juga folder spam.</p>
-            <p>Setelah itu, masuk dengan NIM dan password baru. Jika email belum sampai, konfirmasi NIM dan email ke Komti.</p>
-            <button className="cl-submit" onClick={()=>setMode('login')}>Kembali ke halaman masuk</button>
-          </> : <>
             <h1>{staff?'Masuk dengan email':'Masuk ke kelas'}</h1>
-            <p>{staff?(needsEmail?(quotaLimited?'Kuota baca kelas habis. Lengkapi email akunmu untuk masuk. Data kelas bisa tertunda.':'Pencarian NIM sedang terganggu. Lengkapi email akunmu untuk masuk.'):'Gunakan email yang terdaftar di Classy.'):'Pertama kali masuk? Isi kedua kolom dengan NIM untuk membuat password lewat email.'}</p>
+            <p>{staff?(needsEmail?(quotaLimited?'Kuota baca kelas habis. Lengkapi email akunmu untuk masuk. Data kelas bisa tertunda.':'Pencarian NIM sedang terganggu. Lengkapi email akunmu untuk masuk.'):'Gunakan email yang terdaftar di Classy.'):firstLogin?'Masukkan password sementara yang diberikan admin secara pribadi. Setelah masuk, kamu bisa langsung membuat password baru.':'Masuk dengan NIM dan password pribadi. Untuk akun baru, gunakan password sementara dari admin.'}</p>
             <form onSubmit={handleSubmit}>
               <fieldset disabled={loading}>
                 <label htmlFor="login-id">{staff?'Email':'NIM'}</label>
@@ -268,7 +284,7 @@ export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
                 <div className="cl-field">
                   <Lock size={18}/>
                   <input id="login-password" type={showPassword?'text':'password'} required
-                    autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Masukkan password"/>
+                    autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} placeholder={firstLogin && !staff?'Password sementara dari admin':'Masukkan password'}/>
                   <button type="button" className="py-3" aria-label={showPassword?'Sembunyikan password':'Tampilkan password'}
                     onClick={()=>setShowPassword(!showPassword)}>{showPassword?<EyeOff size={19}/>:<Eye size={19}/>}</button>
                 </div>
@@ -276,14 +292,13 @@ export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
                   <input type="checkbox" checked={saveShortcut} onChange={e=>setSaveShortcut(e.target.checked)}/>
                   <span>Ingat NIM {normalizeNim(nim)} di browser pribadi ini agar berikutnya cukup pakai NIM dan password.</span>
                 </label>}
-                <button className="cl-submit">{loading?'Memproses…':!staff && nim.trim() && password.trim().toUpperCase()===normalizeNim(nim)?'Kirim tautan aktivasi':'Masuk'}</button>
-                <button className="cl-alt" type="button" onClick={()=>{setNeedsEmail(false);setSaveShortcut(false);setStaff(!staff);setPassword('');setShowPassword(false)}}>
+                <button className="cl-submit">{loading?'Memproses…':!staff && nim.trim() && password.trim().toUpperCase()===normalizeNim(nim)?'Lanjutkan aktivasi':'Masuk'}</button>
+                <button className="cl-alt" type="button" onClick={()=>{setFirstLogin(false);setNeedsEmail(false);setSaveShortcut(false);setStaff(!staff);setPassword('');setShowPassword(false)}}>
                   {staff?'Masuk dengan NIM':'Masuk dengan email'}
                 </button>
               </fieldset>
             </form>
             <p className="cl-privacy">Kunjungan dan waktu aktif di kelas dicatat. Hanya Komti dan Wakomti yang bisa melihat laporan 30 hari terakhir.</p>
-          </>}
         </section>
       </div>
     </main>

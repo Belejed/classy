@@ -13,7 +13,7 @@ import {
 import toast from 'react-hot-toast';
 import { authService } from '../utils/db';
 
-export default function ChangeTemporaryPasswordModal({ user, onSuccess, onLogout }) {
+export default function ChangeTemporaryPasswordModal({ onSuccess, onLogout, nim, savePassword }) {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showNewPassword, setShowNewPassword] = useState(false);
@@ -21,8 +21,8 @@ export default function ChangeTemporaryPasswordModal({ user, onSuccess, onLogout
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  const isMinLength = newPassword.length >= 6;
-  const isDifferentFromDefault = newPassword !== '123456';
+  const isMinLength = newPassword.length >= 8;
+  const isDifferentFromDefault = newPassword.length>0 && newPassword.trim()===newPassword && !newPassword.startsWith('CL-') && newPassword.toUpperCase()!==nim;
   const isMatch = newPassword.length > 0 && newPassword === confirmPassword;
 
   const handleSubmit = async (e) => {
@@ -30,12 +30,12 @@ export default function ChangeTemporaryPasswordModal({ user, onSuccess, onLogout
     setErrorMsg('');
 
     if (!isMinLength) {
-      setErrorMsg('Password baru minimal 6 karakter.');
+      setErrorMsg('Password baru minimal 8 karakter.');
       return;
     }
 
     if (!isDifferentFromDefault) {
-      setErrorMsg('Password baru tidak boleh sama dengan password default (123456). Buat password baru yang aman.');
+      setErrorMsg('Gunakan password pribadi yang berbeda dari NIM dan password sementara. Hapus spasi di awal dan akhir.');
       return;
     }
 
@@ -48,7 +48,8 @@ export default function ChangeTemporaryPasswordModal({ user, onSuccess, onLogout
     const toastId = toast.loading('Menyimpan password baru Anda...');
 
     try {
-      await authService.updatePassword(newPassword);
+      if (savePassword) await savePassword(newPassword);
+      else await authService.updatePassword(newPassword);
 
       // Clear the temporary password flag
       try {
@@ -67,7 +68,7 @@ export default function ChangeTemporaryPasswordModal({ user, onSuccess, onLogout
         onSuccess();
       }
     } catch (err) {
-      console.error('Failed to change temporary password:', err);
+
       const msg = err.message || '';
       toast.error(msg || 'Gagal mengubah password. Silakan coba lagi.', { id: toastId });
       setErrorMsg(msg || 'Gagal memperbarui password. Silakan coba beberapa saat lagi.');
@@ -84,14 +85,14 @@ export default function ChangeTemporaryPasswordModal({ user, onSuccess, onLogout
       aria-labelledby="modal-title"
     >
       <div 
-        className="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-200/80 overflow-hidden text-slate-800 animate-in zoom-in-95 duration-200"
+        className="w-full max-w-md max-h-[92dvh] overflow-y-auto bg-white rounded-3xl shadow-2xl border border-slate-200/80 text-slate-800 animate-in zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Header Graphic */}
         <div className="bg-gradient-to-br from-amber-500 via-amber-600 to-orange-600 p-6 sm:p-7 text-white text-center relative overflow-hidden">
           <div className="absolute -right-8 -bottom-8 w-32 h-32 bg-white/10 rounded-full blur-xl pointer-events-none" />
           <div className="absolute -left-6 -top-6 w-24 h-24 bg-white/10 rounded-full blur-lg pointer-events-none" />
-          
+
           <div className="relative z-10 flex flex-col items-center">
             <div className="w-14 h-14 rounded-2xl bg-white/20 backdrop-blur-md border border-white/30 flex items-center justify-center mb-3.5 shadow-md">
               <ShieldAlert className="w-8 h-8 text-white drop-shadow-xs" />
@@ -104,7 +105,7 @@ export default function ChangeTemporaryPasswordModal({ user, onSuccess, onLogout
               Ganti Password Sementara
             </h2>
             <p className="text-xs sm:text-sm text-amber-100/90 font-medium max-w-xs mt-1.5 leading-relaxed">
-              Anda sedang menggunakan password default (<span className="font-mono font-bold text-white bg-black/20 px-1.5 py-0.5 rounded">123456</span>). Demi keamanan dan privasi tugas, silakan buat password baru Anda.
+              {nim?'NIM '+nim+' sudah diverifikasi. Buat password pribadi untuk masuk berikutnya.':'Buat password pribadi untuk melindungi akun dan tugasmu.'}
             </p>
           </div>
         </div>
@@ -130,7 +131,7 @@ export default function ChangeTemporaryPasswordModal({ user, onSuccess, onLogout
                 required
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="Minimal 6 karakter"
+                placeholder="Minimal 8 karakter"
                 className="w-full pl-10 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition-all placeholder:text-slate-400"
                 autoFocus
               />
@@ -175,11 +176,11 @@ export default function ChangeTemporaryPasswordModal({ user, onSuccess, onLogout
           <div className="bg-slate-50 border border-slate-100 rounded-xl p-3 space-y-1.5 text-[11px] font-medium text-slate-600">
             <div className={`flex items-center gap-2 ${isMinLength ? 'text-emerald-600 font-semibold' : 'text-slate-400'}`}>
               <CheckCircle2 size={13} className={isMinLength ? 'text-emerald-500' : 'text-slate-300'} />
-              <span>Minimal 6 karakter</span>
+              <span>Minimal 8 karakter</span>
             </div>
             <div className={`flex items-center gap-2 ${isDifferentFromDefault ? 'text-emerald-600 font-semibold' : 'text-amber-600 font-semibold'}`}>
               <CheckCircle2 size={13} className={isDifferentFromDefault ? 'text-emerald-500' : 'text-amber-400'} />
-              <span>Bukan password default ("123456")</span>
+              <span>Berbeda dari NIM dan password sementara</span>
             </div>
             <div className={`flex items-center gap-2 ${isMatch ? 'text-emerald-600 font-semibold' : 'text-slate-400'}`}>
               <CheckCircle2 size={13} className={isMatch ? 'text-emerald-500' : 'text-slate-300'} />
@@ -201,7 +202,7 @@ export default function ChangeTemporaryPasswordModal({ user, onSuccess, onLogout
                 </>
               ) : (
                 <>
-                  <span>Simpan & Lanjutkan ke Kelas</span>
+                  <span>{savePassword?'Simpan dan kembali ke login':'Simpan dan lanjutkan ke kelas'}</span>
                   <ArrowRight size={15} />
                 </>
               )}
@@ -210,11 +211,11 @@ export default function ChangeTemporaryPasswordModal({ user, onSuccess, onLogout
             {onLogout && (
               <button
                 type="button"
-                onClick={onLogout}
+                disabled={loading} onClick={onLogout}
                 className="w-full py-2 px-3 rounded-xl text-slate-500 hover:text-slate-700 hover:bg-slate-100 text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <LogOut size={13} />
-                <span>Keluar dari Akun (Logout)</span>
+                <span>{savePassword?'Kembali ke halaman masuk':'Keluar dari akun'}</span>
               </button>
             )}
           </div>

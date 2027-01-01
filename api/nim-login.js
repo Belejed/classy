@@ -1,6 +1,6 @@
 import {cert, getApps, initializeApp} from 'firebase-admin/app';
 import {getAuth} from 'firebase-admin/auth';
-import {indexNims, normalizeNim} from '../src/utils/nim.js';
+import {indexNims, normalizeNim, temporaryPassword} from '../src/utils/nim.js';
 import {defaultApiKey} from '../src/utils/firebasePublic.js';
 
 // Each warm instance shares a single directory read across concurrent logins.
@@ -110,8 +110,7 @@ async function firebase(action,body) {
     signal:AbortSignal.timeout(10000)
   });
   const result=await response.json();
-  if (response.status>=500 || response.status===403 ||
-      (!response.ok && action==='sendOobCode' && result.error?.message!=='EMAIL_NOT_FOUND'))
+  if (response.status>=500 || response.status===403)
     throw Error('Firebase unavailable');
   return response.ok ? result : null;
 }
@@ -142,17 +141,23 @@ export function createHandler(resolve,request) {
     const password=req.body?.password;
     if (!nim || typeof password!=='string' || !password || password.length>4096) return fail(400);
     const ip=req.headers['x-vercel-forwarded-for'] || req.socket?.remoteAddress;
-    const activate=password.toUpperCase()===nim || password==='123456';
-    if (limited('ip:'+ip,40) || limited((activate?'reset:':'login:')+nim,activate?2:8)) return fail(429);
+    if (limited('ip:'+ip,40) || limited('login:'+nim,8)) return fail(429);
+    if (password.toUpperCase()===nim || password==='123456') return fail(400);
     try {
       const account=await resolve(nim);
-      if (activate) {
-        if (account) await request('sendOobCode',{requestType:'PASSWORD_RESET',email:account.email});
-        return res.status(200).json({activation:true});
-      }
       if (!account) return fail(401);
       const proof=await request('signInWithPassword',{email:account.email,password,returnSecureToken:true});
       if (!proof?.idToken || proof.localId!==account.uid || proof.mfaPendingCredential) return fail(401);
+      if (temporaryPassword(password)) {
+        const next=req.body.newPassword;
+        if (next===undefined) return res.status(200).json({changeRequired:true});
+        if (typeof next!=='string' || next.length<8 || next.length>4096 ||
+            next.trim()!==next || next.toUpperCase()===nim || next.startsWith('CL-')) return fail(400);
+        const updated=await request('update',{idToken:proof.idToken,password:next,returnSecureToken:false});
+        if (updated?.localId!==account.uid) return fail(400);
+      } else if (req.body.newPassword!==undefined) {
+        return fail(400);
+      }
       // The client completes normal Firebase sign-in, retaining existing UID and provider.
       return res.status(200).json({email:account.email});
     } catch (error) {

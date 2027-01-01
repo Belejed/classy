@@ -14,28 +14,43 @@ test('NIM preserves leading zeros, ignores pending members and rejects conflicti
 });
 
 const account={uid:'a',email:'demo@example.org'};
-async function run(nim,password,request,resolve=async()=>account) {
+async function run(nim,password,request,resolve=async()=>account,newPassword) {
   const response={setHeader(){},status(code){this.code=code;return this},json(body){return [this.code,body]}};
-  return createHandler(resolve,request)({method:'POST',headers:{'content-type':'application/json'},body:{nim,password}},response);
+  return createHandler(resolve,request)({method:'POST',headers:{'content-type':'application/json'},body:{nim,password,newPassword}},response);
 }
 
-test('activation only requests a reset and never discloses account details',async()=>{
-  const calls=[];
-  const send=async (...args)=>calls.push(args);
-  const expected=[200,{activation:true}];
-  assert.deepEqual(await run('00123','00123',send),expected);
-  assert.deepEqual(await run('00124','00124',send,async()=>null),expected);
-  assert.deepEqual(calls,[['sendOobCode',{requestType:'PASSWORD_RESET',email:account.email}]]);
+const temporary='CL-'+'a'.repeat(22);
+
+test('public identifiers never sign in or send an automatic email',async()=>{
+  const unexpected=async()=>assert.fail('Unexpected request');
+  assert.deepEqual(await run('00123','00123',unexpected,unexpected),[400,{ok:false}]);
+  assert.deepEqual(await run('00124','123456',unexpected,unexpected),[400,{ok:false}]);
 });
+test('activation verifies the temporary password again and changes only the same account',async()=>{
+  const proof={localId:'a',idToken:'mock'};
+  const calls=[];
+  const request=async(action,body)=>{
+    calls.push([action,body]);
+    return action==='signInWithPassword'?proof:{localId:'a'};
+  };
+  assert.deepEqual(await run('00128',temporary,request),[200,{changeRequired:true}]);
+  assert.deepEqual(await run('00128',temporary,request,undefined,'personal-test'),[200,{email:account.email}]);
+  assert.deepEqual(calls.map(([name])=>name),['signInWithPassword','signInWithPassword','update']);
+  assert.deepEqual(calls[2][1],{idToken:'mock',password:'personal-test',returnSecureToken:false});
+  assert.deepEqual(await run('00129',temporary,async()=>null,undefined,'personal-test'),[401,{ok:false}]);
+  assert.deepEqual(await run('00130',temporary,request,undefined,'short'),[400,{ok:false}]);
+  assert.deepEqual(await run('00131','private',request,undefined,'personal-test'),[400,{ok:false}]);
+});
+
 test('only successful Firebase password verification for the same UID resolves login',async()=>{
   for (const result of [null,{localId:'a'},{localId:'b',idToken:'test'},{localId:'a',idToken:'test',mfaPendingCredential:'pending'}]) {
     assert.deepEqual(await run('00125','private',async()=>result),[401,{ok:false}]);
   }
   assert.deepEqual(await run('00125','private',async()=>({localId:'a',idToken:'test'})),[200,{email:account.email}]);
 });
-test('activation retries are limited',async()=>{
-  for(let i=0;i<2;i++) await run('00127','00127',async()=>({}));
-  assert.deepEqual(await run('00127','00127',async()=>({})),[429,{ok:false}]);
+test('temporary password attempts are limited',async()=>{
+  for(let i=0;i<8;i++) await run('00127',temporary,async()=>({}));
+  assert.deepEqual(await run('00127',temporary,async()=>({})),[429,{ok:false}]);
 });
 
 test('device fallback uses only unique matching email hints, ignoring UID entries',async()=>{

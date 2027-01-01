@@ -70,3 +70,9 @@ export function rememberDeviceLogin(nim,email,storage) {
     return true;
   } catch {return false;}
 }
+
+// The prefix only identifies the onboarding flow. Firebase verifies the full
+// random password against the account before allowing any change.
+export function temporaryPassword(value) {
+  return /^CL-[A-Za-z0-9_-]{22}$/.test(value);
+}
