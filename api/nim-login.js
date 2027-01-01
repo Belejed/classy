@@ -1,3 +1,4 @@
+import {hybridDirectory} from '../server/nimDirectory.js';
 import {cert, getApps, initializeApp} from 'firebase-admin/app';
 import {getAuth} from 'firebase-admin/auth';
 import {indexNims, normalizeNim, temporaryPassword} from '../src/utils/nim.js';
@@ -24,6 +25,7 @@ export function directoryCache(load,now=Date.now) {
   };
 }
 const cachedDirectory=directoryCache(loadDirectory);
+const lookupHybrid=hybridDirectory(cachedDirectory);
 
 function loginApp() {
   const existing=getApps().find(app=>app.name==='login');
@@ -57,11 +59,17 @@ async function loadDirectory(app) {
     throw Error('directory-credential');
   });
   const base='https://firestore.googleapis.com/v1/projects/'+app.options.projectId;
+  const sync=process.env.CLASSY_NIM_SOURCE==='hybrid';
+  const started=new Date().toISOString();
   const rooms=[];
   let pageToken;
   do {
     const url=new URL(base+'/databases/(default)/documents/workspaces');
     url.searchParams.set('mask.fieldPaths','members');
+    if (sync) {
+      for (const field of ['name','owner_id','activeSemester','semesterCount'])
+        url.searchParams.append('mask.fieldPaths',field);
+    }
     url.searchParams.set('pageSize','100');
     if (pageToken) url.searchParams.set('pageToken',pageToken);
     const response=await fetch(url,{
@@ -82,19 +90,36 @@ async function loadDirectory(app) {
         for (const key of ['studentId','nim','userId','uid','status']) {
           member[key]=fields[key]?.stringValue ?? fields[key]?.integerValue;
         }
+        if (sync) member.role=fields.role?.stringValue;
         members.push(member);
       }
-      rooms.push({members});
+      const room={members};
+      if (sync) {
+        room.id=doc.name.split('/').at(-1);
+        room.name=doc.fields?.name?.stringValue;
+        room.owner_id=doc.fields?.owner_id?.stringValue;
+        for (const field of ['semesterCount','activeSemester']) {
+          const value=doc.fields?.[field];
+          if (value) room[field]=Number(value.integerValue ?? value.stringValue ?? value.doubleValue);
+        }
+      }
+      rooms.push(room);
     }
     pageToken=page.nextPageToken;
   } while (pageToken);
-  return indexNims(rooms);
+  const index=indexNims(rooms);
+  if (sync) index.snapshot={at:started,rooms};
+  return index;
 }
 
 async function lookup(nim) {
   const app=loginApp();
-  const directory=await cachedDirectory(app);
-  const uid=directory.get(nim);
+  let uid;
+  if (process.env.CLASSY_NIM_SOURCE==='hybrid') {
+    uid=await lookupHybrid(app,nim);
+  } else {
+    uid=(await cachedDirectory(app)).get(nim);
+  }
   if (!uid) return null;
   const user=await getAuth(app).getUser(uid).catch(err=>{
     if (err.code==='auth/user-not-found') return null;

@@ -25,3 +25,20 @@ test('rejects non-Komti and pending members',()=>{
   for (const uid of ['b','unknown']) assert.throws(()=>changeSemester(workspace,{uid},initial,2));
   assert.throws(()=>changeSemester({members:[{role:'komti',status:'pending',userId:'a'}]},user,initial,2));
 });
+
+test('owner, normalized Komti and verified platform admin can activate term two',async()=>{
+  const {SUPERADMIN_EMAILS}=await import('../src/utils/adminEmails.js');
+  const room={owner_id:'owner',members:[{userId:'owner',role:'lecturer'},{userId:'co',role:' Coordinator '}]};
+  for(const actor of [{uid:'owner'},{uid:'co'},{uid:'admin',email:SUPERADMIN_EMAILS[0],emailVerified:true}]) {
+    assert.deepEqual(changeSemester(room,actor,initial,2),{semesterCount:2,activeSemester:2});
+  }
+  assert.throws(()=>changeSemester(room,{uid:'fake',email:SUPERADMIN_EMAILS[0],emailVerified:false,userRole:'superadmin'},initial,2));
+  assert.throws(()=>changeSemester(room,{},initial,2));
+});
+
+test('legacy numeric strings stay isolated in their own semester',()=>{
+  assert.deepEqual(semesterState({semesterCount:'2',activeSemester:'2'}),{count:2,active:2});
+  assert.equal(inSemester({semester:'2'},2),true);
+  assert.equal(inSemester({semester:'2'},1),false);
+  assert.throws(()=>semesterState({semesterCount:'2a'}));
+});

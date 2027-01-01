@@ -1,10 +1,10 @@
 import ClassySelect from './ClassySelect';
 import React,{useState} from 'react';
 import {GraduationCap,Plus,X} from 'lucide-react';
-import {canSetSemester} from '../utils/semesters';
+import {semesterManager} from '../utils/semesters';
 import ModalPortal from './ModalPortal';
 
-export default function SemesterBar({term,role}) {
+export default function SemesterBar({term,workspace,user}) {
   const [pending,setPending]=useState(null);
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState('');
@@ -19,12 +19,17 @@ export default function SemesterBar({term,role}) {
       await activate(pending,pending.target);
       setPending(null);
     } catch(err) {
-      setError(err.code?'Belum bisa menyimpan. Periksa koneksi dan izin kelas.':err.message);
+      const messages={
+        'permission-denied':'Firebase menolak perubahan. Periksa izin pengelola kelas.',
+        'resource-exhausted':'Kuota Firestore habis. Coba lagi setelah kuota pulih.',
+        unavailable:'Sambungkan kembali internet untuk mengaktifkan semester.'
+      };
+      setError(messages[err.code] || err.message || 'Gagal mengaktifkan semester.');
     } finally {setSaving(false);}
   }
   if(term.failed) return <div role="alert" className="p-4">Pengaturan semester gagal dimuat. <button className="underline" onClick={term.retry}>Coba lagi</button></div>;
   if(!number) return null;
-  const manage=canSetSemester(role);
+  const manage=semesterManager(workspace,user);
   return <div className="flex flex-wrap items-center gap-2 px-3.5 sm:px-8 pt-3 text-sm font-medium text-slate-800 dark:text-white">
     <label className="flex items-center gap-2 rounded-full bg-[#e2dbfa] semester-choice text-[#302842] px-3">
       <GraduationCap size={18}/>
@@ -35,8 +40,9 @@ export default function SemesterBar({term,role}) {
     {number!==active && <button className="underline p-2" onClick={()=>select(active)}>Kembali ke semester {active}</button>}
     {manage && <div className="flex flex-wrap gap-2 sm:ml-auto">
       {number!==active && <button className="rounded-full bg-[#cce9df] text-[#224838] px-4 py-2" onClick={()=>ask(number)}>Jadikan aktif</button>}
-      <button className="flex items-center gap-1 rounded-full bg-[#292534] text-white px-4 py-2.5" onClick={()=>ask(count+1)}><Plus size={16}/>Semester {count+1}</button>
+      <button className="flex items-center gap-1 rounded-full bg-[#292534] text-white px-4 py-2.5" onClick={()=>ask(count+1)}><Plus size={16}/>Buat Semester {count+1}</button>
     </div>}
+    {!manage && count===1 && <p className="text-xs text-slate-600">Semester 2 belum dibuat. Hubungi Komti untuk mengaktifkannya.</p>}
     {number!==active && <p className="basis-full text-xs text-slate-600 dark:text-slate-300">
       Kamu sedang melihat Semester {number}. Semester {active} tetap aktif untuk kelas.
     </p>}

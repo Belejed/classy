@@ -1,6 +1,12 @@
+import {SUPERADMIN_EMAILS} from './adminEmails.js';
+
+function semesterNumber(value) {
+  return typeof value==='string' && /^[1-9][0-9]*$/.test(value) ? Number(value) : value;
+}
+
 export function semesterState(workspace) {
-  const count=workspace.semesterCount ?? 1;
-  const active=workspace.activeSemester ?? 1;
+  const count=semesterNumber(workspace.semesterCount ?? 1);
+  const active=semesterNumber(workspace.activeSemester ?? 1);
   if (!Number.isSafeInteger(count) || !Number.isSafeInteger(active) || active<1 || active>count) {
     throw Error('Pengaturan semester tidak valid.');
   }
@@ -8,15 +14,24 @@ export function semesterState(workspace) {
 }
 
 export function canSetSemester(role) {
-  return ['komti','coordinator'].includes(role);
+  return ['komti','coordinator'].includes(String(role || '').trim().toLowerCase());
+}
+
+export function semesterManager(workspace,user) {
+  if (!workspace || !user?.uid) return false;
+  if ((workspace.owner_id ?? workspace.ownerId)===user.uid) return true;
+  const email=user.emailVerified && user.email?.trim().toLowerCase();
+  if (email && SUPERADMIN_EMAILS.some(value=>value.toLowerCase()===email)) return true;
+  const members=Array.isArray(workspace.members) ? workspace.members : [];
+  const byUid=members.find(m=>m && (m.userId || m.uid || m.id)===user.uid);
+  const member=byUid || (email && members.find(m=>m && !m.userId && !m.uid &&
+    (m.email || m.userEmail)?.trim().toLowerCase()===email));
+  return Boolean(member && (!member.status || member.status==='approved') && canSetSemester(member.role));
 }
 
 export function changeSemester(workspace, user, expected, target) {
-  const member=workspace.members?.find(m=>m && ((m.userId || m.uid || m.id)===user?.uid ||
-    (user?.emailVerified && user.email && !m.userId && !m.uid && (m.email || m.userEmail)?.toLowerCase()===user.email.toLowerCase())));
-  if (!user?.uid || (member?.status && member.status!=='approved') ||
-      !canSetSemester(member?.role || (workspace.owner_id===user.uid?'komti':''))) {
-    throw Error('Hanya Komti yang bisa mengatur semester.');
+  if (!semesterManager(workspace,user)) {
+    throw Error('Hanya Komti, pemilik kelas, atau superadmin terverifikasi yang bisa mengatur semester.');
   }
   const {count,active}=semesterState(workspace);
   if (count!==expected.count || active!==expected.active) throw Error('Semester sudah berubah. Periksa kembali pilihanmu.');
@@ -25,5 +40,5 @@ export function changeSemester(workspace, user, expected, target) {
 }
 
 export function inSemester(record,number) {
-  return (record.semester ?? 1)===number;
+  return semesterNumber(record.semester ?? 1)===number;
 }

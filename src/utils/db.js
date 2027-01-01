@@ -14,6 +14,7 @@ import {
   query,
   where,
   orderBy,
+  limit as firestoreLimit,
   onSnapshot
 } from 'firebase/firestore';
 import {
@@ -173,10 +174,18 @@ class FirestoreQueryBuilder {
         const constraints = [where('workspace_id', '==', wsFilter.value)];
         // Legacy documents have no semester field, so semester 1 also needs local filtering.
         const term = this.filters.find(f=>f.field==='semester' && f.op==='eq');
-        if (term?.value>1) constraints.push(where('semester','==',term.value));
+        if (term?.value>1) constraints.push(where('semester','in',[term.value,String(term.value)]));
         const category = this.filters.find(f => f.field === 'category' && f.op === 'eq');
         if (this.tableName === 'notes' && category?.value) {
           constraints.push(where('category', '==', category.value));
+        }
+        // Push the activity feed limit down to Firestore before downloading logs.
+        // Keep the existing local filtering path for older deployments without the index.
+        if (this.tableName==='notes' && category?.value==='activity_log' &&
+            this.filters.length===2 && this.sorts.length===1 &&
+            this.sorts[0].field==='updated_at' && !this.sorts[0].ascending &&
+            this.limitCount===150 && this.rangeFrom===null && !this.countExact && !this.isHead) {
+          constraints.push(orderBy('updated_at','desc'),firestoreLimit(150));
         }
         q = query(collection(db, this.tableName), ...constraints);
       } else {
@@ -190,7 +199,10 @@ class FirestoreQueryBuilder {
         console.warn(`[FirestoreQueryBuilder] Initial query on ${this.tableName} failed, retrying...`, err1);
         if (err1.code === 'failed-precondition' && wsFilter) {
           // Older deployments may lack the category index. Local filters still apply.
-          q = query(collection(db, this.tableName), where('workspace_id', '==', wsFilter.value));
+          const fallback=[where('workspace_id','==',wsFilter.value)];
+          if (this.tableName==='notes' && this.filters.some(f=>f.field==='category' && f.value==='activity_log' && f.op==='eq'))
+            fallback.push(where('category','==','activity_log'));
+          q = query(collection(db, this.tableName), ...fallback);
         } else {
           await new Promise(r => setTimeout(r, 400));
         }
@@ -448,6 +460,7 @@ const formatUser = (user, extra = {}) => {
   return {
     uid: user.uid,
     id: user.uid,
+    emailVerified: user.emailVerified===true,
     email: user.email,
     displayName,
     phoneNumber,

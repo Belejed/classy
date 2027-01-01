@@ -322,7 +322,7 @@ export default function ClassWorkspace({
           onOpenProfile={onOpenProfile}
         />
 
-        {currentClass.id===classId && <SemesterBar key={classId} term={term} role={currentClass.userRole}/>}
+        {currentClass.id===classId && <SemesterBar key={classId} term={term} workspace={currentClass} user={user}/>}
 
         {/* Continuous Scrolling Banner for UTS Week */}
         {isUtsActive && (
