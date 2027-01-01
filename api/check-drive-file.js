@@ -1,20 +1,11 @@
+import {drivePrivateKey} from '../src/utils/driveCredentials.js';
 import { google } from 'googleapis';
 
 const CLIENT_EMAIL = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL || 'classy@total-chess-481123-k8.iam.gserviceaccount.com';
 
-const getPrivateKey = () => {
-  let key = process.env.GOOGLE_PRIVATE_KEY || '';
-  if (key.includes('\\n')) {
-    key = key.replace(/\\n/g, '\n');
-  }
-  return key;
-};
 
 const getDriveClient = () => {
-  const privateKey = getPrivateKey();
-  if (!privateKey) {
-    throw new Error('GOOGLE_PRIVATE_KEY environment variable is not configured');
-  }
+  const privateKey = drivePrivateKey(process.env.GOOGLE_PRIVATE_KEY);
   const auth = new google.auth.GoogleAuth({
     credentials: {
       client_email: CLIENT_EMAIL,
@@ -131,12 +122,8 @@ export default async function handler(req, res) {
           name: fileRes.data.name
         };
       } catch (err) {
-        // If 404 or not found, it's missing
-        results[fileId] = {
-          exists: false,
-          trashed: true,
-          error: err.message || 'File not found'
-        };
+        if (err.code !== 404 && err.response?.status !== 404) throw err;
+        results[fileId] = {exists:false, trashed:true};
       }
     });
 
@@ -148,6 +135,6 @@ export default async function handler(req, res) {
     });
   } catch (error) {
     console.error('Error crosschecking Google Drive files:', error);
-    return res.status(500).json({ error: error.message });
+    return res.status(503).json({ error: 'Status Google Drive belum bisa diperiksa.' });
   }
 }

@@ -1,24 +1,15 @@
+import {drivePrivateKey} from '../src/utils/driveCredentials.js';
 import { google } from 'googleapis';
 
 const CLIENT_EMAIL = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL || 'classy@total-chess-481123-k8.iam.gserviceaccount.com';
 
-const getPrivateKey = () => {
-  let key = process.env.GOOGLE_PRIVATE_KEY || '';
-  if (key.includes('\\n')) {
-    key = key.replace(/\\n/g, '\n');
-  }
-  return key;
-};
 
 const ROOT_FOLDER_ID = (process.env.GOOGLE_DRIVE_FOLDER_ID && process.env.GOOGLE_DRIVE_FOLDER_ID !== '1ILurBWuTaUbPAMRZUGgJXu8nsZl8d0Lv')
   ? process.env.GOOGLE_DRIVE_FOLDER_ID
   : '1BK-P0mPQF9MSy0wsQ-tqNgVCXHXuCwmf';
 
 const getDriveClient = () => {
-  const privateKey = getPrivateKey();
-  if (!privateKey) {
-    throw new Error('GOOGLE_PRIVATE_KEY environment variable is not configured');
-  }
+  const privateKey = drivePrivateKey(process.env.GOOGLE_PRIVATE_KEY);
   const auth = new google.auth.GoogleAuth({
     credentials: {
       client_email: CLIENT_EMAIL,
