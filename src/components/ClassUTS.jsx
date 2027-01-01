@@ -119,7 +119,7 @@ export default function ClassUTS({
           <div className="space-y-2 max-w-xl">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 backdrop-blur-md border border-white/20 text-xs font-black uppercase tracking-wider text-yellow-200">
               <Flame size={14} className="text-yellow-300 animate-bounce" />
-              <span>Musim Ujian • {currentClass?.name}</span>
+              <span>Persiapan UTS • {currentClass?.name}</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
               {uts.title || 'Persiapan ujian semester ' + (currentClass?.semester || 1)}

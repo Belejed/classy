@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {semesterState,changeSemester,inSemester} from '../src/utils/semesters.js';
+import {semesterState,changeSemester,inSemester,semesterUts} from '../src/utils/semesters.js';
 const workspace={members:[{userId:'a',role:'komti'},{userId:'b',role:'vice_komti'}]};
 const initial={count:1,active:1};
 const user={uid:'a'};
@@ -41,4 +41,12 @@ test('legacy numeric strings stay isolated in their own semester',()=>{
   assert.equal(inSemester({semester:'2'},2),true);
   assert.equal(inSemester({semester:'2'},1),false);
   assert.throws(()=>semesterState({semesterCount:'2a'}));
+});
+
+test('UTS visibility follows the viewed semester and never inherits another semester’s settings',()=>{
+  const room={uts:{enabled:true},semesterExams:{2:{enabled:false}}};
+  assert.equal(semesterUts(room,1).enabled,true);
+  assert.equal(semesterUts(room,2).enabled,false);
+  assert.equal(semesterUts(room,3).enabled,false);
+  assert.equal(semesterUts(room,undefined).enabled,false);
 });

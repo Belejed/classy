@@ -1,5 +1,6 @@
 import {useSemester} from './utils/useSemester';
 import {classFiles} from './utils/classFiles';
+import {semesterUts} from './utils/semesters';
 import {classResource} from './utils/classResource';
 import React, { useState, useEffect, useRef, useMemo, lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useNavigate, useParams, useLocation } from 'react-router-dom';
@@ -325,7 +326,7 @@ export default function App() {
   const contentRequest = useRef(0);
   const [loadedClass,setLoadedClass] = useState(null);
   const [refreshExtra,setRefreshExtra] = useState(0);
-  const resource = classResource(location.pathname);
+  const resource = classResource(location.pathname,semesterUts(currentClass,semester).enabled);
   const extra = resource==='logs' && !canDeleteAnything(currentClass?.userRole,Boolean(user?.uid && user.uid===currentClass?.ownerId)) ? null : resource;
   const [logError,setLogError]=useState(false);
   const reloadLogs=async()=>{

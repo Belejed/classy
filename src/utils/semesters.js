@@ -42,3 +42,8 @@ export function changeSemester(workspace, user, expected, target) {
 export function inSemester(record,number) {
   return semesterNumber(record.semester ?? 1)===number;
 }
+
+export function semesterUts(workspace,number) {
+  const settings = number===1 ? workspace?.uts : workspace?.semesterExams?.[number];
+  return settings || {enabled:false};
+}

@@ -1,3 +1,4 @@
+import {semesterUts} from './utils/semesters';
 import SemesterBar from './components/SemesterBar';
 import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
@@ -74,7 +75,7 @@ export default function ClassWorkspace({
 }) {
   const currentClass=React.useMemo(()=>baseClass && ({
     ...baseClass, semester:term.number,
-    uts:term.number===1 ? baseClass.uts : baseClass.semesterExams?.[term.number] || {enabled:false}
+    uts:semesterUts(baseClass,term.number)
   }),[baseClass,term.number]);
 
   const { classId, tab } = useParams();
@@ -103,7 +104,8 @@ export default function ClassWorkspace({
   const validTabs = ['dashboard', 'schedule', 'tasks', 'files', 'announcements', 'forum', 'structure', 'contacts', 'members', 'logs', 'submissions', 'member-tasks', 'uts'];
   if (canViewAnalytics(currentClass?.userRole)) validTabs.push('analytics');
   const owner=Boolean(user?.uid && currentClass?.ownerId===user.uid);
-  const activeTab = validTabs.includes(tab) ? tab : 'dashboard';
+  const isUtsActive = Boolean(currentClass?.uts?.enabled);
+  const activeTab = validTabs.includes(tab) && (tab!=='uts' || isUtsActive) ? tab : 'dashboard';
 
   const [toolsClass,setToolsClass]=useState(null);
   useEffect(()=>{
@@ -227,8 +229,6 @@ export default function ClassWorkspace({
       />
     );
   }
-
-  const isUtsActive = Boolean(currentClass?.uts?.enabled);
 
   return (
     <FocusProvider key={user.uid} uid={user.uid}>
@@ -387,7 +387,7 @@ export default function ClassWorkspace({
                   />
                 )}
 
-            {activeTab === 'uts' && (
+            {activeTab === 'uts' && isUtsActive && (
               <ClassUTS key={JSON.stringify([classId,user.uid,term.number])} files={files}
                 currentClass={currentClass}
                 currentUser={user}
