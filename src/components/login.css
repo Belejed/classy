@@ -26,3 +26,5 @@
   .cl-login-panel{padding:24px 20px;border-radius:26px}
   .cl-login h1{font-size:28px}
 }
+.cl-login .cl-remember{gap:10px;align-items:flex-start;font-size:13px;line-height:1.5;font-weight:500;overflow-wrap:anywhere;cursor:pointer}
+.cl-remember input{flex:none;width:18px;height:18px;margin-top:2px;accent-color:var(--cl-focus)}

@@ -40,3 +40,33 @@ export function rememberedEmail(nim,storage) {
   } catch {return '';}
   return email;
 }
+
+// A device-only sign-in shortcut never becomes a class membership or a reset target.
+const shortcutKey='classy_nim_shortcuts_v1';
+function shortcuts(storage) {
+  const rows=JSON.parse(storage.getItem(shortcutKey) || '[]');
+  return Array.isArray(rows) ? rows.filter(row=>Array.isArray(row) && row.length===2 &&
+    normalizeNim(row[0]) && typeof row[1]==='string' && /^[^@\s]+@[^@\s]+$/.test(row[1])) : [];
+}
+
+export function deviceLoginEmail(nim,password,storage) {
+  const id=normalizeNim(nim);
+  if (!id || password.toUpperCase()===id || password==='123456') return '';
+  try {
+    storage ??=window.localStorage;
+    const saved=shortcuts(storage).find(([key])=>key===id);
+    return saved?.[1] || rememberedEmail(id,storage);
+  } catch {return '';}
+}
+
+export function rememberDeviceLogin(nim,email,storage) {
+  const id=normalizeNim(nim);
+  const address=String(email || '').trim().toLowerCase();
+  if (!id || !/^[^@\s]+@[^@\s]+$/.test(address)) return false;
+  try {
+    storage ??=window.localStorage;
+    const rows=shortcuts(storage).filter(([key,value])=>key!==id && value!==address);
+    storage.setItem(shortcutKey,JSON.stringify([[id,address],...rows.slice(0,9)]));
+    return true;
+  } catch {return false;}
+}

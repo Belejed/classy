@@ -95,3 +95,20 @@ test('concurrent logins share one directory read and back off for a minute on qu
   now++;
   assert.equal((await cached()).get('0012'),'3');
 });
+
+test('local shortcuts are separate from class records and never handle activation',async()=>{
+  const {rememberDeviceLogin,deviceLoginEmail}=await import('../src/utils/nim.js');
+  const rows=new Map([['classy_user_nim_old@example.org','0098']]);
+  const storage={get length(){return rows.size},key:i=>[...rows.keys()][i],
+    getItem:key=>rows.get(key),setItem:(key,value)=>rows.set(key,value)};
+  assert.equal(deviceLoginEmail('0098','personal',storage),'old@example.org');
+  assert.equal(rememberDeviceLogin(' 007.a ','Demo@Example.org',storage),true);
+  assert.equal(deviceLoginEmail('007.A','personal',storage),'demo@example.org');
+  assert.equal(deviceLoginEmail('007.A','007.a',storage),'');
+  assert.equal(deviceLoginEmail('007.A','123456',storage),'');
+  assert.equal(rememberDeviceLogin('0099','demo@example.org',storage),true);
+  assert.equal(deviceLoginEmail('007.A','personal',storage),'');
+  assert.equal(deviceLoginEmail('0099','personal',storage),'demo@example.org');
+  assert.equal(rows.size,2);
+  assert.equal(rememberDeviceLogin('0099','demo@example.org',{getItem(){throw Error()}}),false);
+});

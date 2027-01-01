@@ -1,5 +1,5 @@
 import './login.css';
-import {normalizeNim,rememberedEmail} from '../utils/nim';
+import {normalizeNim,deviceLoginEmail,rememberDeviceLogin} from '../utils/nim';
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { authService, getFriendlyAuthErrorMessage } from '../utils/db';
@@ -37,6 +37,7 @@ export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
   const [nim, setNim] = useState('');
   const [staff,setStaff] = useState(false);
   const [needsEmail,setNeedsEmail] = useState(false);
+  const [saveShortcut,setSaveShortcut] = useState(false);
   const [quotaLimited,setQuotaLimited] = useState(false);
   const [password, setPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -158,27 +159,30 @@ export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
         if (!staff) {
           const id=normalizeNim(nim);
           if (!id) throw Error('Periksa kembali format NIM.');
-          const response=await fetch('/api/nim-login',{
-            method:'POST',headers:{'Content-Type':'application/json'},
-            body:JSON.stringify({nim:id,password:cleanPass})
-          });
-          if (response.status===429) throw Error('Terlalu banyak percobaan. Coba lagi dalam satu menit.');
-          if (response.status===401) throw Error('NIM atau password salah. Periksa kembali atau hubungi Komti.');
-          const unavailable=response.status>=500;
-          const result=unavailable ? {email:rememberedEmail(id)} :
-            response.ok && response.headers.get('content-type')?.includes('application/json') ? await response.json() : {};
-          if (unavailable && (!result.email || cleanPass.toUpperCase()===id || cleanPass==='123456')) {
-            setPassword('');
-            setShowPassword(false);
-            setQuotaLimited(response.headers.get('x-classy-diagnostic')==='directory-quota');
-            if (cleanPass.toUpperCase()===id || cleanPass==='123456') {
-              toast('Masukkan email terdaftar untuk membuat password pribadi.');
-              navigate('/forgot-password');
-            } else {
-              setNeedsEmail(true);
-              setStaff(true);
+          const localEmail=deviceLoginEmail(id,cleanPass);
+          let result={email:localEmail};
+          if (!localEmail) {
+            const response=await fetch('/api/nim-login',{
+              method:'POST',headers:{'Content-Type':'application/json'},
+              body:JSON.stringify({nim:id,password:cleanPass})
+            });
+            if (response.status===429) throw Error('Terlalu banyak percobaan. Coba lagi dalam satu menit.');
+            if (response.status===401) throw Error('NIM atau password salah. Periksa kembali atau hubungi Komti.');
+            if (response.status>=500) {
+              setQuotaLimited(response.headers.get('x-classy-diagnostic')==='directory-quota');
+              setShowPassword(false);
+              if (cleanPass.toUpperCase()===id || cleanPass==='123456') {
+                setPassword('');
+                toast('Masukkan email terdaftar untuk membuat password pribadi.');
+                navigate('/forgot-password');
+              } else {
+                setNeedsEmail(true);
+                setStaff(true);
+              }
+              return;
             }
-            return;
+            result=response.ok && response.headers.get('content-type')?.includes('application/json')
+              ? await response.json() : {};
           }
           if (result.activation) {
             setPassword('');
@@ -219,6 +223,10 @@ export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
           throw loginErr;
         }
 
+        if (staff && needsEmail && saveShortcut && user?.email && user.email.toLowerCase()===cleanEmail) {
+          if (!rememberDeviceLogin(nim,user.email))
+            toast('NIM gagal disimpan. Periksa izin penyimpanan browser.');
+        }
         toast.success(`Selamat datang kembali!`);
         if (onAuthSuccess) onAuthSuccess(user);
       }
@@ -242,7 +250,7 @@ export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
             <button className="cl-submit" onClick={()=>setMode('login')}>Kembali ke halaman masuk</button>
           </> : <>
             <h1>{staff?'Masuk dengan email':'Masuk ke kelas'}</h1>
-            <p>{staff?(needsEmail?(quotaLimited?'Kuota baca kelas sedang terbatas. Masuk dengan email dan password Classy. Data kelas mungkin belum bisa dimuat.':'Pencarian NIM sedang tidak tersedia. Gunakan email dan password Classy.'):'Gunakan email yang terdaftar di Classy.'):'Pertama kali masuk? Isi kedua kolom dengan NIM untuk membuat password lewat email.'}</p>
+            <p>{staff?(needsEmail?(quotaLimited?'Kuota baca kelas habis. Lengkapi email akunmu untuk masuk. Data kelas bisa tertunda.':'Pencarian NIM sedang terganggu. Lengkapi email akunmu untuk masuk.'):'Gunakan email yang terdaftar di Classy.'):'Pertama kali masuk? Isi kedua kolom dengan NIM untuk membuat password lewat email.'}</p>
             <form onSubmit={handleSubmit}>
               <fieldset disabled={loading}>
                 <label htmlFor="login-id">{staff?'Email':'NIM'}</label>
@@ -264,8 +272,12 @@ export default function Auth({ onAuthSuccess, initialMode = 'login' }) {
                   <button type="button" className="py-3" aria-label={showPassword?'Sembunyikan password':'Tampilkan password'}
                     onClick={()=>setShowPassword(!showPassword)}>{showPassword?<EyeOff size={19}/>:<Eye size={19}/>}</button>
                 </div>
+                {staff && needsEmail && <label className="cl-remember">
+                  <input type="checkbox" checked={saveShortcut} onChange={e=>setSaveShortcut(e.target.checked)}/>
+                  <span>Ingat NIM {normalizeNim(nim)} di browser pribadi ini agar berikutnya cukup pakai NIM dan password.</span>
+                </label>}
                 <button className="cl-submit">{loading?'Memproses…':!staff && nim.trim() && password.trim().toUpperCase()===normalizeNim(nim)?'Kirim tautan aktivasi':'Masuk'}</button>
-                <button className="cl-alt" type="button" onClick={()=>{setNeedsEmail(false);setStaff(!staff);setPassword('');setShowPassword(false)}}>
+                <button className="cl-alt" type="button" onClick={()=>{setNeedsEmail(false);setSaveShortcut(false);setStaff(!staff);setPassword('');setShowPassword(false)}}>
                   {staff?'Masuk dengan NIM':'Masuk dengan email'}
                 </button>
               </fieldset>
