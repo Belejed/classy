@@ -3,17 +3,22 @@ import {getAuth} from 'firebase-admin/auth';
 import {getFirestore} from 'firebase-admin/firestore';
 import {normalizeRole} from '../src/utils/permissions.js';
 
-export function classDatabase() {
+export function serverFirebaseApp(name, raw) {
   const projectId = process.env.VITE_FIREBASE_PROJECT_ID || 'noted-7deda';
-  let app = getApps().find(a => a.name === 'class-access');
+  let app = getApps().find(a => a.name === name);
   if (!app) {
-    const raw = process.env.CLASSY_LOGIN_CREDENTIALS || process.env.CLASSY_ANALYTICS_CREDENTIALS;
     let credentials = JSON.parse(raw);
     if (typeof credentials === 'string') credentials = JSON.parse(credentials);
     if (credentials.project_id !== projectId) throw Error('Invalid project');
     credentials.private_key = credentials.private_key.replace(/\\n/g, '\n');
-    app = initializeApp({projectId, credential:cert(credentials)}, 'class-access');
+    app = initializeApp({projectId, credential:cert(credentials)}, name);
   }
+  return app;
+}
+
+export function classDatabase() {
+  const raw = process.env.CLASSY_LOGIN_CREDENTIALS || process.env.CLASSY_ANALYTICS_CREDENTIALS;
+  const app = serverFirebaseApp('class-access', raw);
   return {auth:getAuth(app), db:getFirestore(app)};
 }
 

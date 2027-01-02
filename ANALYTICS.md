@@ -1,12 +1,18 @@
 # Analitik kelas
 
-## Konfigurasi sebelum aktivasi
+## Penyimpanan
 
-1. Verifikasi aturan database utama untuk workspaces. Pengguna biasa tidak boleh dapat mengubah peran atau status persetujuan sendiri. API memeriksa anggota berdasarkan UID Firebase pada setiap permintaan. Jangan aktifkan jika data keanggotaan belum dapat dipercaya.
-2. Buat database Firestore Native terpisah bernama `classy-analytics` di proyek Firebase yang sama. Terapkan `analytics.rules` hanya di database baru tersebut. Jangan mengganti aturan database utama. Aktifkan TTL untuk `expiresAt` pada grup koleksi `usage`. Penghapusan oleh TTL dapat tertunda.
-3. Atur `CLASSY_ANALYTICS_CREDENTIALS` sebagai secret server berisi JSON service account Firebase. Batasi izinnya untuk membaca pengguna Auth dan keanggotaan database utama serta membaca dan menulis database analitik. Jangan gunakan prefiks VITE atau menyimpan kunci ke Git. Tanpa konfigurasi ini API mengembalikan 503.
-4. Uji dahulu di staging dengan akun Komti, Wakomti, mahasiswa, dan kelas berbeda. Pastikan pembacaan langsung database analitik ditolak dan perubahan peran berlaku saat laporan dimuat ulang.
+Server memilih satu sumber data untuk membaca laporan dan mencatat aktivitas.
+
+- Jika `CLASSY_ANALYTICS_CREDENTIALS` tersedia, server menggunakan database Firestore `classy-analytics` di proyek yang sama dan jalur lama `classes/{classId}/usage`. Terapkan `analytics.rules` di database ini.
+- Jika kredensial khusus kosong, server memakai `CLASSY_LOGIN_CREDENTIALS` dan koleksi privat `classAnalytics/{classId}/usage` di Firestore utama. Aturan `firestore.rules` menutup akses langsung dari browser. Jalur ini memakai kuota baca dan tulis Firestore utama.
+
+Simpan kredensial JSON hanya di server. Akun layanan perlu izin verifikasi Auth, baca keanggotaan kelas, serta baca dan tulis aktivitas. Pertahankan konfigurasi penyimpanan saat memperbarui aplikasi agar riwayat tetap terbaca. Perubahan konfigurasi tidak memindahkan dokumen lama.
+
+Setiap dokumen harian memiliki kolom `expiresAt`. Aktifkan kebijakan TTL pada kolom ini di grup koleksi `usage` pada database yang dipilih untuk menghapus data kedaluwarsa secara otomatis. Laporan menampilkan maksimal 30 hari WIB.
 
 ## Pemakaian
 
-Berbagi aktivitas wajib untuk masuk ke ruang kelas di aplikasi. Pencatatan berjalan saat membuka kelas tanpa popup. Informasi tersedia di halaman masuk dan profil. Laporan di Kelola Kelas → Analitik Kelas menampilkan maksimal 30 hari kalender WIB. Laporan tidak memuat anggota yang sudah keluar. Durasi berdasarkan tab yang fokus dan interaksi terakhir. Pengukuran bersifat perkiraan, tidak cocok sebagai bukti kehadiran. Aktivitas sebelum fitur aktif tidak tersedia.
+Pencatatan dimulai ketika anggota membuka kelas. Durasi dihitung saat tab fokus dan pengguna masih aktif dalam satu menit terakhir. Informasi pencatatan tersedia di halaman masuk. Riwayat sebelum pencatatan aktif tidak tersedia.
+
+Hanya Komti dan Wakomti yang disetujui dalam kelas yang dapat membuka **Kelola Kelas → Analitik Kelas**. Server memeriksa identitas Firebase, status kelas, dan peran setiap kali laporan diminta. Anggota yang keluar tidak muncul dalam laporan. Waktu aktif merupakan perkiraan dan tidak cocok untuk bukti kehadiran.

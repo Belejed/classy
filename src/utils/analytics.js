@@ -8,12 +8,17 @@ export const screens = {
   submissions:'Rapikan Tugas','member-tasks':'Progres Anggota',logs:'Aktivitas',analytics:'Analitik'
 };
 
+function memberId(member) {
+  return member?.userId || member?.uid || member?.id;
+}
+
 export function approved(members, uid) {
-  return members.find(m => m?.userId === uid && (m.status === 'approved' || !m.status));
+  if (!uid || !Array.isArray(members)) return;
+  return members.find(m => memberId(m) === uid && (m.status === 'approved' || !m.status));
 }
 
 export function mayReadReport(member,identity) {
-  return Boolean(member && identity?.uid && member.userId===identity.uid &&
+  return Boolean(member && identity?.uid && memberId(member)===identity.uid &&
     (!member.status || member.status==='approved') && canViewAnalytics(member.role) &&
     !identity.superadmin && identity.role!=='superadmin' &&
     !SUPERADMIN_EMAILS.includes(identity.email?.trim().toLowerCase()));
@@ -46,18 +51,17 @@ export function summarize(entries, members, days=7, now=Date.now()) {
     const member = approved(members,entry.uid);
     if (!member) continue;
     const date = dates.get(entry.day);
-    if (date) {
-      date.seconds += entry.seconds;
-      for (const [hour,values] of Object.entries(entry.hours || {})) {
-        const bucket = date.hours[hour] ??= {count:0,seconds:0,features:{}};
-        bucket.count++;
-        for (const [key,value] of Object.entries(values)) {
-          bucket.seconds+=value;
-          bucket.features[key]=(bucket.features[key] || 0)+value;
-        }
+    if (!date) continue;
+    date.seconds += entry.seconds;
+    for (const [hour,values] of Object.entries(entry.hours || {})) {
+      const bucket = date.hours[hour] ??= {count:0,seconds:0,features:{}};
+      bucket.count++;
+      for (const [key,value] of Object.entries(values)) {
+        bucket.seconds+=value;
+        bucket.features[key]=(bucket.features[key] || 0)+value;
       }
     }
-    const row = users.get(entry.uid) || {name:member.name || 'Anggota',seconds:0,visits:0,last:0};
+    const row = users.get(entry.uid) || {name:member.name || member.userName || 'Anggota',seconds:0,visits:0,last:0};
     row.seconds += entry.seconds;
     row.visits += entry.visits;
     row.last = Math.max(row.last,entry.last);

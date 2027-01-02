@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {approved,mayReadReport,dailyUsage,summarize} from '../src/utils/analytics.js';
-import handler from '../api/analytics.js';
+import handler, {handleAnalytics} from '../api/analytics.js';
 
 test('only class leaders and deputies can read reports',()=>{
   const identity={uid:'a'};
@@ -27,7 +27,8 @@ test('daily activity limits overlaps and excludes removed members',()=>{
   assert.equal(second.visits,1);
   assert.equal(dailyUsage(second,'files',60,1905000).visits,2);
   assert.equal(dailyUsage(null,'invalid',20,100000),null);
-  const report=summarize([{...second,uid:'a'},{...second,uid:'b'}],[{userId:'a',name:'Arya'}]);
+  const entry={...second,day:'1970-01-01'};
+  const report=summarize([{...entry,uid:'a'},{...entry,uid:'b'}],[{userId:'a',name:'Arya'}],1,entry.last);
   assert.deepEqual(report.features,{tasks:30,files:5});
   assert.equal(report.users.length,1);
 });
@@ -44,4 +45,87 @@ test('WIB hourly buckets, empty dates and historic totals',()=>{
   assert.deepEqual(result.daily[1].hours,{});
   assert.deepEqual(result.daily[2].hours[0],{count:2,seconds:55,features:{tasks:40,files:15}});
   assert.equal(result.users[0].seconds,55);
+});
+
+
+function analyticsFixture(dedicated) {
+  const records=new Map();
+  const members=[
+    {userId:'a',name:'Komti',role:'komti'},
+    {uid:'b',name:'Wakil',role:'vice_komti',status:'approved'},
+    {id:'c',userName:'Anggota',role:'student'},
+    {userId:'d',role:'komti',status:'pending'}
+  ];
+  const room={members};
+  const usage={
+    doc:id=>id,
+    where(field,operator,value) {
+      assert.equal(field,'day');
+      assert.equal(operator,'>=');
+      return {get:async()=>({docs:[...records.values()].filter(row=>row.day>=value).map(row=>({data:()=>row}))})};
+    }
+  };
+  const storage={
+    collection(root) {
+      assert.equal(root,dedicated?'classes':'classAnalytics');
+      return {doc(id) {
+        assert.equal(id,'room');
+        return {collection(name){assert.equal(name,'usage');return usage;}};
+      }};
+    },
+    runTransaction:fn=>fn({
+      get:async key=>({data:()=>records.get(key)}),
+      set:(key,value)=>records.set(key,value)
+    })
+  };
+  const db={
+    collection(name) {
+      if (name!=='workspaces') return storage.collection(name);
+      return {doc:id=>({get:async()=>({data:()=>id==='room'?room:undefined})})};
+    },
+    runTransaction:storage.runTransaction
+  };
+  const auth={verifyIdToken:async (uid,checkRevoked)=>{
+    assert.equal(checkRevoked,true);
+    return {uid};
+  }};
+  async function send(uid,payload) {
+    const req={method:'POST',headers:{authorization:'Bearer '+uid},body:{classId:'room',...payload}};
+    const res={setHeader(){},status(code){this.code=code;return this;},json(data){this.data=data;}};
+    await handleAnalytics(req,res,()=>({auth,db,usageDb:dedicated?storage:db}));
+    return res;
+  }
+  return {send,room,records};
+}
+
+for (const dedicated of [false,true]) {
+  test('record and report with '+(dedicated?'existing named database':'private main collection'),async()=>{
+    const {send,records}=analyticsFixture(dedicated);
+    const saved=await send('c',{action:'record',screen:'tasks',seconds:15,uid:'a'});
+    assert.equal(saved.code,200);
+    const [entry]=records.values();
+    assert.equal(entry.uid,'c');
+    assert.ok(entry.expiresAt instanceof Date);
+    for (const uid of ['a','b']) {
+      const report=await send(uid,{action:'report',days:7});
+      assert.equal(report.code,200);
+      assert.equal(report.data.users[0].name,'Anggota');
+      assert.equal(report.data.users[0].seconds,15);
+      assert.equal(report.data.daily.at(-1).seconds,15);
+      assert.deepEqual(report.data.features,{tasks:15});
+    }
+  });
+}
+
+test('server checks membership, role and workspace before accessing class activity',async()=>{
+  const {send,room,records}=analyticsFixture(false);
+  const report={action:'report',role:'komti',days:7};
+  for (const uid of ['c','d','stranger']) assert.equal((await send(uid,report)).code,403);
+  assert.equal((await send('a',{...report,classId:'other'})).code,403);
+  assert.equal((await send('a',{...report,days:90})).code,400);
+  assert.equal((await send('c',{action:'record',screen:'tasks',seconds:61})).code,400);
+  room.description=JSON.stringify({isBlocked:true});
+  assert.equal((await send('a',report)).code,403);
+  assert.equal((await send('c',{action:'record',screen:'tasks',seconds:5})).code,403);
+  assert.equal(records.size,0);
 });

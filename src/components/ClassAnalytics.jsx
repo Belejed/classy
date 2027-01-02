@@ -25,18 +25,35 @@ export default function ClassAnalytics({classId,uid,load=requestAnalytics}) {
       .catch(e=>{if(active)setError(e.message);});
     return ()=>{active=false;};
   },[classId,uid,days,refresh,load]);
+  // A new class can open this report before its first activity sample is stored.
+  useEffect(()=>{
+    if (!report || report.users.length) return;
+    function reload({detail}) {
+      if (detail?.classId!==classId || detail.uid!==uid) return;
+      if (detail.error) setError(detail.error);
+      else setRefresh(n=>n+1);
+    }
+    window.addEventListener('classy:usage-result',reload);
+    return ()=>window.removeEventListener('classy:usage-result',reload);
+  },[classId,uid,report]);
   const users=[...(report?.users || [])].sort((a,b)=>b[sort]-a[sort]);
   const sum=k=>users.reduce((n,u)=>n+u[k],0);
   return <div className="space-y-4 text-slate-900">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h2 className="text-2xl font-bold">Analitik kelas</h2>
-      <ClassySelect className="rounded-xl p-3 bg-white" aria-label="Periode" value={days} onChange={e=>setDays(Number(e.target.value))}>
-        <option value="1">Hari ini</option><option value="7">7 hari terakhir</option><option value="30">30 hari terakhir</option>
-      </ClassySelect>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" disabled={!error && !report} onClick={()=>setRefresh(n=>n+1)}
+          className="rounded-xl bg-white px-4 py-3 text-sm font-semibold cursor-pointer disabled:opacity-50">
+          {error ? 'Coba lagi' : 'Muat ulang'}
+        </button>
+        <ClassySelect className="rounded-xl p-3 bg-white" aria-label="Periode" value={days} onChange={e=>setDays(Number(e.target.value))}>
+          <option value="1">Hari ini</option><option value="7">7 hari terakhir</option><option value="30">30 hari terakhir</option>
+        </ClassySelect>
+      </div>
     </div>
     <p className="text-sm">Laporan mencakup anggota dengan aktivitas yang tercatat. Periode mengikuti WIB. Waktu aktif adalah perkiraan saat tab fokus dan tidak menganggur lebih dari satu menit.</p>
-    {error ? <div role="alert">{error} <button className="underline" onClick={()=>setRefresh(n=>n+1)}>Coba lagi</button></div> :
-      !report ? <p>Memuat analitik…</p> : !users.length ? <p>Belum ada aktivitas yang dibagikan pada periode ini.</p> : <>
+    {error ? <div role="alert">{error}</div> :
+      !report ? <p>Memuat analitik…</p> : !users.length ? <p>Belum ada aktivitas yang tercatat pada periode ini. Biarkan tab ini terbuka selama beberapa detik, lalu pilih Muat ulang.</p> : <>
         <div className="grid gap-3 sm:grid-cols-3">
           {[['Anggota aktif',users.length,'bg-[var(--cl-blue)]'],['Kunjungan',sum('visits'),'bg-[var(--cl-gold)]'],['Total waktu aktif',duration(sum('seconds')),'bg-[var(--cl-lilac)]']].map(([label,value,color])=>
             <div key={label} className={color+' rounded-3xl p-5 text-sm'}>{label}<strong className="block mt-3 text-2xl">{value}</strong></div>)}
