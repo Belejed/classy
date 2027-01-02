@@ -1,3 +1,4 @@
+import SavedAgenda from './components/SavedAgenda';
 import {semesterUts} from './utils/semesters';
 import SemesterBar from './components/SemesterBar';
 import React, { useState, useEffect, lazy, Suspense } from 'react';
@@ -68,6 +69,7 @@ export default function ClassWorkspace({
   logError,
   classesLoading,
   classLoadError,
+  agendaFallback,
   logs,
   onRefreshClasses,
   onRefreshLogs,
@@ -115,7 +117,7 @@ export default function ClassWorkspace({
     if (activeTab==='forum') setToolsClass(classId);
   },[activeTab,classId]);
 
-  const tracking=Boolean(classId) && currentClass?.id===classId && !isClassBlocked(currentClass);
+  const tracking=!agendaFallback && Boolean(classId) && currentClass?.id===classId && !isClassBlocked(currentClass);
   useUsage(user?.uid,tracking && currentClass.analyticsEnabled ? classId : null,activeTab);
 
   // Ensure currentClass matches the URL classId
@@ -236,6 +238,25 @@ export default function ClassWorkspace({
           navigate('/lobby');
         }}
       />
+    );
+  }
+
+  if (agendaFallback) {
+    return (
+      <main className="classy-canvas min-h-screen p-4 sm:p-8">
+        <div className="mx-auto max-w-3xl">
+          <h1 className="text-xl font-bold">Kelas belum bisa dimuat</h1>
+          <p role="alert" className="mt-1 text-sm">{classLoadError || 'Jadwal atau tenggat terbaru belum bisa dimuat.'}</p>
+          <div className="mt-4 flex flex-wrap gap-3">
+            <button type="button" onClick={retryContent} disabled={contentLoading} className="rounded-xl bg-slate-900 px-4 py-3 text-sm text-white">
+              {contentLoading ? 'Memuat…' : 'Coba lagi'}
+            </button>
+            <button type="button" onClick={()=>navigate('/lobby')} className="rounded-xl bg-white px-4 py-3 text-sm">Kembali ke lobi</button>
+            <button type="button" onClick={onLogout} className="px-4 py-3 text-sm">Keluar</button>
+          </div>
+          <SavedAgenda uid={user.uid} classId={classId} semester={term.number}/>
+        </div>
+      </main>
     );
   }
 

@@ -1,3 +1,4 @@
+import {clearAgenda} from './agendaCache.js';
 import {classRequest,classWrite} from './classRequest.js';
 import {semesterState,inSemester} from './semesters.js';
 import {changeContacts} from './lecturerContacts.js';
@@ -560,6 +561,7 @@ export const authService = {
 
   onAuthStateChanged: (callback) => {
     return onFirebaseAuthStateChanged(auth, (user) => {
+      if (!user) clearAgenda();
       callback(formatUser(user));
     });
   },
@@ -697,10 +699,12 @@ export const authService = {
   },
 
   logout: async () => {
+    clearAgenda();
     await firebaseSignOut(auth);
   },
 
   signOut: async () => {
+    clearAgenda();
     await firebaseSignOut(auth);
   }
 };

@@ -1,3 +1,4 @@
+import SavedAgenda from './SavedAgenda';
 import React, { useState, lazy, Suspense } from 'react';
 import { dbService, isSuperAdmin, isClassBlocked } from '../utils/db';
 import { getRoleDisplayName } from '../utils/permissions';
@@ -29,6 +30,7 @@ export default function ClassLobby({
   currentUser, 
   classes = [], 
   classLoadError = '',
+  agendaFallback = false,
   classesLoading = false,
   onSelectClass, 
   onRefreshClasses, 
@@ -331,7 +333,7 @@ export default function ClassLobby({
                 <AlertCircle size={20} className="text-amber-700" /> Kelas belum bisa dimuat
               </h3>
               <p className="mt-2 text-sm">{classLoadError}</p>
-              <p className="mt-1 text-sm">Keanggotaanmu tetap tersimpan.</p>
+              {agendaFallback && <SavedAgenda uid={currentUser.uid}/>}
               <button type="button" className="mt-4 flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white"
                 onClick={()=>onRefreshClasses()}>
                 <RefreshCw size={16}/> Coba lagi

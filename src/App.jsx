@@ -1,3 +1,5 @@
+import {canUseAgenda, clearAgenda, retainAgenda, saveAgenda} from './utils/agendaCache';
+import {auth} from './firebase';
 import {classRequest,classWrite} from './utils/classRequest.js';
 import {useSemester} from './utils/useSemester';
 import {classFiles} from './utils/classFiles';
@@ -37,6 +39,7 @@ export default function App() {
   const [currentClass, setCurrentClass] = useState(null);
   const [classesLoading, setClassesLoading] = useState(true);
   const [classLoadError,setClassLoadError]=useState('');
+  const [agendaFallback,setAgendaFallback]=useState(false);
   const classRequestId=useRef(0);
   const quotaRetryAt=useRef(0);
 
@@ -285,6 +288,9 @@ export default function App() {
     try {
       const rows=await dbService.classes.list(user.uid,user.email,user.phoneNumber,target);
       if (request!==classRequestId.current) return false;
+      if (auth.currentUser?.uid!==user.uid) return false;
+      retainAgenda(user.uid,rows,target);
+      setAgendaFallback(false);
       setClassLoadError('');
       quotaRetryAt.current=0;
       if (target) {
@@ -298,13 +304,19 @@ export default function App() {
       });
       return !target || rows.some(c=>c.id===target && c.membershipStatus==='approved');
     } catch (err) {
-      if (request!==classRequestId.current) return false;
+      if (request!==classRequestId.current || auth.currentUser?.uid!==user.uid) return false;
       const message=err.message || 'Gagal memuat kelas. Periksa koneksi dan coba lagi.';
       if (err.code==='firestore-quota') quotaRetryAt.current=Date.now()+300000;
       if (target && [401,403].includes(err.status)) {
         setClasses(prev=>prev.filter(c=>c.id!==target));
         setCurrentClass(prev=>prev?.id===target ? null : prev);
       }
+      const fallback=canUseAgenda(err);
+      if (!fallback && [401,403].includes(err.status)) {
+        if (target && err.status===403) retainAgenda(user.uid,[],target);
+        else clearAgenda();
+      }
+      setAgendaFallback(fallback);
       setClassLoadError(message);
       if (target) toast.error(message,{id:'class-load'});
       return false;
@@ -315,6 +327,7 @@ export default function App() {
 
   useEffect(() => {
     setClassLoadError('');
+    setAgendaFallback(false);
     setClasses([]);
     setCurrentClass(null);
     quotaRetryAt.current=0;
@@ -331,6 +344,7 @@ export default function App() {
   React.useLayoutEffect(()=>{scopeRef.current=scope;},[scope]);
   const contentRequest = useRef(0);
   const [contentErrors,setContentErrors] = useState([]);
+  const [contentFallback,setContentFallback] = useState(false);
   const [loadedClass,setLoadedClass] = useState(null);
   const [refreshExtra,setRefreshExtra] = useState(0);
   const resource = classResource(location.pathname,semesterUts(currentClass,semester).enabled);
@@ -359,6 +373,22 @@ export default function App() {
         dbService.announcements.list(cls.id,semester)
       ]);
       if (request !== contentRequest.current) return;
+      if (auth.currentUser?.uid!==user.uid) return;
+      const denied=result.find(row=>row.status==='rejected' && [401,403].includes(row.reason?.status));
+      if (denied) {
+        if (denied.reason.status===401) clearAgenda();
+        else retainAgenda(user.uid,[],cls.id);
+        setCurrentClass(null);
+        setClasses(prev=>prev.filter(room=>room.id!==cls.id));
+        setAgendaFallback(false);
+        setClassLoadError('Akses kelas tidak tersedia. Periksa akun dan muat ulang daftar kelas.');
+        return;
+      }
+      const agendaRows=result.slice(0,2);
+      setContentFallback(agendaRows.some(row=>row.status==='rejected' && canUseAgenda(row.reason)));
+      if (agendaRows.every(row=>row.status==='fulfilled')) {
+        saveAgenda(user.uid,cls,semester,agendaRows[0].value,agendaRows[1].value);
+      }
       const quota=result.find(row=>row.status==='rejected' && row.reason?.code==='firestore-quota');
       if (quota) {
         quotaRetryAt.current=Date.now()+300000;
@@ -1165,6 +1195,7 @@ export default function App() {
                   currentUser={user}
                   classes={classes}
                   classLoadError={classLoadError}
+                  agendaFallback={agendaFallback && !mustChangePassword && !mustInputNim}
                   classesLoading={classesLoading}
                   onSelectClass={(cls) => {
                     setCurrentClass(cls);
@@ -1196,7 +1227,7 @@ export default function App() {
                   setCurrentClass={setCurrentClass}
                   contentLoading={contentLoading}
                   contentErrors={loadedClass===scope ? contentErrors : []}
-                  retryContent={() => loadClassContent(currentClass)}
+                  retryContent={() => agendaFallback ? loadUserClasses(currentClass.id).then(ok=>ok && loadClassContent(currentClass)) : loadClassContent(currentClass)}
                   schedules={loadedClass===scope?schedules:null}
                   tasks={loadedClass===scope?tasks:null}
                   files={files}
@@ -1222,6 +1253,7 @@ export default function App() {
                   handleDenyMember={handleDenyMember}
                   handleUpdateClassSettings={handleUpdateClassSettings}
                   classLoadError={classLoadError}
+                  agendaFallback={!mustChangePassword && !mustInputNim && (agendaFallback || (loadedClass===scope && contentFallback))}
                   classesLoading={classesLoading}
                   logs={logs}
                   onRefreshClasses={loadUserClasses}

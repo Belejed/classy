@@ -3,11 +3,24 @@ import {auth} from '../firebase.js';
 export async function classRequest(path, payload) {
   const user = auth.currentUser;
   if (!user) throw Error('Silakan masuk kembali.');
-  const token = await user.getIdToken();
-  return fetch(path, {
+  const classRead = path === '/api/class-data' && !payload.action;
+  const token = await user.getIdToken().catch(error => {
+    if (classRead && error.code === 'auth/network-request-failed') {
+      throw Object.assign(Error('Koneksi ke Classy terputus.'), {code:'class-network'});
+    }
+    throw error;
+  });
+  const request = fetch(path, {
     method:'POST',
     headers:{'Content-Type':'application/json', Authorization:'Bearer ' + token},
     body:JSON.stringify(payload)
+  });
+  if (!classRead) return request;
+  return request.catch(error => {
+    if (error instanceof TypeError) {
+      throw Object.assign(Error('Koneksi ke Classy terputus.'), {code:'class-network'});
+    }
+    throw error;
   });
 }
 
