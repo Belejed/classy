@@ -1,0 +1,92 @@
+/* Shared by the initial HTML and React while authentication and routes load. */
+html, body { margin: 0; }
+.classy-splash {
+  min-height: 100vh;
+  min-height: 100dvh;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: linear-gradient(125deg, #eeebeb, #f8edd2 75%, #f6e3ce);
+  color: #201e22;
+  text-align: center;
+  font: 500 14px/1.5 Outfit, system-ui, sans-serif;
+}
+.classy-splash::before {
+  content: '';
+  position: absolute;
+  inset: -12%;
+  z-index: -1;
+  background: url('/icon-192.png') no-repeat 6% 54% / min(76vw, 100vh);
+  opacity: .045;
+  transform: rotate(-9deg);
+}
+.classy-splash [role=status] { color: #554e57; }
+.classy-splash .splash-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .16em;
+  color: #201e22;
+  font: 700 clamp(52px, 12vw, 88px)/1 Outfit, system-ui, sans-serif;
+  letter-spacing: -.065em;
+}
+.splash-brand img { width: 1em; height: 1em; }
+.splash-track {
+  width: min(54vw, 208px);
+  height: 5px;
+  margin: 30px auto 14px;
+  border-radius: 8px;
+  background: #201e2214;
+  overflow: hidden;
+}
+.splash-track::after {
+  content: '';
+  display: block;
+  width: 45%;
+  height: 100%;
+  background: #654a99;
+  border-radius: inherit;
+  animation: classy-loading 1.1s ease-in-out infinite alternate;
+}
+@keyframes classy-loading {
+  to { transform: translateX(122%); }
+}
+.classy-splash button {
+  position: absolute;
+  top: calc(50% + 112px);
+  padding: 10px 14px;
+  border: none;
+  border-radius: 14px;
+  font: inherit;
+  background: transparent;
+  color: #514074;
+  cursor: pointer;
+}
+.classy-splash button:hover { background: #ffffff80; }
+.splash-release {
+  position: absolute;
+  bottom: max(28px, env(safe-area-inset-bottom));
+  padding: 0 16px;
+  font-size: 13px;
+  color: #554e57;
+}
+.splash-release strong {
+  display: inline-block;
+  margin-right: 5px;
+  border-radius: 20px;
+  padding: 3px 10px;
+  background: #e6dcf8;
+  color: #473169;
+  font-weight: 700;
+}
+@media (max-height: 430px) {
+  .classy-splash { display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 12px 0; box-sizing: border-box; }
+  .classy-splash .splash-brand { font-size: 44px; }
+  .splash-track { margin: 14px auto 8px; }
+  .classy-splash button, .splash-release { position: static; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .splash-track::after { animation: none; margin: auto; }
+}

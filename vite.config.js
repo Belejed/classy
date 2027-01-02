@@ -1,3 +1,4 @@
+import { CURRENT_CHANGELOG } from './src/utils/changelogHelper.js'
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import handler from './api/upload-drive.js'
@@ -21,6 +22,15 @@ export default defineConfig(({ mode }) => {
     root: __dirname,
     plugins: [
       react(),
+      {
+        name: 'classy-splash-release',
+        transformIndexHtml(html) {
+          const { version, title } = CURRENT_CHANGELOG;
+          const escapeText = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+          return html.replace('<!-- classy-release -->', () =>
+            `<strong>${escapeText(version)}</strong> ${escapeText(title)}`);
+        }
+      },
       {
         name: 'generate-version-json',
         buildStart() {

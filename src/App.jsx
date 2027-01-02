@@ -14,7 +14,7 @@ import { Wrench } from 'lucide-react';
 // Keep login available while class-specific screens load on demand.
 import Auth from './components/Auth';
 const ClassLobby = lazy(() => import('./components/ClassLobby'));
-import { DashboardSkeleton } from './components/SkeletonLoader';
+import LoadingScreen from './components/LoadingScreen';
 import { setupGlobalUpdateListeners } from './utils/appUpdater';
 import { canManageAnnouncements, canDeleteAnything } from './utils/permissions';
 import { shouldShowChangelogAuto, markChangelogSeen } from './utils/changelogHelper';
@@ -927,29 +927,8 @@ export default function App() {
     toast.success('Berhasil keluar.');
   };
 
-  // Loading Screen: Visible loading spinner and logo with manual bypass if connection lags
   if (authLoading) {
-    return (
-      <div className="min-h-screen w-full bg-[#FDFBF7] flex flex-col items-center justify-center font-sans select-none p-4">
-        <div className="flex flex-col items-center gap-3">
-          <img 
-            src="/icon-192.png"
-            alt="Classy" 
-            className="w-12 h-12 object-contain" 
-            onError={(e) => { e.target.style.display = 'none'; }} 
-          />
-          <div className="w-5 h-5 border-2 border-slate-200 border-t-indigo-600 rounded-full animate-spin" />
-          <span className="text-xs text-slate-500 font-medium tracking-tight">Memuat Classy...</span>
-          <button
-            type="button"
-            onClick={() => setAuthLoading(false)}
-            className="mt-3 px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-100 text-[11px] font-semibold text-slate-600 transition-colors cursor-pointer shadow-2xs"
-          >
-            Lanjut ke Halaman Login &rarr;
-          </button>
-        </div>
-      </div>
-    );
+    return <LoadingScreen onContinue={() => setAuthLoading(false)} />;
   }
 
   // System Maintenance Mode Guard (Non-superadmins are blocked from the application)
@@ -1095,7 +1074,7 @@ export default function App() {
         />
       )}
 
-      <Suspense fallback={<DashboardSkeleton/>}>
+      <Suspense fallback={<LoadingScreen />}>
       <Routes>
         {/* Reset & Forgot Password - ALWAYS accessible regardless of auth state */}
         <Route 
