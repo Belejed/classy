@@ -19,7 +19,11 @@ export function classDatabase() {
 
 export function membership(room, identity) {
   if (!room || !identity?.uid || room.isBlocked || ['blocked','pending_approval'].includes(room.status)) return null;
-  const meta = room.description?.startsWith('{') ? JSON.parse(room.description) : {};
+  let meta = {};
+  if (typeof room.description==='string' && room.description.trim().startsWith('{')) {
+    try { meta = JSON.parse(room.description); } catch { return null; }
+  }
+  if (!meta || typeof meta!=='object' || (room.members && !Array.isArray(room.members))) return null;
   if (meta.isBlocked || ['blocked','pending_approval'].includes(meta.status)) return null;
   const owner = room.owner_id === identity.uid;
   const member = room.members?.find(m => (m?.userId || m?.uid || m?.id) === identity.uid);

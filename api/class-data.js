@@ -1,33 +1,36 @@
+import {invitation} from '../server/invitation.js';
+import {writeClass} from '../server/classWrites.js';
 import {classDatabase, membership} from '../server/classAccess.js';
 import {canManageTasks, canDeleteAnything, isClassManager} from '../src/utils/permissions.js';
 import {semesterState, inSemester} from '../src/utils/semesters.js';
 
 export function workspaceView(doc, access) {
   const room = doc.data();
-  const meta = room.description?.startsWith('{') ? JSON.parse(room.description) : {};
+  const meta = typeof room.description==='string' && room.description.trim().startsWith('{') ? JSON.parse(room.description) : {};
   const {uid,role,owner} = access;
   const manager = isClassManager(role,owner);
-  const members = (room.members || []).filter(m => m && (!m.status || m.status === 'approved'))
+  const members = (room.members || []).filter(m => m && (!m.status || m.status === 'approved' || (manager && m.status==='pending')))
     .map(m => {
       const userId = m.userId || m.uid || m.id;
-      const basic = {userId, name:m.name, role:m.role, status:'approved'};
+      const basic = {userId, name:m.name || m.userName, role:m.role, status:m.status || 'approved'};
       return manager || userId === uid ? {...basic,email:m.email,nim:m.nim,phoneNumber:m.phoneNumber} : basic;
     });
   const term = semesterState(room);
   const description = JSON.stringify({
     classIdentifier:meta.classIdentifier, lecturer:meta.lecturer, academicPeriod:meta.academicPeriod,
     waGroupLink:meta.waGroupLink, uts:meta.uts, semesterExams:meta.semesterExams,
-    isBlocked:false, status:'active'
+    isBlocked:false, status:'active', ...(manager ? {komtiPin:meta.komtiPin} : {})
   });
   return {id:doc.id, name:room.name, owner_id:room.owner_id, created_at:room.created_at,
-    members, description, activeSemester:term.active, semesterCount:term.count};
+    invite_code:manager ? room.invite_code : undefined, members, description, activeSemester:term.active, semesterCount:term.count};
 }
 
 export function taskView(row, access) {
   if (canManageTasks(access.role,access.owner)) return row;
   let meta;
   try { meta = JSON.parse(row.description); } catch { meta = {text:row.description}; }
-  const submissions = (meta.submissions || []).filter(sub => sub.userId === access.uid ||
+  meta ||= {};
+  const submissions = (Array.isArray(meta.submissions) ? meta.submissions : []).filter(sub => sub.userId === access.uid ||
     sub.groupMembers?.some(m => (typeof m === 'string' ? m : m?.userId) === access.uid));
   const {id,workspace_id,title,subject,due_date,due_time,created_at,attachments,semester} = row;
   return {id,workspace_id,title,subject,due_date,due_time,created_at,attachments,semester,description:JSON.stringify({
@@ -48,13 +51,21 @@ export default async function handler(req,res) {
     const {auth,db} = classDatabase();
     const identity = await auth.verifyIdToken(token,true).catch(()=>null);
     if (!identity) return fail(401);
-    if (table === 'workspaces' && classId === undefined) {
+    if (['preview','join','cancelJoin'].includes(req.body.action)) {
+      const result=await invitation(db,identity,req.body);
+      return res.status(200).json({result});
+    }
+    if (!req.body.action && table === 'workspaces' && classId === undefined) {
       const rooms = await db.collection('workspaces').get();
       const rows = [];
       for (const doc of rooms.docs) {
         if (doc.id.startsWith('personal_')) continue;
         const access = membership(doc.data(),identity);
         if (access) rows.push(workspaceView(doc,access));
+        else if (doc.data().members?.some(m=>m?.userId===identity.uid && m.status==='pending')) {
+          rows.push({id:doc.id, name:doc.data().name, members:[{userId:identity.uid,status:'pending',role:'student'}],
+            description:JSON.stringify({isBlocked:false})});
+        }
       }
       return res.status(200).json({rows});
     }
@@ -62,6 +73,14 @@ export default async function handler(req,res) {
     const doc = await db.collection('workspaces').doc(classId).get();
     const access = membership(doc.data(),identity);
     if (!access) return fail(403);
+    if (['lecturers','structure'].includes(table) && !req.body.action) {
+      const info=(await doc.ref.collection('meta').doc(table).get()).data() || {};
+      return res.status(200).json({result:table==='lecturers' ? info.contacts || [] : info});
+    }
+    if (req.body.action) {
+      const result = await writeClass({...access,db},req.body);
+      return res.status(200).json({result});
+    }
     if (table === 'workspaces') return res.status(200).json({rows:[workspaceView(doc,access)]});
     if (!['tasks','schedules','notes'].includes(table)) return fail(403);
     if (table === 'notes' && !['file','announcement','activity_log'].includes(category)) return fail(403);
@@ -82,10 +101,14 @@ export default async function handler(req,res) {
           return meta.category === 'Material' || meta.category === 'Other';
         } catch { return false; }
       })
+      .filter(row=>!row.archivedAt)
       .filter(row=>category === 'activity_log' || inSemester(row,semester))
       .map(row=>table === 'tasks' ? taskView(row,access) : row);
     return res.status(200).json({rows});
-  } catch {
+  } catch (error) {
+    if ([400,403,409].includes(error.status)) return res.status(error.status).json({error:error.message});
+    if (error.code===7) return res.status(503).json({error:'Izin server Firestore belum tersedia.'});
+    if (error.code===8) return res.status(503).json({error:'Kuota Firestore habis. Coba lagi nanti.'});
     return fail(503);
   }
 }

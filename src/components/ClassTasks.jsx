@@ -721,6 +721,12 @@ export default function ClassTasks({
     if (fileInputRef.current) fileInputRef.current.value = '';
   }
 
+  function versionFor(task) {
+    const previous=task.submissions?.find(sub=>sub.userId===currentUser.uid ||
+      sub.groupMembers?.some(m=>(typeof m==='string'?m:m.userId)===currentUser.uid));
+    return {previousId:previous?.id,previousTime:previous?.submittedAt};
+  }
+
   function startSubmission(previous) {
     const isLink = previous?.isLink || previous?.files?.[0]?.isLink;
     setIsResubmittingMode(Boolean(previous));
@@ -805,6 +811,7 @@ export default function ClassTasks({
         : (primaryFile.size || `${((rawSize || 0) / (1024 * 1024)).toFixed(2)} MB`);
 
       const newSubItem = await onSubmitAssignment(taskId, {
+        ...job.version, destination:job.destination,
         userId: currentUser.uid,
         userName: currentUser.displayName || 'Student',
         fileName: primaryFileName,
@@ -946,6 +953,7 @@ export default function ClassTasks({
     const toastId = toast.loading('Menandai tugas selesai dikerjakan...');
     try {
       const newSubData = {
+        ...versionFor(selectedTask),
         userId: currentUser.uid,
         userName: currentUser.displayName || 'Mahasiswa',
         fileName: 'Tugas Fisik (Paper / Kertas)',
@@ -1026,6 +1034,7 @@ export default function ClassTasks({
 
     try {
       const newSubData = {
+        ...versionFor(selectedTask),
         userId: currentUser.uid,
         userName: currentUser.displayName || 'Mahasiswa',
         userEmail: currentUser.email || '',
@@ -1093,7 +1102,7 @@ export default function ClassTasks({
     const selected = Array.from(files || []);
     if (!selected.length) return;
 
-    const maxBytes = 25 * 1024 * 1024; // 25 MB
+    const maxBytes = 3 * 1024 * 1024;
     const valid = [];
     let oversizedCount = 0;
 
@@ -1106,7 +1115,7 @@ export default function ClassTasks({
     });
 
     if (oversizedCount > 0) {
-      toast.error(`${oversizedCount} berkas melebihi batas 25 MB dan tidak ditambahkan.`);
+      toast.error(`${oversizedCount} berkas melebihi batas 3 MB dan tidak ditambahkan.`);
     }
 
     const keys = new Set(stagedSubmissionFiles.map(f => [f.name,f.size,f.lastModified].join('_')));
@@ -1190,6 +1199,7 @@ export default function ClassTasks({
       id: uploadJobId,
       taskId: currentTaskId,
       destination: taskDestination(currentClass, taskToSubmit),
+      version:versionFor(taskToSubmit),
       taskTitle: currentTaskTitle,
       fileName: fileNames[0] || 'Tugas',
       fileNames,
@@ -1255,7 +1265,7 @@ export default function ClassTasks({
       await onDeleteTask(taskToDelete.id);
       setSelectedTask(null);
       setTaskToDelete(null);
-      toast.success('Tugas berhasil dihapus');
+      toast.success('Tugas berhasil diarsipkan');
     } catch {
       toast.error('Gagal menghapus tugas');
     } finally {
@@ -1282,7 +1292,7 @@ export default function ClassTasks({
       });
 
       setShowCancelSubmissionConfirm(false);
-      toast.success('Pengumpulan berhasil dibatalkan dan file telah dihapus.');
+      toast.success('Pengumpulan dibatalkan. Berkas tetap tersimpan.');
     } catch (err) {
       console.error(err);
       toast.error('Gagal membatalkan pengumpulan');
@@ -2228,7 +2238,7 @@ export default function ClassTasks({
                                   <p className="text-xs sm:text-sm font-bold text-[#0F172A]">
                                     {isGroupTask ? 'Pilih Berkas Tugas Kelompok' : 'Pilih Berkas Tugas Kamu'}
                                   </p>
-                                    <p className="text-xs text-slate-600">Seret berkas ke sini atau pilih dari perangkat. Maksimal 25 MB per berkas.
+                                    <p className="text-xs text-slate-600">Seret berkas ke sini atau pilih dari perangkat. Maksimal 3 MB per berkas.
                                   </p>
                                 </div>
                                 <button
@@ -3118,7 +3128,7 @@ export default function ClassTasks({
         onClose={() => !isDeletingTask && setTaskToDelete(null)}
         onConfirm={handleConfirmDeleteTask}
         title="Hapus Penugasan?"
-        message={`Tugas "${taskToDelete?.title || ''}" akan dihapus permanen dari kelas.`}
+        message={`Tugas "${taskToDelete?.title || ''}" akan diarsipkan beserta pengumpulannya.`}
         confirmText="Ya, Hapus Tugas"
         cancelText="Batal"
         type="danger"
@@ -3137,7 +3147,7 @@ export default function ClassTasks({
             title={isPaperSub ? "Batalkan Status Selesai?" : "Hapus & Batalkan Pengumpulan?"}
             message={isPaperSub 
               ? "Status pengerjaan tugas Anda akan dikembalikan menjadi belum selesai. Anda dapat menandainya lagi kapan saja." 
-              : "Berkas pengumpulan kamu akan dihapus dan status pengumpulan akan dibatalkan. Kamu dapat mengunggah ulang file kapan saja."}
+              : "Tugas akan ditandai belum terkumpul. Berkas lama tetap tersimpan dan kamu bisa mengumpulkan ulang."}
             confirmText={isPaperSub ? "Ya, Batalkan Status" : "Ya, Hapus & Batalkan"}
             cancelText="Batal"
             type="danger"

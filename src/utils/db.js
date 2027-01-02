@@ -1,7 +1,6 @@
-import {classRequest} from './classRequest.js';
-import {semesterState,changeSemester,inSemester} from './semesters.js';
+import {classRequest,classWrite} from './classRequest.js';
+import {semesterState,inSemester} from './semesters.js';
 import {changeContacts} from './lecturerContacts.js';
-import { revisionHistory } from './taskStatus.js';
 import { SUPERADMIN_EMAILS } from './adminEmails.js';
 import { db, auth, isConfigured as isFirebaseConfigured } from '../firebase.js';
 import {
@@ -172,8 +171,9 @@ class FirestoreQueryBuilder {
           table:this.tableName, classId:wsFilter?.value ?? idFilter?.value,
           semester:term?.value, category:category?.value
         });
-        if (!response.ok) throw Error('Akses data kelas tidak tersedia.');
-        records = (await response.json()).rows;
+        const result=await response.json();
+        if (!response.ok) throw Error(typeof result.error==='string' ? result.error : 'Akses data kelas tidak tersedia.');
+        records = result.rows;
       } else {
         if (idFilter && this.filters.length === 1 && (this.isSingle || this.isMaybeSingle)) {
           const docRef = doc(db, this.tableName, String(idFilter.value));
@@ -773,6 +773,31 @@ function escapeRegExp(string) {
 }
 
 // --- DATA SERVICE (CLASSY DOMAIN) ---
+const metaListeners = new Map();
+async function readMeta(classId,table) {
+  const response=await classRequest('/api/class-data',{table,classId});
+  if (!response.ok) throw Error('Gagal memuat data kelas.');
+  return (await response.json()).result;
+}
+function publishMeta(classId,table,data) {
+  metaListeners.get(classId+':'+table)?.forEach(listener=>listener(data));
+}
+function observeMeta(classId,table,receive,onError) {
+  const key=classId+':'+table;
+  if (!metaListeners.has(key)) metaListeners.set(key,new Set());
+  const listeners=metaListeners.get(key);
+  let edited=false;
+  const listener=value=>{edited=true;receive(value);};
+  listeners.add(listener);
+  readMeta(classId,table).then(data=>{
+    if (!edited && listeners.has(listener)) receive(data);
+  }).catch(()=>{if (listeners.has(listener)) onError?.();});
+  return ()=>{
+    listeners.delete(listener);
+    if (!listeners.size) metaListeners.delete(key);
+  };
+}
+
 export const dbService = {
   semesters: {
     subscribe(classId,receive,fail) {
@@ -790,22 +815,15 @@ export const dbService = {
       readTerm();
       return () => {active = false;};
     },
-    activate(classId,expected,target) {
-      const ref=doc(db,'workspaces',classId);
-      return runTransaction(db,async tx=>{
-        const snapshot=await tx.get(ref);
-        if (!snapshot.exists()) throw Error('Kelas tidak ditemukan.');
-        tx.update(ref,changeSemester(snapshot.data(),auth.currentUser,expected,target));
-      });
+    async activate(classId,expected,target) {
+      return classWrite(classId,expected.active,'activate',{expected,target});
     }
   },
   // 1. CLASSES (Workspaces Table)
   classes: {
     list: async (userId, userEmail, userPhone = null) => {
       const { data, error } = await supabase.from('workspaces').select('*').order('created_at', { ascending: false });
-      if (error) {
-        throw error;
-      }
+      if (error) throw error;
 
       const isSuper = isSuperAdminEmail(userEmail);
       const cleanUserId = (userId || '').trim();
@@ -922,38 +940,7 @@ export const dbService = {
       };
     },
 
-    previewByCode: async (joinCode) => {
-      const cleanCode = (joinCode || '').trim().toUpperCase();
-      const { data, error } = await supabase.from('workspaces').select('*').ilike('invite_code', cleanCode).maybeSingle();
-      if (error || !data) return null;
-
-      let meta = {};
-      try {
-        meta = typeof data.description === 'string' && data.description.startsWith('{') ? JSON.parse(data.description) : {};
-      } catch {
-        meta = {};
-      }
-
-      // Always hide superadmin from member lists and member count
-      const cleanMembers = (data.members || []).filter(m => m && m.role !== 'superadmin' && !isSuperAdminEmail(m.email));
-
-      const isBlocked = meta.isBlocked !== undefined
-        ? Boolean(meta.isBlocked)
-        : isClassBlocked({ name: data.name, classIdentifier: meta.classIdentifier || data.description, isBlocked: meta.isBlocked, status: meta.status });
-
-      return {
-        id: data.id,
-        name: data.name,
-        classIdentifier: meta.classIdentifier || data.description || 'TI-3A',
-        lecturer: meta.lecturer || 'Dosen Pengajar',
-        academicPeriod: meta.academicPeriod || '2026/2027',
-        joinCode: data.invite_code,
-        isBlocked,
-        status: isBlocked ? 'blocked' : 'active',
-        members: cleanMembers,
-        memberCount: cleanMembers.filter(m => (m.status || 'approved') === 'approved').length || 1
-      };
-    },
+    previewByCode: code => classWrite(undefined,undefined,'preview',{code}),
 
     create: async (userId, userEmail, userName, { name, classIdentifier, lecturer, academicPeriod, waGroupLink = '', creatorRole = 'komti', phoneNumber = '' }) => {
       // Rule: 1 user can only have 1 class
@@ -1066,198 +1053,12 @@ export const dbService = {
       };
     },
 
-    joinByCode: async (userId, userEmail, userName, joinCode, defaultRole = 'student', phoneNumber = '') => {
-      // Rule: 1 user can only have 1 active class
-      const existingClasses = await dbService.classes.list(userId, userEmail);
-      const cleanCode = (joinCode || '').trim().toUpperCase();
-      const { data, error } = await supabase.from('workspaces').select('*').ilike('invite_code', cleanCode).maybeSingle();
-      if (error || !data) {
-        throw new Error('Kode kelas tidak valid atau kelas tidak ditemukan.');
-      }
-
-      // Check if class is blocked
-      let rawMeta = {};
-      try {
-        rawMeta = typeof data.description === 'string' && data.description.startsWith('{') ? JSON.parse(data.description) : {};
-      } catch {
-        rawMeta = {};
-      }
-      const isSuper = isSuperAdminEmail(userEmail);
-      const isMlogB = (data.name || '').toLowerCase().includes('log') && (data.name || '').toLowerCase().includes('b');
-      const isBlocked = rawMeta.isBlocked !== undefined ? !!rawMeta.isBlocked : (!isMlogB);
-      if (isBlocked && !isSuper) {
-        throw new Error('Kelas ini saat ini diblokir atau belum diaktivasi oleh Superadmin. Silakan hubungi Arya via email: arya@exars.my.id untuk konfirmasi pembukaan akses.');
-      }
-
-      // If user is already in a different class
-      if (existingClasses.length > 0 && existingClasses[0].id !== data.id) {
-        throw new Error(`Akun Anda sudah terdaftar di kelas "${existingClasses[0].name}". Setiap pengguna hanya dapat mengikuti 1 ruang kelas. Silakan keluar dari kelas saat ini terlebih dahulu jika ingin berpindah.`);
-      }
-
-      const existingMembers = data.members || [];
-      const currentMemberIndex = existingMembers.findIndex(m => m.userId === userId || m.email?.toLowerCase() === userEmail?.toLowerCase());
-
-      let updatedMembers = [...existingMembers];
-      let userStatus = 'pending';
-
-      if (currentMemberIndex === -1) {
-        // New join request -> starts as 'pending' for komti approval
-        const newMember = {
-          userId,
-          name: userName || userEmail.split('@')[0],
-          email: userEmail,
-          phoneNumber: (phoneNumber || '').trim(),
-          role: defaultRole,
-          status: 'pending',
-          joinedAt: new Date().toISOString()
-        };
-        updatedMembers.push(newMember);
-
-        const { error: updErr } = await supabase.from('workspaces').update({ members: updatedMembers }).eq('id', data.id);
-        if (updErr) throw updErr;
-
-        // Log request join
-        try {
-          await dbService.logs.create(data.id, {
-            actionType: 'member_request',
-            title: `${newMember.name} meminta bergabung ke kelas`,
-            details: `Mahasiswa ${newMember.name} (${userEmail}) meminta izin bergabung dengan kode ${cleanCode}. Menunggu persetujuan Komti/Dosen.`,
-            actor: { name: newMember.name, email: userEmail, role: defaultRole },
-            color: 'amber'
-          });
-        } catch (logErr) {
-          console.warn('Could not record join request log:', logErr);
-        }
-      } else {
-        // Member already exists, retain their existing status or re-request if previously denied
-        const existing = updatedMembers[currentMemberIndex];
-        userStatus = existing.status || 'approved';
-        if (userStatus === 'denied' || userStatus === 'rejected') {
-          // Allow re-requesting
-          updatedMembers[currentMemberIndex] = {
-            ...existing,
-            status: 'pending',
-            joinedAt: new Date().toISOString()
-          };
-          userStatus = 'pending';
-          await supabase.from('workspaces').update({ members: updatedMembers }).eq('id', data.id);
-        }
-      }
-
-      let meta = {};
-      try {
-        meta = typeof data.description === 'string' && data.description.startsWith('{') ? JSON.parse(data.description) : {};
-      } catch {
-        meta = {};
-      }
-
-      const currentMember = updatedMembers.find(m => m.userId === userId || m.email?.toLowerCase() === userEmail?.toLowerCase());
-      const userRole = currentMember?.role || (data.owner_id === userId ? 'komti' : 'student');
-
-      return {
-        id: data.id,
-        name: data.name,
-        classIdentifier: meta.classIdentifier || data.description || 'TI-3A',
-        lecturer: meta.lecturer || 'Dosen Pengajar',
-        academicPeriod: meta.academicPeriod || '2026/2027',
-        waGroupLink: meta.waGroupLink || '',
-        joinCode: data.invite_code,
-        komtiPin: meta.komtiPin || '',
-        semesterExams: meta.semesterExams || {},
-        uts: meta.uts || { enabled: false, banner: 'Semangat menghadapi UTS!' },
-        ownerId: data.owner_id,
-        userRole,
-        membershipStatus: userStatus,
-        members: updatedMembers,
-        memberCount: updatedMembers.filter(m => (m.status || 'approved') === 'approved').length,
-        createdAt: data.created_at
-      };
-    },
-
-    approveMember: async (classId, targetUserId) => {
-      const { data, error } = await supabase.from('workspaces').select('*').eq('id', classId).maybeSingle();
-      if (error || !data) throw new Error('Kelas tidak ditemukan.');
-
-      const members = data.members || [];
-      const targetMember = members.find(m => m.userId === targetUserId);
-      const updatedMembers = members.map(m => m.userId === targetUserId ? { ...m, status: 'approved' } : m);
-
-      const { error: updErr } = await supabase.from('workspaces').update({ members: updatedMembers }).eq('id', classId);
-      if (updErr) throw updErr;
-
-      try {
-        await dbService.logs.create(classId, {
-          actionType: 'member_approve',
-          title: `Permintaan masuk disetujui`,
-          details: `${targetMember?.name || 'Mahasiswa'} (${targetMember?.email || ''}) telah disetujui bergabung ke dalam kelas.`,
-          actor: { name: 'Komti/Dosen', role: 'komti' },
-          color: 'emerald'
-        });
-      } catch {}
-
-      return updatedMembers;
-    },
-
-    denyMember: async (classId, targetUserId) => {
-      const { data, error } = await supabase.from('workspaces').select('*').eq('id', classId).maybeSingle();
-      if (error || !data) throw new Error('Kelas tidak ditemukan.');
-
-      const members = data.members || [];
-      const targetMember = members.find(m => m.userId === targetUserId);
-      // Remove or mark as denied
-      const updatedMembers = members.filter(m => m.userId !== targetUserId);
-
-      const { error: updErr } = await supabase.from('workspaces').update({ members: updatedMembers }).eq('id', classId);
-      if (updErr) throw updErr;
-
-      try {
-        await dbService.logs.create(classId, {
-          actionType: 'member_deny',
-          title: `Permintaan masuk ditolak`,
-          details: `Permintaan masuk ${targetMember?.name || 'Mahasiswa'} (${targetMember?.email || ''}) ditolak oleh Komti/Dosen.`,
-          actor: { name: 'Komti/Dosen', role: 'komti' },
-          color: 'rose'
-        });
-      } catch {}
-
-      return updatedMembers;
-    },
-
-    cancelJoinRequest: async (classId, userId) => {
-      const { data, error } = await supabase.from('workspaces').select('*').eq('id', classId).maybeSingle();
-      if (error || !data) throw new Error('Kelas tidak ditemukan.');
-
-      const members = data.members || [];
-      const updatedMembers = members.filter(m => m.userId !== userId);
-
-      const { error: updErr } = await supabase.from('workspaces').update({ members: updatedMembers }).eq('id', classId);
-      if (updErr) throw updErr;
-      return updatedMembers;
-    },
-
-    updateMemberRole: async (classId, targetUserId, newRole) => {
-      const { data, error } = await supabase.from('workspaces').select('*').eq('id', classId).maybeSingle();
-      if (error || !data) throw new Error('Kelas tidak ditemukan.');
-
-      const members = data.members || [];
-      const updatedMembers = members.map(m => m.userId === targetUserId ? { ...m, role: newRole } : m);
-
-      const { error: updErr } = await supabase.from('workspaces').update({ members: updatedMembers }).eq('id', classId);
-      if (updErr) throw updErr;
-      return updatedMembers;
-    },
-
-    removeMember: async (classId, targetUserId) => {
-      const { data, error } = await supabase.from('workspaces').select('*').eq('id', classId).maybeSingle();
-      if (error || !data) throw new Error('Kelas tidak ditemukan.');
-
-      const members = data.members || [];
-      const updatedMembers = members.filter(m => m.userId !== targetUserId);
-
-      const { error: updErr } = await supabase.from('workspaces').update({ members: updatedMembers }).eq('id', classId);
-      if (updErr) throw updErr;
-      return updatedMembers;
-    },
+    joinByCode: (_uid,_email,_name,code) => classWrite(undefined,undefined,'join',{code}),
+    approveMember: (classId,memberId) => classWrite(classId,1,'members',{decision:'approve',memberId}),
+    denyMember: (classId,memberId) => classWrite(classId,1,'members',{decision:'deny',memberId}),
+    updateMemberRole: (classId,memberId,newRole) => classWrite(classId,1,'members',{decision:'role',memberId,newRole}),
+    removeMember: (classId,memberId) => classWrite(classId,1,'members',{decision:'remove',memberId}),
+    cancelJoinRequest: classId => classWrite(classId,1,'cancelJoin'),
 
     syncMemberPhone: async (classId, userId, phoneNumber) => {
       if (!classId || !userId || !phoneNumber) return;
@@ -1335,54 +1136,7 @@ export const dbService = {
       }
     },
 
-    update: async (classId, { name, classIdentifier, lecturer, academicPeriod, waGroupLink, komtiPin, uts }, semester=1) => {
-      const { data, error } = await supabase.from('workspaces').select('*').eq('id', classId).maybeSingle();
-      if (error || !data) throw new Error('Kelas tidak ditemukan.');
-
-      let meta = {};
-      try {
-        meta = typeof data.description === 'string' && data.description.startsWith('{') ? JSON.parse(data.description) : {};
-      } catch {
-        meta = {};
-      }
-
-      if (classIdentifier !== undefined) meta.classIdentifier = classIdentifier.trim();
-      if (lecturer !== undefined) meta.lecturer = lecturer.trim();
-      if (academicPeriod !== undefined) meta.academicPeriod = academicPeriod.trim();
-      if (waGroupLink !== undefined) meta.waGroupLink = waGroupLink.trim();
-      if (komtiPin !== undefined) meta.komtiPin = (komtiPin || '').trim();
-      if (uts !== undefined) {
-        if (semester===1) meta.uts=uts;
-        else meta.semesterExams={...meta.semesterExams,[semester]:uts};
-      }
-
-      const updates = {
-        description: JSON.stringify(meta)
-      };
-      if (name !== undefined && name.trim()) {
-        updates.name = name.trim();
-      }
-
-      const { error: updErr } = await supabase.from('workspaces').update(updates).eq('id', classId);
-      if (updErr) throw updErr;
-
-      return {
-        id: data.id,
-        name: updates.name || data.name,
-        classIdentifier: meta.classIdentifier || '26B',
-        lecturer: meta.lecturer || '',
-        academicPeriod: meta.academicPeriod || 'Semester 1',
-        waGroupLink: meta.waGroupLink || '',
-        joinCode: data.invite_code,
-        komtiPin: meta.komtiPin || '',
-        semesterExams: meta.semesterExams || {},
-        uts: meta.uts || { enabled: false, banner: 'Semangat menghadapi UTS!' },
-        ownerId: data.owner_id,
-        members: data.members || [],
-        memberCount: (data.members || []).filter(m => (m.status || 'approved') === 'approved').length || 1,
-        createdAt: data.created_at
-      };
-    },
+    update: (classId, item, semester=1) => classWrite(classId,semester,'settings',{item}),
 
     updateBlockStatus: async (classId, isBlocked) => {
       const { data, error } = await supabase.from('workspaces').select('*').eq('id', classId).maybeSingle();
@@ -1505,8 +1259,7 @@ export const dbService = {
         temporary_reason: isTemp ? (item.temporaryReason || '').trim() : null,
         updated_at: new Date().toISOString()
       };
-      const { error } = await supabase.from('schedules').insert(row);
-      if (error) throw error;
+      await classWrite(classId,semester,'create',{table:'schedules',id,item:cleanForFirestore('schedules',row)});
       const parsed = parseLecturerInfo(row.lecturer, row.notes);
       return {
         id,
@@ -1531,7 +1284,7 @@ export const dbService = {
       };
     },
 
-    update: async (scheduleId, item) => {
+    update: async (scheduleId, item,classId,semester) => {
       const lecturerName = (item.lecturer || '').trim();
       const lecturerPhone = (item.lecturerPhone || '').trim();
       const formattedLecturer = lecturerPhone && !lecturerName.includes(lecturerPhone)
@@ -1554,8 +1307,7 @@ export const dbService = {
         temporary_reason: isTemp ? (item.temporaryReason || '').trim() : null,
         updated_at: new Date().toISOString()
       };
-      const { error } = await supabase.from('schedules').update(row).eq('id', scheduleId);
-      if (error) throw error;
+      await classWrite(classId,semester,'edit',{table:'schedules',id:scheduleId,item:row});
       const parsed = parseLecturerInfo(row.lecturer, row.notes);
       return {
         id: scheduleId,
@@ -1579,9 +1331,7 @@ export const dbService = {
       };
     },
 
-    delete: async (scheduleId) => {
-      await supabase.from('schedules').delete().eq('id', scheduleId);
-    }
+    delete: (id,classId,semester) => classWrite(classId,semester,'archive',{table:'schedules',id})
   },
 
   // 3. TASKS & ASSIGNMENTS (Tasks Table)
@@ -1658,8 +1408,7 @@ export const dbService = {
         updated_at: new Date().toISOString()
       };
 
-      const { error } = await supabase.from('tasks').insert(row);
-      if (error) throw error;
+      await classWrite(classId,semester,'create',{table:'tasks',id,item:cleanForFirestore('tasks',row)});
 
       return {
         id,
@@ -1680,214 +1429,12 @@ export const dbService = {
       };
     },
 
-    submit: async (taskId, { userId, userName, fileName, fileUrl, fileSize, files = [], isLink = false, isGroup = false, groupMembers = [], groupName = null }) => {
-      const { data: existing, error: getErr } = await supabase.from('tasks').select('*').eq('id', taskId).maybeSingle();
-      if (getErr || !existing) throw new Error('Tugas tidak ditemukan.');
-
-      let meta = {};
-      try {
-        meta = typeof existing.description === 'string' && existing.description.startsWith('{') ? JSON.parse(existing.description) : {};
-      } catch {
-        meta = { text: existing.description };
-      }
-
-      const submissions = meta.submissions || [];
-      const normalizedFiles = Array.isArray(files) && files.length > 0
-        ? files
-        : (fileUrl ? [{ name: fileName || 'Berkas Tugas', url: fileUrl, size: fileSize || '' }] : []);
-
-      const primaryFileName = normalizedFiles.length > 1
-        ? `${normalizedFiles.length} Berkas: ${normalizedFiles.map(f => f.name).join(', ')}`
-        : (normalizedFiles[0]?.name || fileName || 'Tugas');
-
-      const primaryFileUrl = normalizedFiles[0]?.url || fileUrl || '';
-      const primaryFileSize = normalizedFiles.length > 1
-        ? `${normalizedFiles.length} berkas`
-        : (normalizedFiles[0]?.size || fileSize || '');
-
-      const newSubmission = {
-        id: 'sub_' + Math.random().toString(36).substr(2, 9),
-        userId,
-        userName,
-        fileName: primaryFileName,
-        fileUrl: primaryFileUrl,
-        fileSize: primaryFileSize,
-        files: normalizedFiles,
-        isLink: Boolean(isLink),
-        isGroup: Boolean(isGroup),
-        groupName: groupName || null,
-        groupMembers: Array.isArray(groupMembers) ? groupMembers : [],
-        submittedAt: new Date().toISOString()
+    update: async (taskId, updates, classId, semester) => {
+      const patch = {
+        text:updates.description, instructions:updates.instructions, lecturer:updates.lecturer,
+        submissionRequired:updates.submissionRequired,submissionType:updates.submissionType,
+        attachments:updates.attachments,driveTask:updates.driveTask
       };
-
-      newSubmission.revisions = revisionHistory(submissions, newSubmission);
-
-      // Exclude previous submission from this user or any user in the group
-      const memberUserIds = new Set([userId, ...newSubmission.groupMembers.map(m => m.userId)]);
-
-      const updatedSubmissions = [
-        ...submissions.filter(s => {
-          if (memberUserIds.has(s.userId)) return false;
-          if (s.groupMembers?.some(m => memberUserIds.has(m.userId))) return false;
-          return true;
-        }),
-        newSubmission
-      ];
-
-      meta.submissions = updatedSubmissions;
-
-      const { error: updErr } = await supabase.from('tasks').update({
-        description: JSON.stringify(meta),
-        updated_at: new Date().toISOString()
-      }).eq('id', taskId);
-
-      if (updErr) throw updErr;
-      return newSubmission;
-    },
-
-    unsubmit: async (taskId, userId) => {
-      const { data: existing, error: getErr } = await supabase.from('tasks').select('*').eq('id', taskId).maybeSingle();
-      if (getErr || !existing) throw new Error('Tugas tidak ditemukan.');
-
-      let meta = {};
-      try {
-        meta = typeof existing.description === 'string' && existing.description.startsWith('{') ? JSON.parse(existing.description) : {};
-      } catch {
-        meta = { text: existing.description };
-      }
-
-      const submissions = meta.submissions || [];
-      // Remove submission if user is submitter or in the group
-      const updatedSubmissions = submissions.filter(s => {
-        if (s.userId === userId) return false;
-        if (s.groupMembers?.some(m => m.userId === userId)) return false;
-        return true;
-      });
-      meta.submissions = updatedSubmissions;
-
-      const { error: updErr } = await supabase.from('tasks').update({
-        description: JSON.stringify(meta),
-        updated_at: new Date().toISOString()
-      }).eq('id', taskId);
-
-      if (updErr) throw updErr;
-      return true;
-    },
-
-    updateSubmission: async (taskId, submissionId, updates) => {
-      const { data: existing, error: getErr } = await supabase.from('tasks').select('*').eq('id', taskId).maybeSingle();
-      if (getErr || !existing) throw new Error('Tugas tidak ditemukan.');
-
-      let meta = {};
-      try {
-        meta = typeof existing.description === 'string' && existing.description.startsWith('{') ? JSON.parse(existing.description) : {};
-      } catch {
-        meta = { text: existing.description };
-      }
-
-      const submissions = meta.submissions || [];
-      let updatedSubmission = null;
-
-      const updatedSubmissions = submissions.map(s => {
-        const isMatch = s.id === submissionId || s.userId === submissionId || ('sub_' + s.id) === submissionId;
-        if (isMatch) {
-          updatedSubmission = {
-            ...s,
-            ...updates,
-            groupMembers: Array.isArray(updates.groupMembers) ? updates.groupMembers : s.groupMembers,
-            isGroup: updates.isGroup !== undefined ? Boolean(updates.isGroup) : s.isGroup,
-            groupName: updates.groupName !== undefined ? updates.groupName : s.groupName,
-            fileName: updates.fileName !== undefined ? updates.fileName : s.fileName,
-            updatedAt: new Date().toISOString()
-          };
-          return updatedSubmission;
-        }
-        return s;
-      });
-
-      meta.submissions = updatedSubmissions;
-
-      const { error: updErr } = await supabase.from('tasks').update({
-        description: JSON.stringify(meta),
-        updated_at: new Date().toISOString()
-      }).eq('id', taskId);
-
-      if (updErr) throw updErr;
-      return updatedSubmission;
-    },
-
-    moveSubmission: async (fromTaskId, toTaskId, submissionId) => {
-      if (fromTaskId === toTaskId) return true;
-
-      const { data: fromTask, error: fromErr } = await supabase.from('tasks').select('*').eq('id', fromTaskId).maybeSingle();
-      if (fromErr || !fromTask) throw new Error('Tugas sumber tidak ditemukan.');
-
-      const { data: toTask, error: toErr } = await supabase.from('tasks').select('*').eq('id', toTaskId).maybeSingle();
-      if (toErr || !toTask) throw new Error('Tugas tujuan tidak ditemukan.');
-
-      let fromMeta = {};
-      try {
-        fromMeta = typeof fromTask.description === 'string' && fromTask.description.startsWith('{') ? JSON.parse(fromTask.description) : {};
-      } catch {
-        fromMeta = { text: fromTask.description };
-      }
-
-      let toMeta = {};
-      try {
-        toMeta = typeof toTask.description === 'string' && toTask.description.startsWith('{') ? JSON.parse(toTask.description) : {};
-      } catch {
-        toMeta = { text: toTask.description };
-      }
-
-      const fromSubs = fromMeta.submissions || [];
-      const toSubs = toMeta.submissions || [];
-
-      const targetIndex = fromSubs.findIndex(s => s.id === submissionId || s.userId === submissionId || ('sub_' + s.id) === submissionId);
-      if (targetIndex === -1) throw new Error('Pengumpulan tugas tidak ditemukan pada tugas sumber.');
-
-      const [subToMove] = fromSubs.splice(targetIndex, 1);
-      toSubs.push(subToMove);
-
-      fromMeta.submissions = fromSubs;
-      toMeta.submissions = toSubs;
-
-      const { error: updFromErr } = await supabase.from('tasks').update({
-        description: JSON.stringify(fromMeta),
-        updated_at: new Date().toISOString()
-      }).eq('id', fromTaskId);
-      if (updFromErr) throw updFromErr;
-
-      const { error: updToErr } = await supabase.from('tasks').update({
-        description: JSON.stringify(toMeta),
-        updated_at: new Date().toISOString()
-      }).eq('id', toTaskId);
-      if (updToErr) throw updToErr;
-
-      return true;
-    },
-
-    update: async (taskId, updates) => {
-      const { data: existing, error: getErr } = await supabase.from('tasks').select('*').eq('id', taskId).maybeSingle();
-      if (getErr || !existing) throw new Error('Tugas tidak ditemukan.');
-
-      let meta = {};
-      try {
-        meta = typeof existing.description === 'string' && existing.description.startsWith('{') ? JSON.parse(existing.description) : {};
-      } catch {
-        meta = { text: existing.description };
-      }
-
-      // Strictly preserve existing student submissions
-      const submissions = meta.submissions || [];
-
-      if (updates.description !== undefined) meta.text = updates.description;
-      if (updates.instructions !== undefined) meta.instructions = updates.instructions;
-      if (updates.lecturer !== undefined) meta.lecturer = updates.lecturer;
-      if (updates.submissionRequired !== undefined) meta.submissionRequired = updates.submissionRequired;
-      if (updates.submissionType !== undefined) meta.submissionType = updates.submissionType;
-      if (updates.driveTask) meta.driveTask = updates.driveTask;
-      if (updates.attachments !== undefined) meta.attachments = updates.attachments;
-
       const rowUpdates = {
         updated_at: new Date().toISOString()
       };
@@ -1897,11 +1444,12 @@ export const dbService = {
       if (updates.dueDate !== undefined) rowUpdates.due_date = updates.dueDate;
       if (updates.dueTime !== undefined) rowUpdates.due_time = updates.dueTime;
       if (updates.attachments !== undefined) rowUpdates.attachments = updates.attachments;
-      rowUpdates.description = JSON.stringify(meta);
-
-      const { error: updErr } = await supabase.from('tasks').update(rowUpdates).eq('id', taskId);
-      if (updErr) throw updErr;
-
+      rowUpdates.description = JSON.stringify(patch);
+      const existing = await classWrite(classId,semester,'edit',{
+        table:'tasks',id:taskId,item:cleanForFirestore('tasks',rowUpdates)
+      });
+      const meta = JSON.parse(existing.description);
+      const submissions = meta.submissions || [];
       return {
         id: taskId,
         classId: existing.workspace_id,
@@ -1922,9 +1470,7 @@ export const dbService = {
       };
     },
 
-    delete: async (taskId) => {
-      await supabase.from('tasks').delete().eq('id', taskId);
-    }
+    delete: (id,classId,semester) => classWrite(classId,semester,'archive',{table:'tasks',id})
   },
 
   // 4. FILES (Central Library, stored in Notes table)
@@ -1988,8 +1534,7 @@ export const dbService = {
         updated_at: new Date().toISOString()
       };
 
-      const { error } = await supabase.from('notes').insert(row);
-      if (error) throw error;
+      await classWrite(classId,semester,'create',{table:'notes',id,item:cleanForFirestore('notes',row)});
 
       return {
         id,
@@ -2008,33 +1553,7 @@ export const dbService = {
       };
     },
 
-    delete: async (fileId) => {
-      if (typeof fileId === 'string' && fileId.startsWith('sub_')) {
-        // Remove from task submissions
-        const { data: allTasks } = await supabase.from('tasks').select('*');
-        for (const task of (allTasks || [])) {
-          let meta = {};
-          try {
-            meta = typeof task.description === 'string' && task.description.startsWith('{') ? JSON.parse(task.description) : {};
-          } catch {
-            continue;
-          }
-          const subs = meta.submissions || [];
-          const foundIndex = subs.findIndex(s => ('sub_' + (s.id || `${s.userId}_${task.id}`)) === fileId || s.id === fileId);
-          if (foundIndex !== -1) {
-            subs.splice(foundIndex, 1);
-            meta.submissions = subs;
-            await supabase.from('tasks').update({
-              description: JSON.stringify(meta),
-              updated_at: new Date().toISOString()
-            }).eq('id', task.id);
-            break;
-          }
-        }
-      } else {
-        await supabase.from('notes').delete().eq('id', fileId);
-      }
-    },
+    delete: (id,classId,semester) => classWrite(classId,semester,'archive',{table:'notes',id}),
 
     syncDriveFileNames: async (classId, updatesByDriveId, semester=1) => {
       if (!classId || !updatesByDriveId || Object.keys(updatesByDriveId).length === 0) return 0;
@@ -2170,8 +1689,7 @@ export const dbService = {
         updated_at: new Date().toISOString()
       };
 
-      const { error } = await supabase.from('notes').insert(row);
-      if (error) throw error;
+      await classWrite(classId,semester,'create',{table:'notes',id,item:cleanForFirestore('notes',row)});
 
       return {
         id,
@@ -2186,15 +1704,8 @@ export const dbService = {
       };
     },
 
-    pin: async (classId, id, pinned) => {
-      const { error } = await supabase.from('notes').update({ pinned })
-        .eq('workspace_id', classId).eq('category', 'announcement').eq('id', id).select('id').single();
-      if (error) throw error;
-    },
-
-    delete: async (announcementId) => {
-      await supabase.from('notes').delete().eq('id', announcementId);
-    }
+    pin: (classId,id,pinned,semester) => classWrite(classId,semester,'pin',{table:'notes',id,item:{pinned}}),
+    delete: (id,classId,semester) => classWrite(classId,semester,'archive',{table:'notes',id})
   },
 
   // 6. FORUM & SMALL CLASS GROUPS (Stored in Notes table with category = 'group')
@@ -2966,89 +2477,22 @@ export const dbService = {
   // 12. CLASS STRUCTURE (Pengurus: Komti, Wakil Komti, Bendahara, Divisi / PJ)
   lecturerContacts: {
     subscribe(classId, receive, onError) {
-      return onSnapshot(doc(db,'workspaces',classId,'meta','lecturers'),
-        snap=>receive(snap.data()?.contacts || []),onError);
+      return observeMeta(classId,'lecturers',receive,onError);
     },
-    async save(classId, input, remove=false) {
-      const ref = doc(db,'workspaces',classId,'meta','lecturers');
-      const entry = {...input,id:input.id || crypto.randomUUID()};
-      await runTransaction(db,async tx=>{
-        const snapshot = await tx.get(ref);
-        const contacts = changeContacts(snapshot.data()?.contacts || [],entry,remove);
-        tx.set(ref,{contacts},{merge:true});
-      });
+    async save(classId,input,remove=false) {
+      const item={...input,id:input.id || crypto.randomUUID()};
+      const contacts=await classWrite(classId,1,'contacts',{item,remove});
+      publishMeta(classId,'lecturers',contacts);
     }
   },
 
   structure: {
-    get: async (classId) => {
-      if (!classId) return null;
-      try {
-        const docRef = doc(db, 'workspaces', classId, 'meta', 'structure');
-        const snap = await getDoc(docRef);
-        if (snap.exists()) {
-          return snap.data();
-        }
-        return null;
-      } catch (err) {
-        console.error('Error getting class structure:', err);
-        return null;
-      }
+    get: classId => readMeta(classId,'structure'),
+    async save(classId,item) {
+      const result=await classWrite(classId,1,'structure',{item});
+      publishMeta(classId,'structure',result);
+      return result;
     },
-
-    save: async (classId, structureData, actor = null) => {
-      if (!classId) throw new Error('Class ID is required');
-      try {
-        const docRef = doc(db, 'workspaces', classId, 'meta', 'structure');
-        const cleanData = sanitizeForFirestore({
-          ...structureData,
-          updatedAt: new Date().toISOString(),
-          updatedBy: actor ? {
-            name: actor.name || actor.displayName || actor.email || 'Pengurus',
-            email: actor.email || '',
-            role: actor.role || 'komti'
-          } : null
-        });
-        await setDoc(docRef, cleanData, { merge: true });
-
-        // Log structure update
-        if (actor) {
-          try {
-            await dbService.logs.create(classId, {
-              actionType: 'structure_update',
-              title: 'Struktur Organisasi Kelas Diperbarui',
-              details: `${actor.name || 'Komti / Wakil Komti'} memperbarui susunan pengurus kelas (Komti, Wakil, Bendahara, Divisi / PJ).`,
-              actor: { name: actor.name || actor.displayName || 'Pengurus', role: actor.role || 'komti' },
-              color: 'indigo'
-            });
-          } catch {}
-        }
-
-        return cleanData;
-      } catch (err) {
-        console.error('Error saving class structure:', err);
-        throw err;
-      }
-    },
-
-    subscribe: (classId, callback) => {
-      if (!classId) return () => {};
-      try {
-        const docRef = doc(db, 'workspaces', classId, 'meta', 'structure');
-        return onSnapshot(docRef, (snap) => {
-          if (snap.exists()) {
-            callback(snap.data());
-          } else {
-            callback(null);
-          }
-        }, (err) => {
-          console.warn('Class structure subscription error:', err);
-        });
-      } catch (err) {
-        console.warn('Error subscribing to class structure:', err);
-        return () => {};
-      }
-    }
+    subscribe: (classId,callback) => observeMeta(classId,'structure',callback)
   }
 };
-

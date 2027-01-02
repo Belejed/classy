@@ -1,4 +1,4 @@
-import {classRequest} from './utils/classRequest.js';
+import {classRequest,classWrite} from './utils/classRequest.js';
 import {useSemester} from './utils/useSemester';
 import {classFiles} from './utils/classFiles';
 import {semesterUts} from './utils/semesters';
@@ -7,7 +7,7 @@ import React, { useState, useEffect, useRef, useMemo, lazy, Suspense } from 'rea
 import { Routes, Route, Navigate, useNavigate, useParams, useLocation } from 'react-router-dom';
 import { Toaster, toast } from 'react-hot-toast';
 import { authService, dbService, isSuperAdmin, isClassBlocked } from './utils/db';
-import { extractDriveFileId, moveFileToDriveTrash, moveFilesToDriveTrash, ensureDriveTaskFolder } from './utils/driveUpload';
+import { ensureDriveTaskFolder } from './utils/driveUpload';
 import { unlockBodyScroll } from './components/ModalPortal';
 import { Wrench } from 'lucide-react';
 
@@ -290,6 +290,7 @@ export default function App() {
       }
     } catch (err) {
       console.error('Failed to load classes:', err);
+      toast.error(err.message || 'Gagal memuat kelas. Periksa koneksi dan coba lagi.', {id:'class-load'});
     } finally {
       setClassesLoading(false);
     }
@@ -489,7 +490,7 @@ export default function App() {
   };
 
   const handleUpdateSchedule = async (scheduleId, updates) => {
-    const updated = await dbService.schedules.update(scheduleId, updates);
+    const updated = await dbService.schedules.update(scheduleId, updates,currentClass.id,semester);
     if (scopeRef.current===scope) setSchedules(prev => prev.map(s => s.id === scheduleId ? { ...s, ...updated } : s));
 
     const isTemp = Boolean(updated.isTemporary);
@@ -530,7 +531,7 @@ export default function App() {
       toast.error('Wakil Komti dan Kepala Divisi tidak memiliki izin menghapus jadwal.');
       return;
     }
-    await dbService.schedules.delete(scheduleId);
+    await dbService.schedules.delete(scheduleId,currentClass.id,semester);
     if (scopeRef.current===scope) setSchedules(prev => prev.filter(s => s.id !== scheduleId));
   };
 
@@ -588,7 +589,7 @@ export default function App() {
   };
 
   const handleUpdateTask = async (taskId, updates) => {
-    const updated = await dbService.tasks.update(taskId, updates);
+    const updated = await dbService.tasks.update(taskId, updates,currentClass.id,semester);
     if (scopeRef.current===scope) setTasks(prev => prev.map(t => t.id === taskId ? { ...t, ...updated } : t));
 
     try {
@@ -609,99 +610,44 @@ export default function App() {
   };
 
   const handleSubmitAssignment = async (taskId, submissionData) => {
-    // If student previously submitted files with different URLs, move the old ones to Trash in Drive
-    const currentTask = tasks?.find(t => t.id === taskId);
-    const existingSub = currentTask?.submissions?.find(s => s.userId === submissionData.userId || s.groupMembers?.some(m => m.userId === submissionData.userId));
-    
-    const sub = await dbService.tasks.submit(taskId, submissionData);
-    if (existingSub && !existingSub.isLink && existingSub.userId === submissionData.userId) {
-      const keep = new Set([sub.fileUrl, ...sub.files.map(f => f.url)].map(extractDriveFileId));
-      // Only remove uploads with a recorded Drive ID, never external links.
-      const itemsToTrash = (existingSub.files || [])
-        .filter(f => !f.isLink && f.fileId && !keep.has(f.fileId))
-        .map(f => f.fileId);
-      if (itemsToTrash.length > 0) {
-        try {
-          await moveFilesToDriveTrash(itemsToTrash);
-        } catch (trashErr) {
-          console.warn('Gagal memindahkan berkas tugas lama ke folder Trash di Drive:', trashErr);
-        }
-      }
+    const {destination,previousId,previousTime,...item}=submissionData;
+    if (scopeRef.current!==scope) throw Error('Kelas berubah. Buka kembali tugas asal.');
+    if (destination && (destination.classId!==currentClass.id || destination.semester!==semester)) {
+      throw Error('Kelas atau semester sudah berubah. Kembali ke tugas asal.');
+    }
+    const sub = await classWrite(currentClass.id,semester,'submit',{
+      table:'tasks',id:taskId,item,previousId,previousTime
+    });
+    const refreshed = await dbService.tasks.list(currentClass.id,semester).catch(()=>null);
+    if (scopeRef.current===scope) {
+      if (refreshed) setTasks(refreshed);
+      else setTasks(prev=>prev?.map(t=>t.id===taskId ? {...t,submissions:[
+        ...t.submissions.filter(s=>s.userId!==user.uid),sub
+      ]} : t));
     }
 
-    const refreshed = await dbService.tasks.list(currentClass.id,semester);
-    if (scopeRef.current===scope) setTasks(refreshed);
-
-    try {
-      const targetTask = refreshed.find(t => t.id === taskId);
-      const isGroup = Boolean(submissionData.isGroup);
-      const isPaper = !submissionData.fileUrl && (!submissionData.files || submissionData.files.length === 0);
-      const groupName = (submissionData.groupName || '').trim();
-      const groupList = Array.isArray(submissionData.groupMembers) && submissionData.groupMembers.length > 0
-        ? submissionData.groupMembers.map(m => m.userName || m.name).filter(Boolean).join(', ')
-        : '';
-      const fileCountInfo = Array.isArray(submissionData.files) && submissionData.files.length > 1
-        ? `${submissionData.files.length} berkas`
-        : submissionData.fileName;
-
-      const logTitle = isGroup
-        ? `${submissionData.userName} ${isPaper ? 'menandai tugas kelompok selesai' : 'mengumpulkan tugas kelompok'} ${groupName ? `[${groupName}]` : ''}`
-        : `${submissionData.userName} ${isPaper ? 'menandai tugas selesai' : 'mengumpulkan tugas'}`;
-
-      const logDetails = isGroup
-        ? `${submissionData.userName} ${isPaper ? 'menandai tugas fisik (paper/kertas)' : 'mengumpulkan berkas'} kelompok ${groupName ? `"${groupName}" ` : ''}${fileCountInfo ? `("${fileCountInfo}")` : ''}${groupList ? ` bersama: ${groupList}` : ''} untuk tugas "${targetTask?.title || 'Tugas Kuliah'}".`
-        : `${submissionData.userName} ${isPaper ? 'menandai tugas fisik (paper/kertas) selesai dikerjakan' : `mengumpulkan berkas "${fileCountInfo}"`} untuk tugas "${targetTask?.title || 'Tugas Kuliah'}".`;
-
-      await dbService.logs.create(currentClass.id, {
-        actionType: 'task_submit',
-        title: logTitle,
-        details: logDetails,
-        actor: { name: submissionData.userName, email: user?.email, role: 'student' },
-        targetName: targetTask?.title || '',
-        color: 'sky'
-      });
-      handleRefreshLogs();
-    } catch {}
-
+    if (scopeRef.current===scope) handleRefreshLogs();
     return sub;
   };
 
   const handleDeleteSubmission = async (taskId, userId) => {
     const currentTask = tasks?.find(t => t.id === taskId);
     const existingSub = currentTask?.submissions?.find(s => s.userId === userId || s.groupMembers?.some(m => m.userId === userId));
-    const urlsToTrash = [
-      ...(existingSub?.files?.filter(f => !f.isLink)?.map(f => f.url) || []),
-      (!existingSub?.isLink ? existingSub?.fileUrl : null)
-    ].filter(Boolean);
-
-    if (urlsToTrash.length > 0) {
-      try {
-        await moveFilesToDriveTrash(urlsToTrash);
-      } catch (trashErr) {
-        console.warn('Gagal memindahkan berkas tugas ke folder Trash di Drive:', trashErr);
-      }
+    await classWrite(currentClass.id,semester,'withdraw',{
+      table:'tasks',id:taskId,previousId:existingSub?.id,previousTime:existingSub?.submittedAt
+    });
+    const refreshed = await dbService.tasks.list(currentClass.id,semester).catch(()=>null);
+    if (scopeRef.current===scope) {
+      if (refreshed) setTasks(refreshed);
+      else setTasks(prev=>prev?.map(task=>task.id===taskId ? {...task,
+        submissions:task.submissions.filter(s=>s!==existingSub)} : task) ?? null);
     }
 
-    await dbService.tasks.unsubmit(taskId, userId);
-    const refreshed = await dbService.tasks.list(currentClass.id,semester);
-    if (scopeRef.current===scope) setTasks(refreshed);
-
-    try {
-      await dbService.logs.create(currentClass.id, {
-        actionType: 'task_unsubmit',
-        title: `Pengumpulan tugas dibatalkan`,
-        details: `${user?.displayName || 'Mahasiswa'} membatalkan pengumpulan tugas "${currentTask?.title || taskId}". Berkas tugas telah dihapus.`,
-        actor: { name: user?.displayName, email: user?.email, role: currentClass?.userRole },
-        targetName: currentTask?.title || '',
-        color: 'rose'
-      });
-      handleRefreshLogs();
-    } catch {}
+    if (scopeRef.current===scope) handleRefreshLogs();
   };
 
   const handleOrganize = async change => {
-    const {saveReview}=await import('./utils/reviewStore');
-    const changes=await saveReview({...currentClass,semester},user,change);
+    const changes=await classWrite(currentClass.id,semester,'review',{table:'tasks',id:change.taskId,change});
     if(scopeRef.current===scope) setTasks(prev=>prev?.map(task=>{
       const updated=changes.find(item=>item.id===task.id);
       return updated ? {...task,submissions:updated.submissions} : task;
@@ -716,27 +662,7 @@ export default function App() {
     }
     const taskToDelete = tasks?.find(t => t.id === taskId);
 
-    // If this task has submissions with Google Drive URLs, move them to Trash in Drive
-    if (taskToDelete?.submissions && taskToDelete.submissions.length > 0) {
-      const subUrls = [];
-      taskToDelete.submissions.forEach(s => {
-        if (Array.isArray(s.files)) {
-          s.files.forEach(f => f.url && !subUrls.includes(f.url) && subUrls.push(f.url));
-        }
-        if (s.fileUrl && !subUrls.includes(s.fileUrl)) {
-          subUrls.push(s.fileUrl);
-        }
-      });
-      if (subUrls.length > 0) {
-        try {
-          await moveFilesToDriveTrash(subUrls);
-        } catch (trashErr) {
-          console.warn('Gagal memindahkan berkas tugas ke folder Trash di Drive:', trashErr);
-        }
-      }
-    }
-
-    await dbService.tasks.delete(taskId);
+    await dbService.tasks.delete(taskId,currentClass.id,semester);
     if (scopeRef.current===scope) setTasks(prev => prev.filter(t => t.id !== taskId));
 
     try {
@@ -766,22 +692,9 @@ export default function App() {
     }
     const targetFile = fileObj || files?.find(f => f.id === fileId);
 
-    // Extract storageUrl or drive fileId
-    const targetUrlOrId = targetFile?.driveFileId || targetFile?.storageUrl || (typeof fileId === 'object' ? (fileId?.driveFileId || fileId?.storageUrl) : null);
-
-    // If file has a Google Drive link, move it to 'Trash' folder in Drive instead of permanent deletion
-    if (targetUrlOrId) {
-      try {
-        const trashResult = await moveFileToDriveTrash(targetUrlOrId);
-        console.log('Moved file to Drive Trash:', trashResult);
-      } catch (trashErr) {
-        console.warn('Gagal memindahkan file ke folder Trash di Drive:', trashErr);
-      }
-    }
-
     const idToDelete = typeof fileId === 'string' ? fileId : targetFile?.id;
     if (idToDelete) {
-      await dbService.files.delete(idToDelete);
+      await dbService.files.delete(idToDelete,currentClass.id,semester);
       if (scopeRef.current===scope) setMaterials(prev => prev?.filter(f => f.id !== idToDelete) ?? null);
 
       // If deleted file was a task submission, refresh tasks so task cards reflect it immediately!
@@ -848,7 +761,7 @@ export default function App() {
     if (!canManageAnnouncements(currentClass.userRole, !!user?.uid && user.uid === currentClass.ownerId)) {
       throw new Error('Kamu tidak memiliki izin mengubah sematan.');
     }
-    await dbService.announcements.pin(currentClass.id, id, pinned);
+    await dbService.announcements.pin(currentClass.id, id, pinned,semester);
     if (scopeRef.current===scope) setAnnouncements(prev => prev?.map(a => a.id === id ? { ...a, pinned } : a));
   };
 
@@ -859,7 +772,7 @@ export default function App() {
       return;
     }
     const annToDelete = announcements?.find(a => a.id === id);
-    await dbService.announcements.delete(id);
+    await dbService.announcements.delete(id,currentClass.id,semester);
     if (scopeRef.current===scope) setAnnouncements(prev => prev.filter(a => a.id !== id));
 
     try {

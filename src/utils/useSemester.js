@@ -1,3 +1,4 @@
+import {semesterState} from './semesters.js';
 import {useEffect,useState} from 'react';
 import {dbService} from './db';
 
@@ -15,6 +16,9 @@ export function useSemester(classId,uid) {
   return {...current,
     retry:()=>setAttempt(n=>n+1),
     select:number=>setState(prev=>({...prev,number})),
-    activate:(expected,target)=>dbService.semesters.activate(classId,expected,target)
+    activate:async (expected,target)=>{
+      const update=await dbService.semesters.activate(classId,expected,target);
+      setState(prev=>prev?.key===key ? {...semesterState(update),number:target,key} : prev);
+    }
   };
 }

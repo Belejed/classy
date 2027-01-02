@@ -304,28 +304,15 @@ export default function ClassFiles({
         u.id === id ? { ...u, progress: 15, statusMessage: 'Mengunggah ke Google Drive...' } : u
       ));
 
-      let fileUrl = '';
-      let fileSize = `${(fileObj.size / (1024 * 1024)).toFixed(2)} MB`;
-      let driveFileId = null;
-
-      try {
-        const driveRes = await uploadToGoogleDrive({
-          file: fileObj,
-          name: fileName,
-          destination: {classId:currentClass.id, semester, course:finalCourse, folder:targetFolder, category}
-        });
-        fileUrl = driveRes.webViewLink || driveRes.previewUrl;
-        driveFileId = driveRes.fileId || null;
-        fileSize = driveRes.fileSize || fileSize;
-      } catch (driveErr) {
-        toast.error('Drive tidak tersedia. Berkas hanya akan disimpan di Classy.');
-        const reader = new FileReader();
-        fileUrl = await new Promise((resolve,reject) => {
-          reader.onerror = ()=>reject(new Error("Berkas tidak dapat dibaca."));
-          reader.onload = () => resolve(reader.result);
-          reader.readAsDataURL(fileObj);
-        });
-      }
+      const driveRes = await uploadToGoogleDrive({
+        file: fileObj,
+        name: fileName,
+        destination: {classId:currentClass.id, semester, course:finalCourse, folder:targetFolder, category}
+      });
+      const fileUrl = driveRes.webViewLink || driveRes.previewUrl;
+      if (!fileUrl) throw new Error('Drive belum memberikan tautan berkas. Coba unggah lagi.');
+      const driveFileId = driveRes.fileId || null;
+      const fileSize = driveRes.fileSize || `${(fileObj.size / (1024 * 1024)).toFixed(2)} MB`;
 
       clearInterval(progressTimer);
 
