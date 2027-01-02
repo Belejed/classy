@@ -98,9 +98,21 @@ function analyticsFixture(dedicated) {
   return {send,room,records};
 }
 
-for (const dedicated of [false,true]) {
-  test('record and report with '+(dedicated?'existing named database':'private main collection'),async()=>{
-    const {send,records}=analyticsFixture(dedicated);
+test('disabled analytics and main database stop before membership reads or writes',async()=>{
+  const {send,records}=analyticsFixture(false);
+  for (const action of ['report','record']) {
+    const res=await send('a',{action,screen:'tasks',seconds:10,days:7});
+    assert.equal(res.code,503);
+  }
+  assert.equal(records.size,0);
+  const res={setHeader(){},status(code){this.code=code;return this;},json(){}};
+  const req={method:'POST',body:{action:'report',classId:'room',days:7},headers:{authorization:'Bearer session'}};
+  await handleAnalytics(req,res,()=>null);
+  assert.equal(res.code,503);
+});
+
+test('record and report using the dedicated database',async()=>{
+    const {send,records}=analyticsFixture(true);
     const saved=await send('c',{action:'record',screen:'tasks',seconds:15,uid:'a'});
     assert.equal(saved.code,200);
     const [entry]=records.values();
@@ -115,10 +127,10 @@ for (const dedicated of [false,true]) {
       assert.deepEqual(report.data.features,{tasks:15});
     }
   });
-}
+
 
 test('server checks membership, role and workspace before accessing class activity',async()=>{
-  const {send,room,records}=analyticsFixture(false);
+  const {send,room,records}=analyticsFixture(true);
   const report={action:'report',role:'komti',days:7};
   for (const uid of ['c','d','stranger']) assert.equal((await send(uid,report)).code,403);
   assert.equal((await send('a',{...report,classId:'other'})).code,403);

@@ -28,6 +28,7 @@ import {
 export default function ClassLobby({ 
   currentUser, 
   classes = [], 
+  classLoadError = '',
   classesLoading = false,
   onSelectClass, 
   onRefreshClasses, 
@@ -251,7 +252,7 @@ export default function ClassLobby({
             </div>
 
             <div className="flex items-center gap-2">
-              {classes.length === 0 || isSuperAdmin(currentUser) ? (
+              {!classLoadError && (classes.length === 0 || isSuperAdmin(currentUser)) ? (
                 <>
                   <button
                     onClick={() => {
@@ -323,6 +324,18 @@ export default function ClassLobby({
                   <div className="w-32 h-9 rounded-xl animate-shimmer" />
                 </div>
               </div>
+            </div>
+          ) : classLoadError ? (
+            <div role="alert" className="max-w-xl rounded-3xl bg-white p-6 text-slate-900">
+              <h3 className="flex items-center gap-2 text-lg font-semibold">
+                <AlertCircle size={20} className="text-amber-700" /> Kelas belum bisa dimuat
+              </h3>
+              <p className="mt-2 text-sm">{classLoadError}</p>
+              <p className="mt-1 text-sm">Keanggotaanmu tetap tersimpan.</p>
+              <button type="button" className="mt-4 flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white"
+                onClick={()=>onRefreshClasses()}>
+                <RefreshCw size={16}/> Coba lagi
+              </button>
             </div>
           ) : classes.length === 0 ? (
             <div className="bg-white dark:bg-[#151D2F] border border-[#E2E8F0] dark:border-slate-800 rounded-3xl p-6 sm:p-10 text-center space-y-4 shadow-2xs">

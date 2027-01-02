@@ -2,10 +2,9 @@
 
 ## Penyimpanan
 
-Server memilih satu sumber data untuk membaca laporan dan mencatat aktivitas.
+Analitik aktif hanya saat server memiliki `CLASSY_ANALYTICS_CREDENTIALS` untuk database terpisah `classy-analytics`. Terapkan `analytics.rules` pada database tersebut. Data aktivitas disimpan di `classes/{classId}/usage`. Verifikasi keanggotaan tetap membaca kelas di database utama.
 
-- Jika `CLASSY_ANALYTICS_CREDENTIALS` tersedia, server menggunakan database Firestore `classy-analytics` di proyek yang sama dan jalur lama `classes/{classId}/usage`. Terapkan `analytics.rules` di database ini.
-- Jika kredensial khusus kosong, server memakai `CLASSY_LOGIN_CREDENTIALS` dan koleksi privat `classAnalytics/{classId}/usage` di Firestore utama. Aturan `firestore.rules` menutup akses langsung dari browser. Jalur ini memakai kuota baca dan tulis Firestore utama.
+Saat kredensial khusus kosong, aplikasi menghentikan pencatatan dan laporan sebelum membaca Firestore. Riwayat lama di `classAnalytics/{classId}/usage` di database utama tetap tersimpan. Server tidak menyalin atau menghapusnya.
 
 Simpan kredensial JSON hanya di server. Akun layanan perlu izin verifikasi Auth, baca keanggotaan kelas, serta baca dan tulis aktivitas. Pertahankan konfigurasi penyimpanan saat memperbarui aplikasi agar riwayat tetap terbaca. Perubahan konfigurasi tidak memindahkan dokumen lama.
 

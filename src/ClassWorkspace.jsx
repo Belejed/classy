@@ -67,6 +67,7 @@ export default function ClassWorkspace({
   onOrganize,
   logError,
   classesLoading,
+  classLoadError,
   logs,
   onRefreshClasses,
   onRefreshLogs,
@@ -115,13 +116,18 @@ export default function ClassWorkspace({
   },[activeTab,classId]);
 
   const tracking=Boolean(classId) && currentClass?.id===classId && !isClassBlocked(currentClass);
-  useUsage(user?.uid,tracking ? classId : null,activeTab);
+  useUsage(user?.uid,tracking && currentClass.analyticsEnabled ? classId : null,activeTab);
 
   // Ensure currentClass matches the URL classId
   useEffect(() => {
-    if (!classId) return;
+    if (!classId || classesLoading) return;
 
     if (currentClass && currentClass.id === classId) {
+      return;
+    }
+
+    if (classLoadError) {
+      navigate('/lobby',{replace:true});
       return;
     }
 
@@ -171,11 +177,12 @@ export default function ClassWorkspace({
           toast.error('Kelas tidak ditemukan.');
           navigate('/lobby');
         }
-      }).catch(() => {
+      }).catch(error => {
+        if (error?.code==='firestore-quota') toast.error(error.message,{id:'class-quota'});
         navigate('/lobby');
       });
     }
-  }, [classId, classes, classesLoading, currentClass, user]);
+  }, [classId, classes, classesLoading, classLoadError, currentClass, user]);
 
   // Scroll to top cleanly and ensure body scroll is unlocked when switching tabs
   useEffect(() => {
@@ -498,7 +505,14 @@ export default function ClassWorkspace({
             )}
 
             {activeTab === 'analytics' && currentClass.id === classId && (
-              <ClassAnalytics key={classId + ':' + user.uid} classId={classId} uid={user.uid}/>
+              currentClass.analyticsEnabled ? (
+                <ClassAnalytics key={classId + ':' + user.uid} classId={classId} uid={user.uid}/>
+              ) : (
+                <section className="rounded-3xl bg-white p-6">
+                  <h2 className="text-xl font-bold">Analitik kelas dijeda</h2>
+                  <p className="mt-2 text-sm">Pencatatan aktivitas dijeda untuk menghemat kuota kelas. Riwayat yang sudah tersimpan tetap ada.</p>
+                </section>
+              )
             )}
             {activeTab === 'logs' && (!canDeleteAnything(currentClass.userRole,owner) ? <p>Akses log terbatas untuk Komti dan dosen.</p> : logs===null ? <DashboardSkeleton/> :
               <Suspense fallback={<DashboardSkeleton />}>

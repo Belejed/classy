@@ -298,7 +298,7 @@ export default async function handler(req, res) {
     const allTasks = taskSnap.docs.map(d => ({ id: d.id, ...d.data() }));
 
     // 4. Fetch announcements from Firestore
-    const annSnap = await db.collection('notes').get();
+    const annSnap = await db.collection('notes').where('category','==','announcement').get();
     const allAnnouncements = annSnap.docs
       .map(d => ({ id: d.id, ...d.data() }))
       .filter(a => a.category === 'announcement')

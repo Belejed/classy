@@ -138,7 +138,7 @@ export const setupGlobalUpdateListeners = ({ onRefreshData } = {}) => {
 
   // Handle visibility: whenever user returns to the tab, quietly sync data from Supabase
   let lastRefreshTime = Date.now();
-  const MIN_REFRESH_INTERVAL_MS = 60 * 1000; // 60 seconds throttle between background data fetches
+  const MIN_REFRESH_INTERVAL_MS = 5 * 60 * 1000; // Avoid refetching a semester on frequent tab switches.
 
   const handleUserReturn = async () => {
     const now = Date.now();

@@ -36,6 +36,9 @@ export default function App() {
   const [classes, setClasses] = useState([]);
   const [currentClass, setCurrentClass] = useState(null);
   const [classesLoading, setClassesLoading] = useState(true);
+  const [classLoadError,setClassLoadError]=useState('');
+  const classRequestId=useRef(0);
+  const quotaRetryAt=useRef(0);
 
   // Class Domain Data (null until fetched from database to prevent flashing 0s)
   const [schedules, setSchedules] = useState(null);
@@ -270,38 +273,58 @@ export default function App() {
   }, []);
 
   // 2. Load Classes when user is authenticated
-  const loadUserClasses = async () => {
-    if (!user) return;
-    setClassesLoading(true);
-    try {
-      // Old cached membership must not grant access after a role change.
+  const loadUserClasses = async (activeId) => {
+    if (!user) return false;
+    const target=typeof activeId==='string' && activeId===currentClass?.id ? activeId : undefined;
+    const request=++classRequestId.current;
+    if (!target) {
+      setClassesLoading(true);
+      // Discard legacy membership snapshots, including on a failed refresh.
       try { localStorage.removeItem(`classy_cached_user_classes_${user.uid}`); } catch {}
-      const userClasses = await dbService.classes.list(user.uid, user.email, user.phoneNumber);
-      setClasses(userClasses);
-
-      if (currentClass) {
-        const stillValid = userClasses.find(c => c.id === currentClass.id);
-        setCurrentClass(stillValid || null);
+    }
+    try {
+      const rows=await dbService.classes.list(user.uid,user.email,user.phoneNumber,target);
+      if (request!==classRequestId.current) return false;
+      setClassLoadError('');
+      quotaRetryAt.current=0;
+      if (target) {
+        setClasses(prev=>prev.map(c=>c.id===target ? rows[0] : c).filter(Boolean));
+      } else {
+        setClasses(rows);
       }
+      setCurrentClass(prev=>{
+        if (!prev || (target && prev.id!==target)) return prev;
+        return rows.find(c=>c.id===prev.id && c.membershipStatus==='approved') || null;
+      });
+      return !target || rows.some(c=>c.id===target && c.membershipStatus==='approved');
     } catch (err) {
-      console.error('Failed to load classes:', err);
-      toast.error(err.message || 'Gagal memuat kelas. Periksa koneksi dan coba lagi.', {id:'class-load'});
+      if (request!==classRequestId.current) return false;
+      const message=err.message || 'Gagal memuat kelas. Periksa koneksi dan coba lagi.';
+      if (err.code==='firestore-quota') quotaRetryAt.current=Date.now()+300000;
+      if (target && [401,403].includes(err.status)) {
+        setClasses(prev=>prev.filter(c=>c.id!==target));
+        setCurrentClass(prev=>prev?.id===target ? null : prev);
+      }
+      setClassLoadError(message);
+      if (target) toast.error(message,{id:'class-load'});
+      return false;
     } finally {
-      setClassesLoading(false);
+      if (request===classRequestId.current) setClassesLoading(false);
     }
   };
 
   useEffect(() => {
-    if (user) {
-      loadUserClasses();
-    } else {
-      setClasses([]);
-      setCurrentClass(null);
-    }
-  }, [user]);
+    setClassLoadError('');
+    setClasses([]);
+    setCurrentClass(null);
+    quotaRetryAt.current=0;
+    if (user?.uid) loadUserClasses();
+    else setClassesLoading(false);
+    return ()=>{classRequestId.current++;};
+  }, [user?.uid]);
 
   // Core data powers the dashboard, the notification bell and schedule reminders.
-  const term=useSemester(location.pathname.startsWith('/class/') ? currentClass?.id : null,user?.uid);
+  const term=useSemester(location.pathname.startsWith('/class/') ? currentClass?.id : null,user?.uid,currentClass);
   const semester=term.number;
   const scope=JSON.stringify([currentClass?.id,user?.uid,semester]);
   const scopeRef=useRef(scope);
@@ -336,6 +359,11 @@ export default function App() {
         dbService.announcements.list(cls.id,semester)
       ]);
       if (request !== contentRequest.current) return;
+      const quota=result.find(row=>row.status==='rejected' && row.reason?.code==='firestore-quota');
+      if (quota) {
+        quotaRetryAt.current=Date.now()+300000;
+        toast.error(quota.reason.message,{id:'class-quota'});
+      }
       [setSchedules,setTasks,setAnnouncements].forEach((set,i)=>{
         if (result[i].status === 'fulfilled') set(result[i].value || []);
         else if (!silent) set([]);
@@ -392,16 +420,17 @@ export default function App() {
     let active = true;
     const cleanup = setupGlobalUpdateListeners({
       onRefreshData: async () => {
-        if (user) {
-          await loadUserClasses();
-          if (active && currentClass?.id) {
+        if (user && !classesLoading && Date.now()>=quotaRetryAt.current) {
+          const id=location.pathname.startsWith('/class/') ? currentClass?.id : undefined;
+          const authorized=await loadUserClasses(id);
+          if (active && authorized && id) {
             await loadClassContent(currentClass, true);
           }
         }
       }
     });
     return () => { active = false; cleanup(); };
-  }, [user, currentClass?.id,semester]);
+  }, [user, currentClass?.id,semester,location.pathname,classesLoading]);
 
   // Helper to send class notifications via serverless Resend endpoint
   const sendClassNotificationEmail = async ({ subject, type = 'announcement', title, subtitle, message, metaRows = [], photoUrl = null, sendIndividual = true }) => {
@@ -1135,6 +1164,7 @@ export default function App() {
                 <ClassLobby
                   currentUser={user}
                   classes={classes}
+                  classLoadError={classLoadError}
                   classesLoading={classesLoading}
                   onSelectClass={(cls) => {
                     setCurrentClass(cls);
@@ -1191,6 +1221,7 @@ export default function App() {
                   handleApproveMember={handleApproveMember}
                   handleDenyMember={handleDenyMember}
                   handleUpdateClassSettings={handleUpdateClassSettings}
+                  classLoadError={classLoadError}
                   classesLoading={classesLoading}
                   logs={logs}
                   onRefreshClasses={loadUserClasses}

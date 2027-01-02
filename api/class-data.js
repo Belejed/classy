@@ -1,3 +1,4 @@
+import {listClassDocuments,shareRead,quotaExceeded} from '../server/classReads.js';
 import {invitation} from '../server/invitation.js';
 import {writeClass} from '../server/classWrites.js';
 import {classDatabase, membership} from '../server/classAccess.js';
@@ -21,7 +22,7 @@ export function workspaceView(doc, access) {
     waGroupLink:meta.waGroupLink, uts:meta.uts, semesterExams:meta.semesterExams,
     isBlocked:false, status:'active', ...(manager ? {komtiPin:meta.komtiPin} : {})
   });
-  return {id:doc.id, name:room.name, owner_id:room.owner_id, created_at:room.created_at,
+  return {analyticsEnabled:Boolean(process.env.CLASSY_ANALYTICS_CREDENTIALS),id:doc.id, name:room.name, owner_id:room.owner_id, created_at:room.created_at,
     invite_code:manager ? room.invite_code : undefined, members, description, activeSemester:term.active, semesterCount:term.count};
 }
 
@@ -56,10 +57,9 @@ export default async function handler(req,res) {
       return res.status(200).json({result});
     }
     if (!req.body.action && table === 'workspaces' && classId === undefined) {
-      const rooms = await db.collection('workspaces').get();
+      const rooms = await listClassDocuments(db);
       const rows = [];
-      for (const doc of rooms.docs) {
-        if (doc.id.startsWith('personal_')) continue;
+      for (const doc of rooms) {
         const access = membership(doc.data(),identity);
         if (access) rows.push(workspaceView(doc,access));
         else if (doc.data().members?.some(m=>m?.userId===identity.uid && m.status==='pending')) {
@@ -70,7 +70,8 @@ export default async function handler(req,res) {
       return res.status(200).json({rows});
     }
     if (typeof classId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(classId)) return fail(400);
-    const doc = await db.collection('workspaces').doc(classId).get();
+    const roomRef = db.collection('workspaces').doc(classId);
+    const doc = await shareRead('room:'+classId,()=>roomRef.get());
     const access = membership(doc.data(),identity);
     if (!access) return fail(403);
     if (['lecturers','structure'].includes(table) && !req.body.action) {
@@ -92,7 +93,9 @@ export default async function handler(req,res) {
     if (table === 'notes') query = query.where('category','==',category);
     if (category === 'activity_log') query = query.orderBy('updated_at','desc').limit(150);
     if (semester > 1) query = query.where('semester','in',[semester,String(semester)]);
-    const snap = await query.get();
+    // The query is the same for every member. Apply all per-user filters below.
+    const key=JSON.stringify([classId,table,category,semester]);
+    const snap = await shareRead(key,()=>query.get());
     const rows = snap.docs.map(d=>({...d.data(),id:d.id}))
       .filter(row=>{
         if (category !== 'file' || isClassManager(access.role,access.owner)) return true;
@@ -108,7 +111,10 @@ export default async function handler(req,res) {
   } catch (error) {
     if ([400,403,409].includes(error.status)) return res.status(error.status).json({error:error.message});
     if (error.code===7) return res.status(503).json({error:'Izin server Firestore belum tersedia.'});
-    if (error.code===8) return res.status(503).json({error:'Kuota Firestore habis. Coba lagi nanti.'});
+    if (quotaExceeded(error)) {
+      res.setHeader('Retry-After','300');
+      return res.status(503).json({code:'firestore-quota', error:'Kuota Firestore sedang penuh. Akses kelas tertunda. Coba lagi setelah kuota tersedia.'});
+    }
     return fail(503);
   }
 }

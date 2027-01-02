@@ -172,7 +172,10 @@ class FirestoreQueryBuilder {
           semester:term?.value, category:category?.value
         });
         const result=await response.json();
-        if (!response.ok) throw Error(typeof result.error==='string' ? result.error : 'Akses data kelas tidak tersedia.');
+        if (!response.ok) {
+          const message=typeof result.error==='string' ? result.error : 'Akses data kelas tidak tersedia.';
+          throw Object.assign(Error(message),{code:result.code,status:response.status});
+        }
         records = result.rows;
       } else {
         if (idFilter && this.filters.length === 1 && (this.isSingle || this.isMaybeSingle)) {
@@ -821,8 +824,10 @@ export const dbService = {
   },
   // 1. CLASSES (Workspaces Table)
   classes: {
-    list: async (userId, userEmail, userPhone = null) => {
-      const { data, error } = await supabase.from('workspaces').select('*').order('created_at', { ascending: false });
+    list: async (userId, userEmail, userPhone = null, classId) => {
+      const query=supabase.from('workspaces').select('*');
+      if (classId) query.eq('id',classId);
+      const { data, error } = await query.order('created_at', { ascending: false });
       if (error) throw error;
 
       const isSuper = isSuperAdminEmail(userEmail);
@@ -881,6 +886,8 @@ export const dbService = {
 
         return {
           id: c.id,
+          semesterCount: c.semesterCount, activeSemester: c.activeSemester,
+          analyticsEnabled: c.analyticsEnabled === true,
           name: c.name,
           classIdentifier: meta.classIdentifier || c.description || 'TI-3A',
           lecturer: meta.lecturer || 'Dosen Pengajar',
@@ -904,6 +911,7 @@ export const dbService = {
 
     get: async (classId) => {
       const { data, error } = await supabase.from('workspaces').select('*').eq('id', classId).maybeSingle();
+      if (error?.code==='firestore-quota') throw error;
       if (error || !data) return null;
 
       let meta = {};
@@ -922,6 +930,8 @@ export const dbService = {
 
       return {
         id: data.id,
+        semesterCount: data.semesterCount, activeSemester: data.activeSemester,
+        analyticsEnabled: data.analyticsEnabled === true,
         name: data.name,
         classIdentifier: meta.classIdentifier || data.description || 'TI-3A',
         lecturer: meta.lecturer || 'Dosen Pengajar',

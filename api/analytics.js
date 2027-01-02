@@ -1,16 +1,13 @@
-import { classDatabase, membership, serverFirebaseApp } from '../server/classAccess.js';
+import { membership, serverFirebaseApp } from '../server/classAccess.js';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { approved, mayReadReport, dailyUsage, summarize } from '../src/utils/analytics.js';
 
 function analyticsServices() {
   const dedicated = process.env.CLASSY_ANALYTICS_CREDENTIALS;
-  if (dedicated) {
-    const app = serverFirebaseApp('analytics', dedicated);
-    return {auth:getAuth(app), db:getFirestore(app), usageDb:getFirestore(app,'classy-analytics')};
-  }
-  const { auth, db } = classDatabase();
-  return {auth, db, usageDb:db};
+  if (!dedicated) return null;
+  const app = serverFirebaseApp('analytics', dedicated);
+  return {auth:getAuth(app), db:getFirestore(app), usageDb:getFirestore(app,'classy-analytics')};
 }
 
 export default async function handler(req,res) {
@@ -26,7 +23,10 @@ export async function handleAnalytics(req,res,services) {
   const token = req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];
   if (!token) return fail(401);
   try {
-    const {auth, db, usageDb}=services();
+    const storage=services();
+    // Stop older clients before even reading a class when analytics is paused.
+    if (!storage || storage.usageDb===storage.db) return fail(503);
+    const {auth, db, usageDb}=storage;
     const identity = await auth.verifyIdToken(token,true).catch(()=>null);
     if (!identity) return fail(401);
     const uid=identity.uid;
@@ -39,10 +39,7 @@ export async function handleAnalytics(req,res,services) {
     const record=action==='record' && dailyUsage(null,screen,seconds,now);
     if (!report && !record) return fail(400);
     const day = n => new Date(now + 7*3600000 - n*86400000).toISOString().slice(0,10);
-    // Keep existing dedicated reports at their original path. The default database
-    // uses a separate server-only collection, outside every workspace document.
-    const root=usageDb===db ? 'classAnalytics' : 'classes';
-    const usage=usageDb.collection(root).doc(classId).collection('usage');
+    const usage=usageDb.collection('classes').doc(classId).collection('usage');
     if (report) {
       const result=await usage.where('day','>=',day(days-1)).get();
       return res.status(200).json(summarize(result.docs.map(d=>d.data()),room.members,days,now));

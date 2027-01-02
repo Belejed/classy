@@ -22,8 +22,14 @@ async function verifyServerAccess() {
     console.warn('IAM permission check unavailable. Checking the Firestore read path.');
   }
   const ref=db.collection('workspaces').doc('access_check_'+randomUUID());
-  await db.runTransaction(async tx=>{await tx.get(ref);});
-  console.log('Firestore transaction read passed.');
+  try {
+    await db.runTransaction(async tx=>{await tx.get(ref);});
+    console.log('Firestore transaction read passed.');
+  } catch (err) {
+    // A depleted daily quota must not block rollout of a fix that lowers reads.
+    if (!response.ok || err.code!==8) throw err;
+    console.warn('Firestore quota exhausted during the read probe. IAM checks passed, access awaits quota recovery.');
+  }
 }
 
 if (process.env.VERCEL_ENV==='production') {
