@@ -57,18 +57,13 @@ export default function App() {
     estimatedEndTime: ''
   });
 
-  // App Update Changelog Modal (shows every Monday on first open, or on new release)
-  const [showChangelogModal, setShowChangelogModal] = useState(() => shouldShowChangelogAuto());
-
-  // Automatically pop up Changelog every Monday when user logs in / opens the app
+  const [showChangelogModal, setShowChangelogModal] = useState(false);
   useEffect(() => {
-    if (user && shouldShowChangelogAuto()) {
-      setShowChangelogModal(true);
-    }
-  }, [user]);
+    setShowChangelogModal(shouldShowChangelogAuto(user?.uid));
+  }, [user?.uid]);
 
   const handleCloseChangelog = () => {
-    markChangelogSeen();
+    markChangelogSeen(user.uid);
     setShowChangelogModal(false);
   };
 
@@ -1250,10 +1245,9 @@ export default function App() {
       )}
 
       {/* Global Changelog / What's New Modal (shows once per version when dismissed) */}
-      {user && showChangelogModal && (
+      {user && !mustChangePassword && !mustInputNim && showChangelogModal && (
         <Suspense fallback={null}>
           <ChangelogModal
-            isOpen={showChangelogModal}
             onClose={handleCloseChangelog}
           />
         </Suspense>

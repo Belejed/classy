@@ -1,71 +1,57 @@
-/**
- * Current release changelog information
- */
-export const CURRENT_CHANGELOG = {
-  version: 'v2.6.0',
-  title: 'Pembaruan Sistem • v2.6.0',
-  releaseDate: '2026-09-14', // Format YYYY-MM-DD
-};
+// Tambahkan rilis terbaru di urutan pertama. Nomor versi dipakai untuk menandai rilis yang sudah dibaca.
+export const CHANGELOG = [
+  {
+    version: 'v2.7.0',
+    releaseDate: '2027-01-02',
+    title: 'Pengumpulan tugas kembali dibuka',
+    changes: [
+      ['Tugas individu dan kelompok', 'Kamu bisa mengumpulkan berkas atau tautan, mengirim revisi, dan menarik pengumpulan. Untuk tugas yang dikumpulkan di kelas, kamu bisa menandainya selesai.'],
+      ['Revisi tersimpan', 'Classy menyimpan versi sebelumnya. Kalau pengumpulan berubah saat kamu membuka formulir, muat ulang tugas sebelum mengirim lagi.'],
+      ['Semester aktif', 'Cek pilihan semester di kelas. Kamu bisa melihat tugas semester lalu dan mengumpulkan tugas di semester yang aktif.'],
+      ['Akses kelas', 'Classy memeriksa keanggotaan sebelum membuka data kelas, mengunggah ke Drive, atau mengirim email kelas.']
+    ]
+  },
+  {
+    version: 'v2.6.0',
+    releaseDate: '2026-09-14',
+    title: 'Peran pengurus dan pengelolaan anggota',
+    changes: [
+      ['Pembagian peran', 'Wakil Komti dapat mengelola jadwal, tugas, pengumuman, dan materi. Kepala Divisi bisa menambahkan tugas dan materi.'],
+      ['Daftar anggota', 'Filter anggota berdasarkan peran, salin email atau nomor WhatsApp, dan ekspor rekap kelas.'],
+      ['Bantuan kata sandi', 'Komti dan Wakil Komti bisa membantu anggota meminta tautan ganti kata sandi lewat email.'],
+      ['Panggung Suara Kelas', 'Sesi suara dipisahkan per perangkat agar laptop dan HP bisa bergabung bersamaan.'],
+      ['Berkas tugas', 'Anggota kelompok bisa membuka berkas yang dikumpulkan lewat tombol “Buka di Google Drive”.'],
+      ['Rincian tugas', 'Tombol yang muncul dua kali di bagian atas rincian tugas sudah dirapikan.']
+    ]
+  },
+  {
+    version: 'v2.5.0',
+    releaseDate: '2026-09-14',
+    title: 'Diskusi suara di kelas',
+    changes: [
+      ['Giliran bicara', 'Peserta bisa mengangkat tangan untuk meminta giliran. Moderator dapat memilih siapa yang berbicara di panggung.']
+    ]
+  }
+];
 
-/**
- * Formats a Date object into YYYY-MM-DD
- */
-export function getLocalDateString(dateInput = new Date()) {
-  const d = new Date(dateInput);
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
+export const CURRENT_CHANGELOG = CHANGELOG[0];
 
-/**
- * Determines whether the changelog modal should automatically pop up:
- * 1. SETIAP SENIN: Otomatis muncul pada kunjungan pertama setiap hari Senin.
- * 2. ATAU: Jika terdapat rilis versi baru yang belum pernah dilihat sama sekali.
- */
-export function shouldShowChangelogAuto() {
-  if (typeof window === 'undefined') return false;
+const seenKey = uid => `classy_changelog_seen_version_${uid}`;
+
+export function shouldShowChangelogAuto(uid) {
+  if (!uid || typeof window === 'undefined') return false;
   try {
-    const now = new Date();
-    const todayKey = getLocalDateString(now);
-    const isMonday = now.getDay() === 1; // 1 = Monday (Senin)
-
-    // 1. Setiap hari Senin: Muncul sekali di pembukaan pertama hari Senin tersebut
-    if (isMonday) {
-      const seenThisMonday = localStorage.getItem(`classy_monday_changelog_${todayKey}`);
-      if (!seenThisMonday) {
-        return true;
-      }
-    }
-
-    // 2. Jika ada pembaruan versi baru yang belum pernah dilihat sama sekali
-    const seenVersion = localStorage.getItem('classy_changelog_seen_version');
-    if (seenVersion !== CURRENT_CHANGELOG.version) {
-      const seenToday = localStorage.getItem(`classy_changelog_seen_date_${todayKey}`);
-      if (!seenToday) {
-        return true;
-      }
-    }
-
-    return false;
+    return window.localStorage.getItem(seenKey(uid)) !== CURRENT_CHANGELOG.version;
   } catch {
     return false;
   }
 }
 
-/**
- * Record that the user has seen/dismissed the changelog
- */
-export function markChangelogSeen() {
-  if (typeof window === 'undefined') return;
+export function markChangelogSeen(uid) {
+  if (!uid || typeof window === 'undefined') return;
   try {
-    const now = new Date();
-    const todayKey = getLocalDateString(now);
-
-    // Tandai sudah dilihat untuk hari Senin ini
-    localStorage.setItem(`classy_monday_changelog_${todayKey}`, 'true');
-    localStorage.setItem(`classy_changelog_seen_date_${todayKey}`, 'true');
-    localStorage.setItem('classy_changelog_seen_version', CURRENT_CHANGELOG.version);
-    localStorage.setItem('classy_changelog_last_seen_at', Date.now().toString());
-  } catch {}
+    window.localStorage.setItem(seenKey(uid), CURRENT_CHANGELOG.version);
+  } catch {
+    // Riwayat tetap tersedia lewat profil saat penyimpanan perangkat dibatasi.
+  }
 }

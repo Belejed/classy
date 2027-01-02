@@ -6,6 +6,21 @@ Format changelog ini mengacu pada [Keep a Changelog](https://keepachangelog.com/
 
 ---
 
+## [2.7.0] - 2027-01-02
+
+- Pengumpulan tugas individu dan kelompok kembali dibuka untuk semester aktif. Revisi dan penarikan menyimpan riwayat pengumpulan.
+- Classy memeriksa keanggotaan saat mengakses kelas, mengunggah berkas ke Drive, dan mengirim email kelas.
+- Riwayat versi tersedia di **Profil → Apa yang Baru?**. Setiap akun mendapat pemberitahuan sekali per versi di perangkat yang sama.
+
+---
+
+## [2.6.0] - 2026-09-14
+
+- Penambahan peran Wakil Komti dan Kepala Divisi, filter anggota, ekspor rekap, dan bantuan ganti kata sandi.
+- Pembaruan Panggung Suara Kelas, akses berkas Google Drive untuk anggota kelompok, dan perapian rincian tugas.
+
+---
+
 ## [2.5.0] - 2026-09-14
 
 ### 🎙️ Discord-Style Stage Channel (Voice Lounge 2.0)
